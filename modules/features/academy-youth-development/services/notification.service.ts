@@ -125,6 +125,16 @@ export class NotificationService {
         [row.club_id, row.recipient_id],
       );
       const guardian = g.rows[0];
+      if (row.channel === "push") {
+        const t = await this.db.query<{ token: string }>(
+          `SELECT token FROM guardian_device_tokens
+           WHERE club_id = $1 AND guardian_id = $2 AND active
+           ORDER BY last_seen_at DESC LIMIT 1`,
+          [row.club_id, row.recipient_id],
+        );
+        const token = t.rows[0]?.token ?? null;
+        return { address: token, pushToken: token };
+      }
       return {
         address:
           (row.channel === "email"
@@ -183,8 +193,16 @@ export class NotificationService {
         const res = await client.sendWhatsApp(address, row.body ?? "");
         return res.sid ?? null;
       }
-      case "push":
-        throw new Error("push delivery requires a registered device token");
+      case "push": {
+        const client = this.clients.push;
+        if (!client) throw new Error("push provider not configured");
+        const res = await client.send({
+          token: address,
+          title: row.subject ?? "Academy notification",
+          body: row.body ?? "",
+        });
+        return res.name ?? null;
+      }
       default:
         throw new Error(`Unsupported channel: ${row.channel}`);
     }

@@ -1,6 +1,8 @@
 import type { Request, Response } from "express";
 
 import { HttpError } from "../errors/app-error.ts";
+import { optionalEnv } from "../integrations/common/env.ts";
+import { verifyHmacSha256Base64 } from "../integrations/common/webhook-security.ts";
 import {
   getContractService,
   type AgreementListQuery,
@@ -171,6 +173,31 @@ const contractsController = {
    * the contract state machine.
    */
   async docusignWebhook(req: Request, res: Response) {
+    // DocuSign Connect signs the raw body with the Connect HMAC
+    // key; without it anyone could mark a contract signed.
+    const secret = optionalEnv("DOCUSIGN_CONNECT_HMAC_KEY");
+    if (!secret && process.env.NODE_ENV === "production") {
+      res
+        .status(503)
+        .json({ error: "DocuSign webhook is not configured" });
+      return;
+    }
+    if (secret) {
+      try {
+        verifyHmacSha256Base64({
+          rawBody:
+            (req as Request & { rawBody?: Buffer }).rawBody ??
+            Buffer.alloc(0),
+          signature: req.header("x-docusign-signature-1"),
+          secret,
+          provider: "DocuSign",
+        });
+      } catch {
+        res.status(401).json({ error: "Invalid webhook signature" });
+        return;
+      }
+    }
+
     const body = req.body as {
       event?: string;
       data?: {

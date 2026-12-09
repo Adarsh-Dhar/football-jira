@@ -251,6 +251,41 @@ export class GuardianService {
     }));
   }
 
+  /**
+   * Register (or re-activate) a push device token for a guardian.
+   * Upserts on (club_id, token) so re-installs and token
+   * rotation update the same row.
+   */
+  async registerDevice(
+    clubId: string,
+    guardianId: string,
+    input: { token: string; platform: "ios" | "android" | "web" },
+  ) {
+    const guardian = await this.guardians.findById(
+      clubId,
+      guardianId,
+    );
+    if (!guardian) {
+      throw guardianNotFound(guardianId);
+    }
+    const result = await this.db.query<{
+      id: string;
+      platform: string;
+      active: boolean;
+    }>(
+      `INSERT INTO guardian_device_tokens
+         (club_id, guardian_id, token, platform)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (club_id, token)
+       DO UPDATE SET guardian_id = EXCLUDED.guardian_id,
+                     active = true,
+                     last_seen_at = now()
+       RETURNING id, platform, active`,
+      [clubId, guardianId, input.token, input.platform],
+    );
+    return result.rows[0];
+  }
+
   async updateContactPreferences(
     clubId: string,
     actorId: string | undefined,

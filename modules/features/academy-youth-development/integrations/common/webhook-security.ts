@@ -57,6 +57,38 @@ export function verifyHmacSha256(input: {
 }
 
 /**
+ * Verify a DocuSign Connect webhook. Connect sends
+ * X-DocuSign-Signature-1 as a base64-encoded HMAC-SHA256 of the
+ * raw request body keyed by the Connect HMAC key.
+ */
+export function verifyHmacSha256Base64(input: {
+  rawBody: Buffer | string;
+  signature: string | undefined;
+  secret: string;
+  provider: string;
+}): void {
+  if (!input.signature) {
+    throw new IntegrationError({
+      provider: input.provider,
+      message: "Webhook signature header is missing",
+    });
+  }
+  const expected = createHmac("sha256", input.secret)
+    .update(input.rawBody)
+    .digest();
+  const received = Buffer.from(input.signature.trim(), "base64");
+  if (
+    expected.length !== received.length ||
+    !timingSafeEqual(expected, received)
+  ) {
+    throw new IntegrationError({
+      provider: input.provider,
+      message: "Webhook signature verification failed",
+    });
+  }
+}
+
+/**
  * Reject replayed/stale webhook timestamps
  * after signature verification.
  */

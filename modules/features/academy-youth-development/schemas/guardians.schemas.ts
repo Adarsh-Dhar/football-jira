@@ -32,6 +32,11 @@ export const linkGuardianSchema = z.object({
     .optional(),
 });
 
+export const registerDeviceSchema = z.object({
+  token: z.string().min(10).max(4096),
+  platform: z.enum(["ios", "android", "web"]),
+});
+
 export const updateContactPreferencesSchema = z.object({
   contactPermissions: z.array(
     z.string().min(1).max(100),

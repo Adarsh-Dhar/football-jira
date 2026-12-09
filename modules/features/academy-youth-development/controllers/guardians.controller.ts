@@ -88,6 +88,17 @@ export const guardiansController = {
     res.json({ data: players });
   },
 
+  async registerDevice(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getGuardianService();
+    const device = await service.registerDevice(
+      clubId,
+      req.params.guardianId as string,
+      req.body,
+    );
+    res.status(201).json({ data: device });
+  },
+
   async updateContactPreferences(req: Request, res: Response) {
     const { clubId, actorId } = context(req);
     const body = req.body as {

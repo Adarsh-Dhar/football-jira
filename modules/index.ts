@@ -83,8 +83,16 @@ if (database) {
   console.warn("DATABASE_URL not set - database-backed routes will fail.");
 }
 
-// Parse JSON request bodies for all module routes.
-app.use(express.json());
+// Parse JSON request bodies for all module routes. Keep the raw
+// bytes so webhook signature checks (e.g. DocuSign Connect HMAC)
+// verify the exact payload DocuSign sent.
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+    },
+  }),
+);
 
 // Readiness probe: 200 only when the database answers.
 app.get("/health", async (_req, res) => {
@@ -173,24 +181,38 @@ if (academyJobs) {
 // Low-latency outbox drain: the integrations.outbox-dispatch job
 // runs every minute; this loop picks events up within seconds.
 // claimPending uses FOR UPDATE SKIP LOCKED, so running alongside
-// the job is safe.
+// the job is safe. The runtime is built once and ticks are
+// non-overlapping (relayRunning guard).
+let relayRuntime: {
+  relay: { runOnce(n: number): Promise<unknown> };
+  drainForeign(): Promise<unknown>;
+} | null = null;
+let relayRunning = false;
+
 const outboxRelayTimer =
   database && process.env.ACADEMY_JOBS_ENABLED !== "false"
     ? setInterval(async () => {
+        if (relayRunning) return;
+        relayRunning = true;
         try {
-          const { createAcademyEventRuntime } = await import(
-            "./features/academy-youth-development/events/outbox-runtime.ts"
-          );
-          const db = await (
-            await import(
+          if (!relayRuntime) {
+            const { createAcademyEventRuntime } = await import(
+              "./features/academy-youth-development/events/outbox-runtime.ts"
+            );
+            const { getDatabaseClient } = await import(
               "./features/academy-youth-development/database/index.ts"
-            )
-          ).getDatabaseClient();
-          const { relay, drainForeign } = createAcademyEventRuntime(db);
-          await relay.runOnce(50);
-          await drainForeign();
+            );
+            relayRuntime = createAcademyEventRuntime(
+              await getDatabaseClient(),
+            );
+          }
+          await relayRuntime.relay.runOnce(50);
+          await relayRuntime.drainForeign();
         } catch (error) {
           console.error("Outbox relay tick failed:", error);
+          relayRuntime = null; // rebuild on next tick
+        } finally {
+          relayRunning = false;
         }
       }, 15_000)
     : null;

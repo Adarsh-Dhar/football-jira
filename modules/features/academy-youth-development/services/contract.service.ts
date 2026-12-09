@@ -483,7 +483,7 @@ export class ContractService {
       throw contractNotFound(agreementId);
     }
     if (
-      existing.signature_envelope_id &&
+      !existing.signature_envelope_id ||
       existing.signature_envelope_id !== envelopeId
     ) {
       throw new HttpError(

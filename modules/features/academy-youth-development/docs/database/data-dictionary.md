@@ -76,6 +76,10 @@ Key columns and constraints per table. Full DDL lives in
 ## Infrastructure
 
 - `notifications`: channel email/sms/whatsapp/push; queued→sent.
+- `guardian_device_tokens`: push tokens per guardian;
+  `UNIQUE (club_id, token)`, `active` flag, `last_seen_at`.
+- `player_availability`: cross-module availability signals
+  (injury/suspension/leave); append-only history per player.
 - `audit_logs`: actor, action, resource, outcome, request_id.
 - `integration_sync_records`: dedupe key
   `(provider, entity_type, entity_id, direction)`.

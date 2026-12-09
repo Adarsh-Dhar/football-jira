@@ -20,6 +20,7 @@ import {
 import {
   createGuardianSchema,
   guardianIdParamsSchema,
+  registerDeviceSchema,
   guardianPlayerParamsSchema,
   linkGuardianSchema,
   listGuardiansQuerySchema,
@@ -137,6 +138,20 @@ router.patch(
     resourceIdParam: "guardianId",
   }),
   guardiansController.updateContactPreferences,
+);
+
+router.post(
+  "/:guardianId/devices",
+  requirePermission(AcademyPermission.GuardiansManage),
+  validateParams(guardianIdParamsSchema),
+  requireGuardianAccess(),
+  validateBody(registerDeviceSchema),
+  auditMutation({
+    action: "guardians.device.register",
+    resourceType: "guardian",
+    resourceIdParam: "guardianId",
+  }),
+  guardiansController.registerDevice,
 );
 
 export default router;

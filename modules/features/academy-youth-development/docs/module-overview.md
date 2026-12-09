@@ -11,7 +11,7 @@ education commitments, scholarships, placements and fixtures.
 | Prefix | Controller | Domain |
 | ------ | ---------- | ------ |
 | `/players` | `playersController` | Player lifecycle, status, history |
-| `/guardians` | `guardiansController` | Guardian profiles and relationships |
+| `/guardians` | `guardiansController` | Guardian profiles, relationships, device registration (`POST /:guardianId/devices`) |
 | `/guardian-consents` | `guardianConsentsController` | Consent requests, grants, withdrawals |
 | `/teams` | `teamsController` | Teams, rosters, assignments |
 | `/coaches` | `coachesController` | Coach profiles, qualifications |

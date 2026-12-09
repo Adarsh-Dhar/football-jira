@@ -47,6 +47,16 @@ const STATUS_BY_EVENT: Record<string, string | null> = {
   "discipline.fine_issued": null,
 };
 
+const AVAILABILITY_BY_EVENT: Record<
+  string,
+  "available" | "unavailable"
+> = {
+  "suspension.player.suspended": "unavailable",
+  "suspension.player.reinstated": "available",
+  "squad.player.on_leave": "unavailable",
+  "squad.player.leave_ended": "available",
+};
+
 async function claimReverseEvent(
   db: SqlClient,
   consumer: string,
@@ -96,20 +106,28 @@ export function registerExternalStatusConsumers(
     }
 
     // Injury events carry an availability signal (never clinical
-    // detail): record it in player_availability for dashboards.
-    if (event.eventName.startsWith("injury.")) {
+    // detail); suspension and squad-leave events map to the same
+    // availability-level signal. Record it in player_availability
+    // for dashboards.
+    if (
+      event.eventName.startsWith("injury.") ||
+      event.eventName in AVAILABILITY_BY_EVENT
+    ) {
       const p = (event.payload ?? {}) as {
         availabilityStatus?: string;
         expectedReturnOn?: string;
         note?: string;
       };
+      const mapped =
+        AVAILABILITY_BY_EVENT[event.eventName as string];
       const status =
-        p.availabilityStatus === "available" ||
+        mapped ??
+        (p.availabilityStatus === "available" ||
         p.availabilityStatus === "restricted"
           ? p.availabilityStatus
           : (event.eventName as string) === "injury.player.injured"
             ? "unavailable"
-            : "available";
+            : "available");
       await db.query(
         `INSERT INTO player_availability
            (club_id, player_id, availability_status, source,
