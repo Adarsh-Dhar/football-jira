@@ -12,7 +12,10 @@ import {
   playerNotFound,
 } from "../errors/index.ts";
 import { HttpError } from "../errors/app-error.ts";
-import { createPathwayEvent } from "../events/index.ts";
+import {
+  createPathwayEvent,
+  createPlayerEvent,
+} from "../events/index.ts";
 import { PlayerRepository } from "../repositories/player.repository.ts";
 import {
   PathwayRepository,
@@ -510,6 +513,38 @@ export class PathwayService {
           ),
         ),
       );
+
+      if (approved) {
+        // Cross-module contract: squads, contracts, medical and
+        // onboarding consume academy.player.promoted. The payload
+        // carries only what they need — ids, dates and the target
+        // squad name — never safeguarding or welfare detail.
+        const owner = await this.pathways.findStageOwner(
+          clubId,
+          row.to_stage,
+        );
+        await outbox.append(
+          createPlayerEvent(
+            "promoted",
+            {
+              playerId: row.player_id,
+              transitionId: row.id,
+              pathwayId: row.pathway_id ?? owner?.pathway.id ?? null,
+              targetSquad:
+                owner?.stage.name ?? row.to_stage,
+              targetStageId: row.to_stage,
+              promotedAt: new Date().toISOString(),
+            },
+            {
+              clubId,
+              aggregateType: "player",
+              aggregateId: row.player_id,
+              correlationId: correlationId ?? randomUUID(),
+              actorId,
+            },
+          ),
+        );
+      }
       return row;
     });
 

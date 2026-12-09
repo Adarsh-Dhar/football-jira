@@ -4,6 +4,8 @@ import {
 
 import { requestJson } from "../common/http-client.ts";
 
+import type { HealthCheckResult } from "../common/provider-port.ts";
+
 export interface CalendarAttendee {
   email: string;
   displayName?: string;
@@ -73,5 +75,45 @@ export class GoogleCalendarClient {
     }, {
       provider: "Google Calendar",
     });
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    try {
+      const token =
+        await this.config.tokenProvider.getAccessToken();
+      const calendarId = encodeURIComponent(
+        this.config.calendarId ?? "primary",
+      );
+      await requestJson(
+        `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events?maxResults=1`,
+        {
+          headers: {
+            authorization: `Bearer ${token}`,
+            accept: "application/json",
+          },
+        },
+        {
+          provider: "Google Calendar",
+          timeoutMs: 5_000,
+          retries: 0,
+        },
+      );
+      return {
+        provider: "google-calendar",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "google-calendar",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

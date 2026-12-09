@@ -8,6 +8,8 @@ import {
   requestText,
 } from "../common/http-client.ts";
 
+import type { HealthCheckResult } from "../common/provider-port.ts";
+
 interface VeoTokenResponse {
   access_token: string;
   token_type: string;
@@ -331,5 +333,27 @@ export class VeoClient {
         provider: "Veo",
       },
     );
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    try {
+      await this.token();
+      return {
+        provider: "veo",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "veo",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

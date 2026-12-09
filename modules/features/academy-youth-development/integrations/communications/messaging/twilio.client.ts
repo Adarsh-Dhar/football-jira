@@ -1,4 +1,5 @@
 import { requestJson } from "../../common/http-client.ts";
+import type { HealthCheckResult } from "../../common/provider-port.ts";
 
 interface TwilioMessageResponse {
   sid: string;
@@ -98,5 +99,45 @@ export class TwilioMessagingClient {
       from,
       body,
     });
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    const auth = Buffer.from(
+      `${this.config.accountSid}:${this.config.authToken}`,
+    ).toString("base64");
+    try {
+      await requestJson(
+        `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(
+          this.config.accountSid,
+        )}.json`,
+        {
+          headers: {
+            authorization: `Basic ${auth}`,
+            accept: "application/json",
+          },
+        },
+        {
+          provider: "Twilio",
+          timeoutMs: 5_000,
+          retries: 0,
+        },
+      );
+      return {
+        provider: "twilio",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "twilio",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

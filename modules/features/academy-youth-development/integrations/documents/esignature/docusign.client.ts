@@ -2,6 +2,7 @@ import {
   bearerHeaders,
   requestJson,
 } from "../../common/http-client.ts";
+import type { HealthCheckResult } from "../../common/provider-port.ts";
 
 export interface DocuSignSigner {
   name: string;
@@ -112,5 +113,40 @@ export class DocuSignClient {
         provider: "DocuSign",
       },
     );
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    const base = this.config.baseUri.replace(/\/$/, "");
+    try {
+      await requestJson(
+        `${base}/restapi/v2.1/accounts/${encodeURIComponent(
+          this.config.accountId,
+        )}`,
+        {
+          headers: bearerHeaders(this.config.accessToken),
+        },
+        {
+          provider: "DocuSign",
+          timeoutMs: 5_000,
+          retries: 0,
+        },
+      );
+      return {
+        provider: "docusign",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "docusign",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

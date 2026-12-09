@@ -1,4 +1,5 @@
 import { requestJson } from "../common/http-client.ts";
+import type { HealthCheckResult } from "../common/provider-port.ts";
 
 export interface CreatePaymentIntentInput {
   amountMinor: number;
@@ -105,5 +106,39 @@ export class StripePaymentsClient {
         provider: "Stripe",
       },
     );
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    try {
+      await requestJson(
+        "https://api.stripe.com/v1/balance",
+        {
+          headers: {
+            authorization: `Bearer ${this.config.secretKey}`,
+          },
+        },
+        {
+          provider: "Stripe",
+          timeoutMs: 5_000,
+          retries: 0,
+        },
+      );
+      return {
+        provider: "stripe",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "stripe",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

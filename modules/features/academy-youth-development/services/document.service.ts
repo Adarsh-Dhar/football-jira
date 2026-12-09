@@ -62,11 +62,23 @@ interface DocumentStorage {
 }
 
 function getStorage(): DocumentStorage {
-  const s3 = createAcademyIntegrations().storage as
-    | S3StorageClient
-    | undefined;
+  // ACADEMY_DOCUMENT_STORAGE=local forces the disk driver for
+  // development; =s3 requires AWS_* configuration. Default is
+  // auto: S3 when configured, local disk otherwise.
+  const driver = process.env.ACADEMY_DOCUMENT_STORAGE;
+  const s3 =
+    driver === "local"
+      ? undefined
+      : (createAcademyIntegrations().storage as
+          | S3StorageClient
+          | undefined);
   if (s3) {
     return s3;
+  }
+  if (driver === "s3") {
+    throw new Error(
+      "ACADEMY_DOCUMENT_STORAGE=s3 requires AWS_REGION and AWS_S3_BUCKET",
+    );
   }
   return new LocalDiskStorageClient();
 }

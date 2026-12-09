@@ -4,6 +4,8 @@ import {
 
 import { requestJson } from "../common/http-client.ts";
 
+import type { HealthCheckResult } from "../common/provider-port.ts";
+
 import type {
   AcademyCalendarEvent,
 } from "./google-calendar.client.ts";
@@ -87,5 +89,43 @@ export class MicrosoftGraphCalendarClient {
         provider: "Microsoft Graph Calendar",
       },
     );
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    try {
+      const token =
+        await this.config.tokenProvider.getAccessToken();
+      const user = encodeURIComponent(this.config.userId);
+      await requestJson(
+        `https://graph.microsoft.com/v1.0/users/${user}/events?$top=1&$select=id`,
+        {
+          headers: {
+            authorization: `Bearer ${token}`,
+            accept: "application/json",
+          },
+        },
+        {
+          provider: "Microsoft Graph Calendar",
+          timeoutMs: 5_000,
+          retries: 0,
+        },
+      );
+      return {
+        provider: "microsoft-calendar",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "microsoft-calendar",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

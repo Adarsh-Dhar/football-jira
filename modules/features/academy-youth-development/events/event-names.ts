@@ -6,6 +6,7 @@ export const ACADEMY_EVENT_NAMES = {
     teamAssigned: "academy.player.team_assigned",
     teamUnassigned: "academy.player.team_unassigned",
     archived: "academy.player.archived",
+    promoted: "academy.player.promoted",
   },
   guardians: {
     created: "academy.guardian.created",

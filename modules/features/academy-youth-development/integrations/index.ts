@@ -37,4 +37,8 @@ export * from "./webhooks/twilio-signature.ts";
 
 export * from "./sync/sync-contracts.ts";
 
+export * from "./local/local-providers.ts";
+export * from "./provider-factory.ts";
+export * from "./health.ts";
+
 export * from "./factory.ts";

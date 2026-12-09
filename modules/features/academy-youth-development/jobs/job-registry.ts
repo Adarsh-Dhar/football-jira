@@ -67,9 +67,9 @@ for (const job of academyJobRegistry) {
   jobIds.add(job.id);
 }
 
-if (ACADEMY_JOB_COUNT !== 84) {
+if (ACADEMY_JOB_COUNT !== 85) {
   throw new Error(
-    `Expected 84 Academy jobs, found ${ACADEMY_JOB_COUNT}`,
+    `Expected 85 Academy jobs, found ${ACADEMY_JOB_COUNT}`,
   );
 }
 

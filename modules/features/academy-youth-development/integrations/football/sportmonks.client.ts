@@ -1,4 +1,5 @@
 import { requestJson } from "../common/http-client.ts";
+import type { HealthCheckResult } from "../common/provider-port.ts";
 
 export interface SportmonksListResponse<T> {
   data: T[];
@@ -107,5 +108,27 @@ export class SportmonksFootballClient {
       include: query.include,
       page: query.page,
     });
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    try {
+      await this.get("lifecycle");
+      return {
+        provider: "sportmonks",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "sportmonks",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

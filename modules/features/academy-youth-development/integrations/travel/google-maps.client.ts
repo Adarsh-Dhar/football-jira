@@ -1,4 +1,5 @@
 import { requestJson } from "../common/http-client.ts";
+import type { HealthCheckResult } from "../common/provider-port.ts";
 
 export interface RouteInput {
   origin: string;
@@ -56,5 +57,17 @@ export class GoogleMapsRoutesClient {
         provider: "Google Maps Routes",
       },
     );
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    // Google Maps has no cheap authenticated ping; the key is
+    // validated on the first paid request.
+    return {
+      provider: "google-maps",
+      configured: true,
+      checkedAt: new Date().toISOString(),
+      message:
+        "Key present; Routes API validates it on first request",
+    };
   }
 }

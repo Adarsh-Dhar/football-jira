@@ -49,4 +49,13 @@ export const integrationJobs = [
       "Identify expired or expiring provider credentials and initiate authorised token refresh or reauthorisation.",
     intervalMs: HOUR,
   }),
+
+  defineAcademyJob({
+    id: "integrations.outbox-dispatch",
+    category: "integrations",
+    task: "integrations.outbox-dispatch",
+    description:
+      "Relay pending event_outbox records to registered in-process and cross-module consumers with retry.",
+    intervalMs: MINUTE,
+  }),
 ];

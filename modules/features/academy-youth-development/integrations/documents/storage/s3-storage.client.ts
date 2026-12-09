@@ -1,9 +1,12 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
+
+import type { HealthCheckResult } from "../../common/provider-port.ts";
 
 import {
   getSignedUrl,
@@ -118,5 +121,31 @@ export class S3StorageClient {
         Key: key,
       }),
     );
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    try {
+      await this.client.send(
+        new HeadBucketCommand({
+          Bucket: this.config.bucket,
+        }),
+      );
+      return {
+        provider: "s3",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "s3",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

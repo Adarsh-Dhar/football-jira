@@ -3,6 +3,7 @@ import {
 } from "../../common/google-service-account.ts";
 
 import { requestJson } from "../../common/http-client.ts";
+import type { HealthCheckResult } from "../../common/provider-port.ts";
 
 export interface PushMessage {
   token: string;
@@ -56,5 +57,29 @@ export class FirebaseCloudMessagingClient {
         provider: "Firebase Cloud Messaging",
       },
     );
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    try {
+      // A send requires a registered device token, so the
+      // cheapest meaningful check is minting an OAuth token.
+      await this.config.tokenProvider.getAccessToken();
+      return {
+        provider: "fcm",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "fcm",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

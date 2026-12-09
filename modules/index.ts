@@ -11,6 +11,7 @@ import express from "express";
 import academyYouthDevelopment, {
   configureAcademyAccess,
 } from "./features/academy-youth-development/index.ts";
+import { assertRequiredAcademyProviders } from "./features/academy-youth-development/integrations/health.ts";
 import {
   checkDatabaseReadiness,
   closeDatabase,
@@ -141,6 +142,10 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 });
 
 const PORT = Number(process.env.PORT) || 4000;
+
+// Fail loudly at startup when ACADEMY_REQUIRED_PROVIDERS names
+// an integration that is unconfigured or unhealthy.
+await assertRequiredAcademyProviders();
 
 const server = app.listen(PORT, () => {
   console.log(`Modules backend running on http://localhost:${PORT}`);

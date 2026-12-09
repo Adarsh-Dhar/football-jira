@@ -28,6 +28,32 @@ interface Tables {
   academy_reference_data: Row[];
   event_outbox: Row[];
   audit_logs: Row[];
+  contracts: Row[];
+  safeguarding_cases: Row[];
+  safeguarding_actions: Row[];
+  safeguarding_reviews: Row[];
+  training_sessions: Row[];
+  session_coaches: Row[];
+  session_participants: Row[];
+  attendance_records: Row[];
+  development_reviews: Row[];
+  assessments: Row[];
+  assessment_templates: Row[];
+  trials: Row[];
+  trial_feedback: Row[];
+  registrations: Row[];
+  pathways: Row[];
+  coach_qualifications: Row[];
+  documents: Row[];
+  document_verifications: Row[];
+  academy_events: Row[];
+  event_participants: Row[];
+  education_commitments: Row[];
+  scholarships: Row[];
+  player_placements: Row[];
+  fixtures: Row[];
+  notifications: Row[];
+  integration_sync_records: Row[];
 }
 
 let idCounter = 0;
@@ -57,6 +83,32 @@ export class FakeSqlClient implements SqlClient {
     academy_reference_data: [],
     event_outbox: [],
     audit_logs: [],
+    contracts: [],
+    safeguarding_cases: [],
+    safeguarding_actions: [],
+    safeguarding_reviews: [],
+    training_sessions: [],
+    session_coaches: [],
+    session_participants: [],
+    attendance_records: [],
+    development_reviews: [],
+    assessments: [],
+    assessment_templates: [],
+    trials: [],
+    trial_feedback: [],
+    registrations: [],
+    pathways: [],
+    coach_qualifications: [],
+    documents: [],
+    document_verifications: [],
+    academy_events: [],
+    event_participants: [],
+    education_commitments: [],
+    scholarships: [],
+    player_placements: [],
+    fixtures: [],
+    notifications: [],
+    integration_sync_records: [],
   };
 
   /** Every statement executed, for assertions. */
@@ -104,6 +156,8 @@ export class FakeSqlClient implements SqlClient {
       this.referenceData(sql, params) ??
       this.outbox(sql, params) ??
       this.audit(sql, params) ??
+      this.trials(sql, params) ??
+      this.generic(sql, params) ??
       this.fail(sql)
     );
   }
@@ -737,6 +791,30 @@ export class FakeSqlClient implements SqlClient {
       return this.ok([row]);
     }
 
+    // Roster conflict probe: same season+age group, other team.
+    if (sql.includes("tp.team_id <> $3")) {
+      const rows = this.tables.team_players
+        .filter(
+          (r) =>
+            r.club_id === p[0] &&
+            r.player_id === p[1] &&
+            r.left_at == null &&
+            r.team_id !== p[2],
+        )
+        .filter((r) => {
+          const team = this.tables.academy_teams.find(
+            (tm) => tm.id === r.team_id,
+          );
+          return (
+            team &&
+            team.season === p[3] &&
+            team.age_group === p[4]
+          );
+        })
+        .map((r) => ({ team_id: r.team_id }));
+      return this.ok(rows.slice(0, 1));
+    }
+
     if (sql.includes("FROM team_players tp JOIN academy_teams t")) {
       const rows = this.tables.team_players
         .filter(
@@ -767,7 +845,10 @@ export class FakeSqlClient implements SqlClient {
   }
 
   private transitions(sql: string, p: unknown[]) {
-    if (sql.startsWith("SELECT * FROM player_transitions WHERE club_id = $1")) {
+    if (
+      sql.startsWith("SELECT * FROM player_transitions WHERE club_id = $1") &&
+      sql.includes("player_id = $2")
+    ) {
       return this.ok(
         this.tables.player_transitions.filter(
           (r) => r.club_id === p[0] && r.player_id === p[1],
@@ -874,6 +955,326 @@ export class FakeSqlClient implements SqlClient {
       return this.ok([row], 1);
     }
     return null;
+  }
+
+  // -------------------------------------------- generic CRUD --
+  //
+  // Fallback for the repository query shapes that are plain
+  // single-table CRUD: INSERT ... (cols) VALUES (...) RETURNING *,
+  // SELECT * FROM t WHERE club_id = $1 [AND col = $n ...],
+  // UPDATE t SET col = $n ... WHERE club_id = $1 AND id = $2
+  // RETURNING *, and COUNT(*) variants. Anything more complex
+  // (JOINs, subqueries, aggregates) still needs a dedicated
+  // handler above.
+
+  // ---------------------------------------------------- trials --
+
+  private trials(sql: string, p: unknown[]) {
+    if (
+      sql.includes("FROM trials") &&
+      sql.includes("lower(applicant_email)")
+    ) {
+      const open = new Set(["applied", "invited", "attended"]);
+      const email = String(p[1]).toLowerCase();
+      const rows = this.tables.trials
+        .filter(
+          (r) =>
+            r.club_id === p[0] &&
+            String(r.applicant_email ?? "").toLowerCase() === email &&
+            open.has(String(r.status)),
+        )
+        .sort(
+          (a, b) =>
+            String(b.created_at ?? "").localeCompare(
+              String(a.created_at ?? ""),
+            ),
+        )
+        .slice(0, 1);
+      return this.ok(rows);
+    }
+    return null;
+  }
+
+  private generic(sql: string, p: unknown[]) {
+    return (
+      this.genericInsert(sql, p) ??
+      this.genericUpdate(sql, p) ??
+      this.genericSelect(sql, p)
+    );
+  }
+
+  private tableFor(name: string): Row[] | null {
+    const tables = this.tables as unknown as Record<
+      string,
+      Row[] | undefined
+    >;
+    return tables[name] ?? null;
+  }
+
+  /** Splits a comma list respecting parentheses and quotes. */
+  private splitTopLevel(input: string): string[] {
+    const parts: string[] = [];
+    let depth = 0;
+    let quote = false;
+    let current = "";
+    for (const ch of input) {
+      if (ch === "'") quote = !quote;
+      if (!quote) {
+        if (ch === "(") depth += 1;
+        if (ch === ")") depth -= 1;
+        if (ch === "," && depth === 0) {
+          parts.push(current);
+          current = "";
+          continue;
+        }
+      }
+      current += ch;
+    }
+    if (current.trim()) parts.push(current);
+    return parts.map((s) => s.trim());
+  }
+
+  /** Resolves one SQL value expression against params. */
+  private resolveExpr(expr: string, p: unknown[]): unknown {
+    let e = expr.trim();
+    // Strip a trailing cast: $3::date, 'x'::jsonb, now()::timestamptz
+    e = e.replace(/::[a-zA-Z_]+(\[\])?$/, "").trim();
+
+    const param = e.match(/^\$(\d+)$/);
+    if (param) return p[Number(param[1]) - 1];
+
+    // $n::type and $n::type - 1 (date arithmetic used by repos)
+    const castParam = e.match(/^\$(\d+)::[a-zA-Z_]+(\s*-\s*1)?$/);
+    if (castParam) {
+      const v = p[Number(castParam[1]) - 1];
+      if (castParam[2] && typeof v === "string") {
+        const d = new Date(v);
+        d.setUTCDate(d.getUTCDate() - 1);
+        return d.toISOString().slice(0, 10);
+      }
+      return v;
+    }
+
+    if (e.startsWith("'") && e.endsWith("'")) {
+      return e.slice(1, -1).replaceAll("''", "'");
+    }
+    if (/^-?\d+(\.\d+)?$/.test(e)) return Number(e);
+    if (e === "true") return true;
+    if (e === "false") return false;
+    if (/^null$/i.test(e)) return null;
+    if (/^now\(\)/i.test(e)) return now();
+    if (/^current_date$/i.test(e))
+      return new Date().toISOString().slice(0, 10);
+    if (/^gen_random_uuid\(\)/i.test(e)) return nextId("row");
+    if (/^uuid_generate/.test(e)) return nextId("row");
+    if (/^\{\}/.test(e) || e === "'{}'") return {};
+    // JSON literal or function call we don't model: keep raw.
+    return e;
+  }
+
+  /** Column defaults the real schema applies when INSERT omits them. */
+  private static readonly TABLE_DEFAULTS: Record<string, Row> = {
+    academy_teams: { status: "active" },
+    academy_coaches: { status: "active" },
+    contracts: { status: "draft", renewals: 0 },
+    training_sessions: { status: "scheduled" },
+    development_plans: { status: "active" },
+    development_goals: { status: "not_started" },
+    assessments: { status: "draft" },
+    registrations: { status: "draft", fee_status: "unpaid" },
+    player_transitions: { status: "proposed" },
+    academy_events: { status: "scheduled" },
+    event_participants: { rsvp_status: "pending" },
+    education_commitments: {
+      status: "active",
+      enrollment_status: "enrolled",
+    },
+    scholarships: { status: "applied" },
+    player_placements: { status: "proposed" },
+    fixtures: { status: "scheduled", is_home: true },
+    pathways: { stages: "[]", active: true },
+    session_coaches: { role: "coach" },
+    trial_feedback: { source: "coach" },
+    safeguarding_cases: {
+      immediate_risk: false,
+      opened_at: "__NOW__",
+    },
+    documents: { classification: "internal" },
+  };
+
+  private genericInsert(sql: string, p: unknown[]) {
+    const m = sql.match(
+      /^INSERT INTO (\w+)\s*\(([^)]+)\)\s*VALUES\s*\((.+)\)\s*(?:ON CONFLICT[\s\S]*?)?RETURNING \*$/,
+    );
+    if (!m) return null;
+    const table = this.tableFor(m[1]!);
+    if (!table) return null;
+
+    const columns = this.splitTopLevel(m[2]!);
+    // Values may contain nested parens; split top-level only and
+    // require the same count as columns.
+    const rawValues = this.splitTopLevel(m[3]!);
+    if (rawValues.length !== columns.length) return null;
+
+    const row: Row = {};
+    for (const [col, value] of Object.entries(
+      FakeSqlClient.TABLE_DEFAULTS[m[1]!] ?? {},
+    )) {
+      row[col] = value === "__NOW__" ? now() : value;
+    }
+    columns.forEach((col, i) => {
+      row[col] = this.resolveExpr(rawValues[i]!, p);
+    });
+    if (row.id === undefined || row.id === null) {
+      row.id = nextId(m[1]!);
+    }
+    if (row.created_at === undefined) row.created_at = now();
+    if (row.updated_at === undefined) row.updated_at = now();
+    table.push(row);
+    return this.ok([row]);
+  }
+
+  /** Parses `col = expr` assignments out of an UPDATE SET clause. */
+  private parseAssignments(
+    setClause: string,
+    p: unknown[],
+  ): Record<string, unknown> | null {
+    const out: Record<string, unknown> = {};
+    for (const part of this.splitTopLevel(setClause)) {
+      const am = part.match(/^(\w+)\s*=\s*([\s\S]+)$/);
+      if (!am) return null;
+      out[am[1]!] = this.resolveExpr(am[2]!, p);
+    }
+    return out;
+  }
+
+  /** Extracts simple `col = $n|'lit'|now()` conditions. */
+  private matchWhere(
+    where: string,
+    p: unknown[],
+  ): ((row: Row) => boolean) | null {
+    const conditions = where
+      .split(/\s+AND\s+/i)
+      .map((c) => c.trim())
+      .filter((c) => c.length > 0);
+
+    const tests: ((row: Row) => boolean)[] = [];
+    for (const cond of conditions) {
+      const nullM = cond.match(/^(?:\w+\.)?(\w+)\s+IS\s+(NOT\s+)?NULL$/i);
+      if (nullM) {
+        const col = nullM[1]!;
+        const negate = Boolean(nullM[2]);
+        tests.push((row) =>
+          negate ? row[col] != null : row[col] == null,
+        );
+        continue;
+      }
+      // Bare boolean column: `AND active` means `active IS TRUE`.
+      const bare = cond.match(/^(?:\w+\.)?(\w+)$/);
+      if (bare) {
+        const col = bare[1]!;
+        tests.push((row) => Boolean(row[col]));
+        continue;
+      }
+      const cm = cond.match(
+        /^(?:\w+\.)?(\w+)\s*(=|<>|!=|<=|>=|<|>)\s*(\$\d+(?:::[a-zA-Z_]+)?|'(?:[^']|'')*'|now\(\)|true|false|null)$/i,
+      );
+      if (!cm) return null;
+      const col = cm[1]!;
+      const op = cm[2]!.toUpperCase();
+      const expected = this.resolveExpr(cm[3]!, p);
+      tests.push((row) => {
+        const actual = row[col];
+        switch (op) {
+          case "=":
+            return actual === expected;
+          case "<>":
+          case "!=":
+            return actual !== expected;
+          case "<=":
+            return (actual as never) <= (expected as never);
+          case ">=":
+            return (actual as never) >= (expected as never);
+          case "<":
+            return (actual as never) < (expected as never);
+          case ">":
+            return (actual as never) > (expected as never);
+          default:
+            return false;
+        }
+      });
+    }
+    return (row) => tests.every((t) => t(row));
+  }
+
+  private genericUpdate(sql: string, p: unknown[]) {
+    const m = sql.match(
+      /^UPDATE (\w+)\s+SET\s+([\s\S]+?)\s+WHERE\s+([\s\S]+?)(?:\s+RETURNING \*)?$/,
+    );
+    if (!m) return null;
+    const table = this.tableFor(m[1]!);
+    if (!table) return null;
+
+    const assigns = this.parseAssignments(m[2]!, p);
+    const where = this.matchWhere(m[3]!, p);
+    if (!assigns || !where) return null;
+
+    const matches = table.filter(where);
+    for (const row of matches) {
+      Object.assign(row, assigns);
+      row.updated_at = now();
+    }
+    const returning = /RETURNING \*$/i.test(sql);
+    return this.ok(
+      returning ? matches.map((r) => ({ ...r })) : [],
+      matches.length,
+    );
+  }
+
+  private genericSelect(sql: string, p: unknown[]) {
+    // SELECT [cols] FROM t WHERE ... [ORDER BY ...] [LIMIT .. OFFSET ..]
+    const m = sql.match(
+      /^SELECT\s+[\s\S]+?\s+FROM\s+(\w+)(?:\s+\w+)?\s+WHERE\s+([\s\S]+?)(?:\s+ORDER BY\s+[\s\S]+?)?(?:\s+LIMIT\s+[\s\S]+)?$/,
+    );
+    if (!m) return null;
+    const table = this.tableFor(m[1]!);
+    if (!table) return null;
+
+    // Strip trailing clauses that aren't WHERE conditions.
+    let whereText = m[2]!;
+    const orderIdx = whereText.search(/\s+ORDER BY\s/i);
+    if (orderIdx >= 0) whereText = whereText.slice(0, orderIdx);
+    const limitIdx = whereText.search(/\s+LIMIT\s/i);
+    if (limitIdx >= 0) whereText = whereText.slice(0, limitIdx);
+    // FOR UPDATE / FOR SHARE locks
+    whereText = whereText.replace(/\s+FOR\s+(UPDATE|SHARE)[\s\S]*$/i, "");
+
+    const where = this.matchWhere(whereText, p);
+    if (!where) return null;
+
+    // Return copies: real Postgres hands back snapshots, and
+    // services compare pre-update state after mutating rows.
+    let rows = table.filter(where).map((r) => ({ ...r }));
+
+    const isCount = /^SELECT\s+COUNT\(/i.test(sql);
+    if (isCount) {
+      return this.ok([{ count: String(rows.length) }]);
+    }
+
+    const limitM = sql.match(/LIMIT\s+(\$\d+|\d+)\s+OFFSET\s+(\$\d+|\d+)/i);
+    if (limitM) {
+      const limit = this.resolveExpr(limitM[1]!, p) as number;
+      const offset = this.resolveExpr(limitM[2]!, p) as number;
+      rows = rows.slice(offset, offset + limit);
+    } else {
+      const limitOnly = sql.match(/LIMIT\s+(\$\d+|\d+)/i);
+      if (limitOnly) {
+        const limit = this.resolveExpr(limitOnly[1]!, p) as number;
+        rows = rows.slice(0, limit);
+      }
+    }
+
+    return this.ok(rows);
   }
 }
 

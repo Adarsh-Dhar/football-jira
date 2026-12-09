@@ -1,4 +1,5 @@
 import { requestJson } from "../../common/http-client.ts";
+import type { HealthCheckResult } from "../../common/provider-port.ts";
 
 export interface SendEmailInput {
   to: string | string[];
@@ -77,5 +78,41 @@ export class PostmarkEmailClient {
         provider: "Postmark",
       },
     );
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    try {
+      await requestJson(
+        "https://api.postmarkapp.com/server",
+        {
+          headers: {
+            "X-Postmark-Server-Token":
+              this.config.serverToken,
+            accept: "application/json",
+          },
+        },
+        {
+          provider: "Postmark",
+          timeoutMs: 5_000,
+          retries: 0,
+        },
+      );
+      return {
+        provider: "postmark",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "postmark",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

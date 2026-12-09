@@ -3,6 +3,8 @@ import {
   requestJson,
 } from "../common/http-client.ts";
 
+import type { HealthCheckResult } from "../common/provider-port.ts";
+
 import { IntegrationError } from "../common/errors.ts";
 
 export function buildAtlassianAuthorizeUrl(input: {
@@ -286,5 +288,27 @@ export class AtlassianClient {
     init: RequestInit = {},
   ): Promise<T> {
     return this.confluence<T>(path, init);
+  }
+
+  async healthCheck(): Promise<HealthCheckResult> {
+    const checkedAt = new Date().toISOString();
+    try {
+      await this.jira("myself");
+      return {
+        provider: "atlassian",
+        configured: true,
+        healthy: true,
+        checkedAt,
+      };
+    } catch (error) {
+      return {
+        provider: "atlassian",
+        configured: true,
+        healthy: false,
+        message:
+          error instanceof Error ? error.message : String(error),
+        checkedAt,
+      };
+    }
   }
 }

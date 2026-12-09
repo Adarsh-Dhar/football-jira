@@ -634,6 +634,23 @@ const staleTokenCheck: AcademyJobTaskHandler = async (ctx) => {
   reportCount(ctx, "integrations.stale-token-check:stale", count);
 };
 
+const outboxDispatch: AcademyJobTaskHandler = async (ctx) => {
+  const db = await jobDb();
+  const { createAcademyEventRuntime } = await import(
+    "../events/outbox-runtime.ts"
+  );
+  const { relay } = createAcademyEventRuntime(db);
+  const result = await relay.runOnce(50);
+  reportCount(
+    ctx,
+    "integrations.outbox-dispatch:processed",
+    result.processed,
+  );
+  if (result.failed > 0) {
+    reportCount(ctx, "integrations.outbox-dispatch:failed", result.failed);
+  }
+};
+
 // ---------------------------------------------------------------------------
 // maintenance
 // ---------------------------------------------------------------------------
@@ -1556,6 +1573,7 @@ export const academyJobHandlers: AcademyJobTaskHandlerMap = {
   "integrations.failed-integration-recovery":
     failedIntegrationRecovery,
   "integrations.stale-token-check": staleTokenCheck,
+  "integrations.outbox-dispatch": outboxDispatch,
 
   "maintenance.audit-retention": auditRetention,
   "maintenance.data-retention": dataRetention,
