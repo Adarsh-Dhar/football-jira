@@ -8,6 +8,8 @@ import {
 export const guardianRelationshipSchema = z.enum([
   "parent",
   "legal_guardian",
+  "grandparent",
+  "sibling",
   "carer",
   "other",
 ]);

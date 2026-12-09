@@ -27,5 +27,11 @@ export {
 } from "./jobs/index.ts";
 export * from "./events/index.ts";
 export * from "./utils/index.ts";
+export {
+  configureAcademyAccess,
+  PlayerService,
+  GuardianService,
+  ConsentService,
+} from "./services/index.ts";
 
 export default router;

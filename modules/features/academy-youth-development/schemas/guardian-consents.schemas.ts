@@ -36,6 +36,7 @@ export const recordConsentDecisionSchema = z.object({
 });
 
 export const checkConsentQuerySchema = z.object({
+  playerId: z.string().min(1).max(128).optional(),
   consentType: consentTypeSchema,
   purpose: z.string().min(1).max(500),
   version: z.string().max(50).optional(),

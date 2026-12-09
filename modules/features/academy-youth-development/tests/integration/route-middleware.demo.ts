@@ -15,6 +15,8 @@
 import express from "express";
 
 import academyRouter from "../../index.ts";
+import { FakeSqlClient } from "../unit/fake-sql-client.ts";
+import { closeDatabase, configureDatabase } from "../../database/index.ts";
 import {
   configureAuthentication,
   configureAuthorization,
@@ -157,6 +159,126 @@ configureConsentService(async () => true);
 configureAuditWriter(async (record) => {
   auditRecords.push(record);
 });
+
+// ------------------------------------------------------------------
+// Demo database: in-memory SqlClient seeded with the fixtures the
+// implemented players/guardians/consents services read and write.
+// Routes whose controllers are still `pending` never touch it.
+// ------------------------------------------------------------------
+const demoDb = new FakeSqlClient();
+
+const iso = "2026-01-01T00:00:00Z";
+demoDb.seed("academy_players", [
+  {
+    id: IDS.playerId,
+    club_id: CLUB,
+    first_name: "Demo",
+    last_name: "Player",
+    date_of_birth: "2012-05-14",
+    gender: "male",
+    status: "active",
+    joined_at: iso,
+    created_at: iso,
+    updated_at: iso,
+  },
+  {
+    id: IDS.playerId2,
+    club_id: CLUB,
+    first_name: "Demo",
+    last_name: "Player Two",
+    date_of_birth: "2013-01-01",
+    gender: "female",
+    status: "active",
+    joined_at: iso,
+    created_at: iso,
+    updated_at: iso,
+  },
+]);
+
+demoDb.seed("academy_teams", [
+  {
+    id: IDS.teamId,
+    club_id: CLUB,
+    name: "U12 Lions",
+    age_group: "U12",
+    category: "academy",
+    season: "2026/27",
+    status: "active",
+    created_at: iso,
+    updated_at: iso,
+  },
+]);
+
+demoDb.seed("team_players", [
+  {
+    id: "tp-demo-1",
+    club_id: CLUB,
+    team_id: IDS.teamId,
+    player_id: IDS.playerId,
+    jersey_number: 10,
+    role: "player",
+    joined_at: iso,
+    left_at: null,
+    created_at: iso,
+    updated_at: iso,
+  },
+]);
+
+demoDb.seed("guardians", [
+  {
+    id: IDS.guardianId,
+    club_id: CLUB,
+    user_id: null,
+    first_name: "Demo",
+    last_name: "Guardian",
+    email: "guardian@demo.club",
+    phone: "+15550000",
+    address: null,
+    emergency_contact: false,
+    created_at: iso,
+    updated_at: iso,
+  },
+]);
+
+demoDb.seed("player_guardians", [
+  {
+    id: "link-demo-1",
+    club_id: CLUB,
+    player_id: IDS.playerId,
+    guardian_id: IDS.guardianId,
+    relationship: "parent",
+    is_primary: true,
+    can_collect: true,
+    can_consent: true,
+    active: true,
+    contact_permissions: [],
+    created_at: iso,
+    updated_at: iso,
+  },
+]);
+
+demoDb.seed("guardian_consents", [
+  {
+    id: IDS.consentId,
+    club_id: CLUB,
+    player_id: IDS.playerId,
+    guardian_id: IDS.guardianId,
+    consent_type: "photography",
+    status: "pending",
+    granted_at: null,
+    expires_at: null,
+    withdrawn_at: null,
+    purpose: "match day photos",
+    version: "1.0",
+    valid_until: "2027-01-01",
+    metadata: {},
+    created_at: iso,
+    updated_at: iso,
+  },
+]);
+
+await closeDatabase();
+configureDatabase(async () => demoDb);
 
 // Default in-memory idempotency store is fine for the demo.
 
@@ -349,35 +471,38 @@ const AGREEMENT_BODY = {
 const isoNow = "2026-12-09T10:00:00Z";
 
 const routes: RouteCase[] = [
-  // ---------------- players ----------------
-  { method: "GET", path: "/players" },
-  { method: "POST", path: "/players", body: PLAYER_BODY },
-  { method: "GET", path: `/players/${P}` },
-  { method: "PATCH", path: `/players/${P}`, body: { firstName: "Demo", lastName: "Updated" } },
-  { method: "PATCH", path: `/players/${P}/status`, body: { status: "inactive", reason: "demo" } },
-  { method: "GET", path: `/players/${P}/teams` },
-  { method: "GET", path: `/players/${P}/history` },
-  { method: "GET", path: `/players/${P}/development` },
+  // ---------------- players (implemented) ----------------
+  { method: "GET", path: "/players", expect: 200 },
+  { method: "POST", path: "/players", body: PLAYER_BODY, expect: 201 },
+  { method: "GET", path: `/players/${P}`, expect: 200 },
+  { method: "PATCH", path: `/players/${P}`, body: { firstName: "Demo", lastName: "Updated" }, expect: 200 },
+  { method: "PATCH", path: `/players/${P}/status`, body: { status: "inactive", reason: "demo" }, expect: 200 },
+  { method: "GET", path: `/players/${P}/teams`, expect: 200 },
+  { method: "GET", path: `/players/${P}/history`, expect: 200 },
+  { method: "GET", path: `/players/${P}/development`, expect: 200 },
 
-  // ---------------- guardians ----------------
-  { method: "GET", path: "/guardians" },
-  { method: "POST", path: "/guardians", body: { firstName: "Demo", lastName: "Guardian", email: "guardian@demo.club", phone: "+15551234" } },
-  { method: "GET", path: `/guardians/${G}` },
-  { method: "PATCH", path: `/guardians/${G}`, body: { phone: "+15559999" } },
-  { method: "POST", path: `/guardians/${G}/players`, body: { playerId: P, relationship: "parent", contactPermissions: ["email"] } },
-  { method: "DELETE", path: `/guardians/${G}/players/${P}` },
-  { method: "GET", path: `/guardians/${G}/players` },
-  { method: "PATCH", path: `/guardians/${G}/contact-preferences`, body: { contactPermissions: ["email", "sms"] } },
+  // ---------------- guardian-consents (implemented) ----------------
+  // Runs before the guardians unlink below so the seeded
+  // player_guardians link is still active for consent rules.
+  { method: "POST", path: "/guardian-consents", body: { playerId: P, guardianId: G, consentType: "photography", purpose: "match day photos", version: "1.0", validUntil: "2027-01-01" }, expect: 201 },
+  { method: "GET", path: `/guardian-consents/players/${P}`, expect: 200 },
+  { method: "GET", path: "/guardian-consents/check", query: { consentType: "photography", purpose: "match day photos" }, expect: 200 },
+  { method: "GET", path: `/guardian-consents/${CO}`, expect: 200 },
+  { method: "PATCH", path: `/guardian-consents/${CO}`, body: { purpose: "updated purpose" }, expect: 200 },
+  { method: "POST", path: `/guardian-consents/${CO}/approve`, body: { decision: "granted" }, expect: 200 },
+  { method: "POST", path: `/guardian-consents/${CO}/withdraw`, body: { decision: "withdrawn" }, expect: 200 },
+  { method: "GET", path: `/guardian-consents/${CO}/history`, expect: 200 },
 
-  // ---------------- guardian-consents ----------------
-  { method: "POST", path: "/guardian-consents", body: { playerId: P, guardianId: G, consentType: "photography", purpose: "match day photos", version: "1.0", validUntil: "2027-01-01" } },
-  { method: "GET", path: `/guardian-consents/players/${P}` },
-  { method: "GET", path: "/guardian-consents/check", query: { consentType: "photography", purpose: "match day photos" } },
-  { method: "GET", path: `/guardian-consents/${CO}` },
-  { method: "PATCH", path: `/guardian-consents/${CO}`, body: { purpose: "updated purpose" } },
-  { method: "POST", path: `/guardian-consents/${CO}/approve`, body: { decision: "granted" } },
-  { method: "POST", path: `/guardian-consents/${CO}/withdraw`, body: { decision: "withdrawn" } },
-  { method: "GET", path: `/guardian-consents/${CO}/history` },
+  // ---------------- guardians (implemented) ----------------
+  { method: "GET", path: "/guardians", expect: 200 },
+  { method: "POST", path: "/guardians", body: { firstName: "Demo", lastName: "Guardian Two", email: "guardian2@demo.club", phone: "+15551234" }, expect: 201 },
+  { method: "GET", path: `/guardians/${G}`, expect: 200 },
+  { method: "PATCH", path: `/guardians/${G}`, body: { phone: "+15559999" }, expect: 200 },
+  { method: "POST", path: `/guardians/${G}/players`, body: { playerId: P, relationship: "parent", contactPermissions: ["email"] }, expect: 201 },
+  { method: "GET", path: `/guardians/${G}/players`, expect: 200 },
+  { method: "PATCH", path: `/guardians/${G}/contact-preferences`, body: { contactPermissions: ["email", "sms"] }, expect: 200 },
+  // Unlink runs last: it deactivates the seeded relationship.
+  { method: "DELETE", path: `/guardians/${G}/players/${P}`, expect: 200 },
 
   // ---------------- teams ----------------
   { method: "GET", path: "/teams" },

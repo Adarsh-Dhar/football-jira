@@ -11,6 +11,7 @@ export interface ConsentCheckInput {
   consentType: string;
   purpose: string;
   version?: string;
+  clubId?: string;
 }
 
 export type ConsentChecker = (
@@ -82,6 +83,7 @@ export function requireGuardianConsent(input: {
         consentType: input.consentType,
         purpose: input.purpose,
         version: input.version,
+        clubId: req.clubId ?? req.auth?.clubId,
       });
 
       if (!granted) {
