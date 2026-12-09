@@ -1,11 +1,31 @@
 import { Router } from "express";
+import meetingsRoutes from "./meetings.routes.ts";
+import feedbackSessionsRoutes from "./feedback-sessions.routes.ts";
+import concernsRequestsRoutes from "./concerns-requests.routes.ts";
+import grievancesRoutes from "./grievances.routes.ts";
+import leadershipGroupRoutes from "./leadership-group.routes.ts";
+import developmentObjectivesRoutes from "./development-objectives.routes.ts";
+import mentoringRoutes from "./mentoring.routes.ts";
+import agentCommunicationsRoutes from "./agent-communications.routes.ts";
+import contractDiscussionsRoutes from "./contract-discussions.routes.ts";
+import surveysRoutes from "./surveys.routes.ts";
+import surveyResponsesRoutes from "./survey-responses.routes.ts";
+import recognitionsRoutes from "./recognitions.routes.ts";
+import exitInterviewsRoutes from "./exit-interviews.routes.ts";
 
-// Register this module's route files here, for example:
-//   import playersRoutes from "./players.routes.ts";
-//   router.use("/players", playersRoutes);
-//
-// Route handlers must stay thin: authenticate/authorize/validate in
-// middleware, delegate to controllers, and keep business logic in services.
 const router = Router();
+router.use("/meetings", meetingsRoutes);
+router.use("/feedback-sessions", feedbackSessionsRoutes);
+router.use("/concerns-requests", concernsRequestsRoutes);
+router.use("/grievances", grievancesRoutes);
+router.use("/leadership-group", leadershipGroupRoutes);
+router.use("/development-objectives", developmentObjectivesRoutes);
+router.use("/mentoring", mentoringRoutes);
+router.use("/agent-communications", agentCommunicationsRoutes);
+router.use("/contract-discussions", contractDiscussionsRoutes);
+router.use("/surveys", surveysRoutes);
+router.use("/survey-responses", surveyResponsesRoutes);
+router.use("/recognitions", recognitionsRoutes);
+router.use("/exit-interviews", exitInterviewsRoutes);
 
 export default router;

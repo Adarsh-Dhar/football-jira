@@ -1,0 +1,20 @@
+import { Router } from "express";
+import { Permission } from "../policies/permissions.ts";
+import {
+  auditAccess, auditMutation, authenticate, idempotency, requireClubContext,
+  requirePermission, validateBody, validateParams, validateQuery,
+} from "../middleware/index.ts";
+import { createSchema, idParamsSchema, listQuerySchema, updateSchema } from "../schemas/matchday-squads.schemas.ts";
+import { controller } from "../controllers/matchday-squads.controller.ts";
+
+const router = Router();
+router.use(authenticate(), requireClubContext());
+
+router.get("/", requirePermission(Permission.MatchdaySquadsRead), validateQuery(listQuerySchema), auditAccess({ action: "matchday-squads.list", resourceType: "matchday-squads" }), controller.list);
+router.post("/", requirePermission(Permission.MatchdaySquadsManage), idempotency(), validateBody(createSchema), auditMutation({ action: "matchday-squads.create", resourceType: "matchday-squads" }), controller.create);
+router.get("/:id", requirePermission(Permission.MatchdaySquadsRead), validateParams(idParamsSchema), auditAccess({ action: "matchday-squads.get", resourceType: "matchday-squads" }), controller.get);
+router.patch("/:id", requirePermission(Permission.MatchdaySquadsManage), validateParams(idParamsSchema), validateBody(updateSchema), auditMutation({ action: "matchday-squads.update", resourceType: "matchday-squads" }), controller.update);
+router.post("/:id/approve", requirePermission(Permission.MatchdaySquadsApprove), validateParams(idParamsSchema), auditMutation({ action: "matchday-squads.approve", resourceType: "matchday-squads" }), controller.approve);
+router.post("/:id/reject", requirePermission(Permission.MatchdaySquadsApprove), validateParams(idParamsSchema), auditMutation({ action: "matchday-squads.reject", resourceType: "matchday-squads" }), controller.reject);
+
+export default router;

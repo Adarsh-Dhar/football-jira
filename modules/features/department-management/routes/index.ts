@@ -1,11 +1,15 @@
 import { Router } from "express";
+import departmentsRoutes from "./departments.routes.ts";
+import membersRoutes from "./members.routes.ts";
+import responsibilitiesRoutes from "./responsibilities.routes.ts";
+import objectivesRoutes from "./objectives.routes.ts";
+import crossDepartmentRequestsRoutes from "./cross-department-requests.routes.ts";
 
-// Register this module's route files here, for example:
-//   import playersRoutes from "./players.routes.ts";
-//   router.use("/players", playersRoutes);
-//
-// Route handlers must stay thin: authenticate/authorize/validate in
-// middleware, delegate to controllers, and keep business logic in services.
 const router = Router();
+router.use("/departments", departmentsRoutes);
+router.use("/members", membersRoutes);
+router.use("/responsibilities", responsibilitiesRoutes);
+router.use("/objectives", objectivesRoutes);
+router.use("/cross-department-requests", crossDepartmentRequestsRoutes);
 
 export default router;

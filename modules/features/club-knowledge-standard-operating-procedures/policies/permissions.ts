@@ -1,0 +1,16 @@
+export const Permission = {
+  DocumentsRead: "sop.documents.read",
+  DocumentsManage: "sop.documents.manage",
+  DocumentsApprove: "sop.documents.approve",
+  DocumentVersionsRead: "sop.document-versions.read",
+  DocumentVersionsManage: "sop.document-versions.manage",
+  ProceduresRead: "sop.procedures.read",
+  ProceduresManage: "sop.procedures.manage",
+  ProceduresApprove: "sop.procedures.approve",
+  ChecklistsRead: "sop.checklists.read",
+  ChecklistsManage: "sop.checklists.manage",
+  TemplatesRead: "sop.templates.read",
+  TemplatesManage: "sop.templates.manage",
+  AcknowledgementsRead: "sop.acknowledgements.read",
+  AcknowledgementsManage: "sop.acknowledgements.manage",
+} as const;

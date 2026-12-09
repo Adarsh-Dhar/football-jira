@@ -1,0 +1,17 @@
+export const Permission = {
+  CompetitionsRead: "fixt.competitions.read",
+  CompetitionsManage: "fixt.competitions.manage",
+  FixturesRead: "fixt.fixtures.read",
+  FixturesManage: "fixt.fixtures.manage",
+  MatchweeksRead: "fixt.matchweeks.read",
+  MatchweeksManage: "fixt.matchweeks.manage",
+  MatchweekTasksRead: "fixt.matchweek-tasks.read",
+  MatchweekTasksManage: "fixt.matchweek-tasks.manage",
+  KickoffChangesRead: "fixt.kickoff-changes.read",
+  KickoffChangesManage: "fixt.kickoff-changes.manage",
+  MatchdaySquadsRead: "fixt.restricted.matchday-squads.read",
+  MatchdaySquadsManage: "fixt.restricted.matchday-squads.manage",
+  MatchdaySquadsApprove: "fixt.restricted.matchday-squads.approve",
+  MatchReportsRead: "fixt.match-reports.read",
+  MatchReportsManage: "fixt.match-reports.manage",
+} as const;

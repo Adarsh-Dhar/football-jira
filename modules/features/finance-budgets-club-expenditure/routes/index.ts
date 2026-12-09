@@ -1,11 +1,23 @@
 import { Router } from "express";
+import budgetsRoutes from "./budgets.routes.ts";
+import budgetLinesRoutes from "./budget-lines.routes.ts";
+import expendituresRoutes from "./expenditures.routes.ts";
+import purchaseRequestsRoutes from "./purchase-requests.routes.ts";
+import suppliersRoutes from "./suppliers.routes.ts";
+import invoicesRoutes from "./invoices.routes.ts";
+import expenseReportsRoutes from "./expense-reports.routes.ts";
+import fineFundLedgerRoutes from "./fine-fund-ledger.routes.ts";
+import financialReportsRoutes from "./financial-reports.routes.ts";
 
-// Register this module's route files here, for example:
-//   import playersRoutes from "./players.routes.ts";
-//   router.use("/players", playersRoutes);
-//
-// Route handlers must stay thin: authenticate/authorize/validate in
-// middleware, delegate to controllers, and keep business logic in services.
 const router = Router();
+router.use("/budgets", budgetsRoutes);
+router.use("/budget-lines", budgetLinesRoutes);
+router.use("/expenditures", expendituresRoutes);
+router.use("/purchase-requests", purchaseRequestsRoutes);
+router.use("/suppliers", suppliersRoutes);
+router.use("/invoices", invoicesRoutes);
+router.use("/expense-reports", expenseReportsRoutes);
+router.use("/fine-fund-ledger", fineFundLedgerRoutes);
+router.use("/financial-reports", financialReportsRoutes);
 
 export default router;

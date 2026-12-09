@@ -1,11 +1,31 @@
 import { Router } from "express";
+import staffRoutes from "./staff.routes.ts";
+import contractsRoutes from "./contracts.routes.ts";
+import leaveRequestsRoutes from "./leave-requests.routes.ts";
+import shiftsRoutes from "./shifts.routes.ts";
+import trainingRecordsRoutes from "./training-records.routes.ts";
+import performanceReviewsRoutes from "./performance-reviews.routes.ts";
+import feedbackRoutes from "./feedback.routes.ts";
+import grievancesRoutes from "./grievances.routes.ts";
+import disciplinaryCasesRoutes from "./disciplinary-cases.routes.ts";
+import onboardingTasksRoutes from "./onboarding-tasks.routes.ts";
+import offboardingTasksRoutes from "./offboarding-tasks.routes.ts";
+import departmentTransfersRoutes from "./department-transfers.routes.ts";
+import documentsRoutes from "./documents.routes.ts";
 
-// Register this module's route files here, for example:
-//   import playersRoutes from "./players.routes.ts";
-//   router.use("/players", playersRoutes);
-//
-// Route handlers must stay thin: authenticate/authorize/validate in
-// middleware, delegate to controllers, and keep business logic in services.
 const router = Router();
+router.use("/staff", staffRoutes);
+router.use("/contracts", contractsRoutes);
+router.use("/leave-requests", leaveRequestsRoutes);
+router.use("/shifts", shiftsRoutes);
+router.use("/training-records", trainingRecordsRoutes);
+router.use("/performance-reviews", performanceReviewsRoutes);
+router.use("/feedback", feedbackRoutes);
+router.use("/grievances", grievancesRoutes);
+router.use("/disciplinary-cases", disciplinaryCasesRoutes);
+router.use("/onboarding-tasks", onboardingTasksRoutes);
+router.use("/offboarding-tasks", offboardingTasksRoutes);
+router.use("/department-transfers", departmentTransfersRoutes);
+router.use("/documents", documentsRoutes);
 
 export default router;

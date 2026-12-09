@@ -1,0 +1,17 @@
+export const Permission = {
+  ChangeEventsRead: "impact.change-events.read",
+  ChangeEventsManage: "impact.change-events.manage",
+  ImpactAssessmentsRead: "impact.impact-assessments.read",
+  ImpactAssessmentsManage: "impact.impact-assessments.manage",
+  AffectedModulesRead: "impact.affected-modules.read",
+  AffectedModulesManage: "impact.affected-modules.manage",
+  ActionPlansRead: "impact.action-plans.read",
+  ActionPlansManage: "impact.action-plans.manage",
+  RulesRead: "impact.rules.read",
+  RulesManage: "impact.rules.manage",
+  RulesApprove: "impact.rules.approve",
+  WorkflowTemplatesRead: "impact.workflow-templates.read",
+  WorkflowTemplatesManage: "impact.workflow-templates.manage",
+  WorkflowRunsRead: "impact.workflow-runs.read",
+  WorkflowRunsManage: "impact.workflow-runs.manage",
+} as const;
