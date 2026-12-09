@@ -1,11 +1,13 @@
 import { Router } from "express";
+import eventTypesRoutes from "./event-types.routes.ts";
+import dependencyRulesRoutes from "./dependency-rules.routes.ts";
+import dependenciesRoutes from "./dependencies.routes.ts";
+import occurrencesRoutes from "./occurrences.routes.ts";
 
-// Register this module's route files here, for example:
-//   import playersRoutes from "./players.routes.ts";
-//   router.use("/players", playersRoutes);
-//
-// Route handlers must stay thin: authenticate/authorize/validate in
-// middleware, delegate to controllers, and keep business logic in services.
 const router = Router();
+router.use("/event-types", eventTypesRoutes);
+router.use("/dependency-rules", dependencyRulesRoutes);
+router.use("/dependencies", dependenciesRoutes);
+router.use("/occurrences", occurrencesRoutes);
 
 export default router;

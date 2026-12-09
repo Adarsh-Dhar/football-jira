@@ -1,17 +1,12 @@
-// ai-football-operations-intelligence backend module.
-//
-// This file is the module's entry point. The main server (../index.ts)
-// mounts the exported router at /modules/ai-football-operations-intelligence. All module-specific
-// routes, middleware, controllers, services, repositories, schemas,
-// policies, jobs, events, migrations and tests live inside this directory
-// so the module can be built and tested independently.
+// ai-football-operations-intelligence backend module, mounted at /modules/ai-football-operations-intelligence.
+// Scaffold only: handlers return 501 until services are implemented.
 import { Router } from "express";
 import routes from "./routes/index.ts";
+import { errorHandler, notFound } from "./middleware/index.ts";
 
 const router = Router();
-
-// Module-wide middleware (authentication, authorization, audit logging,
-// request validation, etc.) is registered here before the routes.
 router.use(routes);
+router.use(notFound);
+router.use(errorHandler);
 
 export default router;

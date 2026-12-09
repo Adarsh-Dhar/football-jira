@@ -1,11 +1,11 @@
 import { Router } from "express";
+import automationRulesRoutes from "./automation-rules.routes.ts";
+import workflowRunsRoutes from "./workflow-runs.routes.ts";
+import proposedActionsRoutes from "./proposed-actions.routes.ts";
 
-// Register this module's route files here, for example:
-//   import playersRoutes from "./players.routes.ts";
-//   router.use("/players", playersRoutes);
-//
-// Route handlers must stay thin: authenticate/authorize/validate in
-// middleware, delegate to controllers, and keep business logic in services.
 const router = Router();
+router.use("/automation-rules", automationRulesRoutes);
+router.use("/workflow-runs", workflowRunsRoutes);
+router.use("/proposed-actions", proposedActionsRoutes);
 
 export default router;

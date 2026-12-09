@@ -1,11 +1,13 @@
 import { Router } from "express";
+import matchdayPlansRoutes from "./matchday-plans.routes.ts";
+import checklistItemsRoutes from "./checklist-items.routes.ts";
+import incidentsRoutes from "./incidents.routes.ts";
+import emergencyProceduresRoutes from "./emergency-procedures.routes.ts";
 
-// Register this module's route files here, for example:
-//   import playersRoutes from "./players.routes.ts";
-//   router.use("/players", playersRoutes);
-//
-// Route handlers must stay thin: authenticate/authorize/validate in
-// middleware, delegate to controllers, and keep business logic in services.
 const router = Router();
+router.use("/matchday-plans", matchdayPlansRoutes);
+router.use("/checklist-items", checklistItemsRoutes);
+router.use("/incidents", incidentsRoutes);
+router.use("/emergency-procedures", emergencyProceduresRoutes);
 
 export default router;

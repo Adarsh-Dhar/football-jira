@@ -1,11 +1,13 @@
 import { Router } from "express";
+import agentsRoutes from "./agents.routes.ts";
+import queriesRoutes from "./queries.routes.ts";
+import suggestionsRoutes from "./suggestions.routes.ts";
+import briefingsRoutes from "./briefings.routes.ts";
 
-// Register this module's route files here, for example:
-//   import playersRoutes from "./players.routes.ts";
-//   router.use("/players", playersRoutes);
-//
-// Route handlers must stay thin: authenticate/authorize/validate in
-// middleware, delegate to controllers, and keep business logic in services.
 const router = Router();
+router.use("/agents", agentsRoutes);
+router.use("/queries", queriesRoutes);
+router.use("/suggestions", suggestionsRoutes);
+router.use("/briefings", briefingsRoutes);
 
 export default router;
