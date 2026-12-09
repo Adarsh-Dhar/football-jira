@@ -1,0 +1,56 @@
+name: modules-db
+
+on:
+  pull_request:
+    paths: ["modules/**", ".github/workflows/modules-db.yml"]
+  push:
+    branches: [main]
+    paths: ["modules/**"]
+
+jobs:
+  db:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: modules
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: matchday_owner
+          POSTGRES_PASSWORD: ci-owner
+          POSTGRES_DB: matchday
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U matchday_owner -d matchday"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MIGRATION_DATABASE_URL: postgres://matchday_owner:ci-owner@localhost:5432/matchday
+      DATABASE_URL: postgres://matchday_app:ci-app@localhost:5432/matchday
+      TEST_ADMIN_DATABASE_URL: postgres://matchday_owner:ci-owner@localhost:5432/postgres
+      PGPASSWORD: ci-owner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: modules/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Create the app role (what db/init/01-roles.sh does locally)
+        run: |
+          psql -h localhost -U matchday_owner -d matchday -v ON_ERROR_STOP=1 -c \
+            "CREATE ROLE matchday_app LOGIN PASSWORD 'ci-app' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE" \
+            -c "GRANT CONNECT ON DATABASE matchday TO matchday_app"
+      - name: Migrate up
+        run: npm run db:migrate
+      - name: RLS audit
+        run: npm run db:check
+      - name: Migrate fully down (catches broken down migrations)
+        run: npm run db:rollback -- --all
+      - name: Migrate up again
+        run: npm run db:migrate
+      - name: Integration tests
+        run: npm run test:db

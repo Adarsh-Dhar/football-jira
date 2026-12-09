@@ -8,7 +8,18 @@
 // controllers, services, repositories, schemas, policies, jobs,
 // events, migrations, tests and docs all live inside it.
 import express from "express";
-import academyYouthDevelopment from "./features/academy-youth-development/index.ts";
+import academyYouthDevelopment, {
+  configureAcademyAccess,
+} from "./features/academy-youth-development/index.ts";
+import {
+  checkDatabaseReadiness,
+  closeDatabase,
+  configureDatabase,
+} from "./features/academy-youth-development/database/index.ts";
+import {
+  createPgDatabase,
+  pgConfigFromEnv,
+} from "./shared/database/index.ts";
 import aiFootballOperationsIntelligence from "./features/ai-football-operations-intelligence/index.ts";
 import aiManagerAutomation from "./features/ai-manager-automation/index.ts";
 import changeImpactEngine from "./features/change-impact-engine/index.ts";
@@ -51,8 +62,36 @@ import travelLogisticsManagement from "./features/travel-logistics-management/in
 
 const app = express();
 
+// Single Postgres for every module. The pg pool is registered through
+// the existing configureDatabase() hook so the Academy repositories
+// work unchanged; other modules will reuse the same pool.
+const database = process.env.DATABASE_URL
+  ? createPgDatabase(pgConfigFromEnv())
+  : null;
+
+if (database) {
+  configureDatabase(database.factory);
+  configureAcademyAccess();
+} else if (process.env.NODE_ENV === "production") {
+  throw new Error("DATABASE_URL is required in production");
+} else {
+  console.warn("DATABASE_URL not set - database-backed routes will fail.");
+}
+
 // Parse JSON request bodies for all module routes.
 app.use(express.json());
+
+// Readiness probe: 200 only when the database answers.
+app.get("/health", async (_req, res) => {
+  if (!database) {
+    res.status(200).json({ status: "ok", database: "not_configured" });
+    return;
+  }
+  const ok = await checkDatabaseReadiness();
+  res
+    .status(ok ? 200 : 503)
+    .json({ status: ok ? "ok" : "unavailable", database: ok ? "up" : "down" });
+});
 
 app.use("/modules/academy-youth-development", academyYouthDevelopment);
 app.use("/modules/ai-football-operations-intelligence", aiFootballOperationsIntelligence);
@@ -103,8 +142,21 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 
 const PORT = Number(process.env.PORT) || 4000;
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Modules backend running on http://localhost:${PORT}`);
 });
+
+// Drain in-flight requests, then close the pool, before exiting.
+async function shutdown(signal: string): Promise<void> {
+  console.log(`${signal} received, shutting down`);
+  server.close(async () => {
+    await closeDatabase();
+    await database?.close();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
 
 export default app;

@@ -61,8 +61,8 @@ const IDS = {
   qualificationId: "qual-001",
 } as const;
 
-const CLUB = "club-demo";
-const OTHER_CLUB = "club-other";
+const CLUB = "11111111-1111-4111-8111-111111111111";
+const OTHER_CLUB = "22222222-2222-4222-8222-222222222222";
 
 const KNOWN_PLAYER_IDS = new Set([
   IDS.playerId,

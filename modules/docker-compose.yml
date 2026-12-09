@@ -1,0 +1,29 @@
+# Single Postgres for the whole modules backend.
+#   cp .env.example .env   # then set the two passwords
+#   npm run db:start       # starts postgres and waits until healthy
+#   npm run db:migrate
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      # Created on first start as the schema owner. Docker makes this
+      # role a superuser, which is why it is used ONLY for migrations
+      # (MIGRATION_DATABASE_URL), never by the app.
+      POSTGRES_USER: matchday_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in .env}
+      POSTGRES_DB: matchday
+      APP_DB_PASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD in .env}
+    # Bound to localhost: the database is not exposed to the network.
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U matchday_owner -d matchday"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  pgdata:

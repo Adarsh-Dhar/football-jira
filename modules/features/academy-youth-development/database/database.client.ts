@@ -4,10 +4,10 @@ import { databaseError } from "../errors/index.ts";
 /**
  * Driver-neutral database client.
  *
- * The module does not ship a concrete driver yet (see
- * docs/decisions/001-database-choice.md). Repositories receive
- * a SqlClient - either this wrapper or a driver-native client
- * adapted to the same surface.
+ * The concrete pg driver lives in modules/shared/database (see
+ * docs/decisions/001-database-choice.md) and is registered at
+ * startup through configureDatabase(). Repositories receive a
+ * SqlClient - this wrapper around it, or a test fake.
  */
 export class DatabaseClient implements SqlClient {
   constructor(private readonly client: SqlClient) {}

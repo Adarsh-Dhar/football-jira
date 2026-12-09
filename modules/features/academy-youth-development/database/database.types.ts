@@ -1,11 +1,10 @@
 /**
  * Shared database types for the Academy module.
  *
- * The concrete driver (PostgreSQL via Drizzle, Prisma, Knex
- * or pg - see docs/decisions/001-database-choice.md) is not
- * chosen yet, so these types are intentionally driver-neutral.
- * Row types are refined once the ORM is selected; table names
- * are stable and referenced by migrations and repositories.
+ * The driver is pg on PostgreSQL 16 (see
+ * docs/decisions/001-database-choice.md); these types stay
+ * driver-neutral so tests can use a fake client. Table names are
+ * stable and referenced by migrations and repositories.
  */
 
 /** Canonical table names used across migrations and repositories. */

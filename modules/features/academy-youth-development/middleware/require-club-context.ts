@@ -5,6 +5,10 @@ import type {
 } from "express";
 
 import { HttpError } from "../errors/app-error.ts";
+import {
+  isUuid,
+  runWithClubContext,
+} from "../../../shared/database/context.ts";
 import type { AuthPrincipal } from "./authenticate.ts";
 
 export type ClubAccessChecker = (
@@ -56,8 +60,9 @@ function resolveClubId(req: Request): string | null {
  * Resolves the club boundary for the request and verifies the
  * authenticated user may access it. Attaches req.clubId.
  *
- * Note: this is one layer of tenant isolation - every
- * repository query must still enforce clubId.
+ * Tenant isolation has two layers: every repository query still
+ * filters on clubId, and Postgres row-level security enforces it
+ * again using the context set here.
  */
 export function requireClubContext() {
   return async (
@@ -93,8 +98,18 @@ export function requireClubContext() {
         );
       }
 
+      // club_id columns are uuid and row-level security compares
+      // against it, so anything else can never match a real club.
+      if (!isUuid(clubId)) {
+        throw new HttpError(400, "Club id must be a UUID");
+      }
+
       req.clubId = clubId;
-      next();
+
+      // Everything downstream of this middleware (controllers, services,
+      // repositories) runs inside the tenant context, so the database
+      // adapter can set app.club_id for row-level security.
+      runWithClubContext(clubId, () => next());
     } catch (error) {
       next(error);
     }
