@@ -35,7 +35,7 @@ academy-youth-development/
    `requireAnyPermission()` → access checks (player/guardian/consent)
    → `validateBody/Query/Params` → `auditAccess`/`auditMutation` →
    controller.
-3. Controllers call services (planned); services call repositories;
+3. Controllers call services; services call repositories;
    repositories use `database/` (`SqlClient` surface).
 4. Failures become `HttpError` (or Zod/Integration errors) and are
    normalised by `middleware/error-handler.ts` into

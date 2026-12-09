@@ -106,7 +106,26 @@ export class ContractService {
   private readonly players: PlayerRepository;
   private readonly guardians: GuardianRepository;
 
-  constructor(private readonly db: SqlClient) {
+  constructor(
+    private readonly db: SqlClient,
+    private readonly esign?: {
+      sendPdfForSignature(input: {
+        pdf: Buffer;
+        fileName: string;
+        emailSubject: string;
+        signer: {
+          name: string;
+          email: string;
+          recipientId: string;
+          routingOrder?: string;
+        };
+        customFields?: Record<string, string>;
+      }): Promise<{ envelopeId: string }>;
+      getEnvelope(
+        envelopeId: string,
+      ): Promise<{ status?: string } | unknown>;
+    },
+  ) {
     this.contracts = new ContractRepository(db);
     this.players = new PlayerRepository(db);
     this.guardians = new GuardianRepository(db);
@@ -391,10 +410,38 @@ export class ContractService {
     }
     assertTransition("sendForSignature", existing.status, agreementId);
 
-    // Signature provider integration is optional; when no
-    // provider is configured the envelope id is recorded
-    // locally so the workflow can still proceed.
-    const envelopeId = `local-${randomUUID()}`;
+    // When DocuSign is configured the contract PDF is sent as a
+    // real envelope; otherwise the envelope id is recorded
+    // locally so the workflow can still proceed in development.
+    let signatureProvider = "local";
+    let envelopeId = `local-${randomUUID()}`;
+
+    if (this.esign) {
+      const { buildContractPdf } = await import(
+        "../utils/contract-pdf.ts"
+      );
+      const pdf = buildContractPdf({
+        title: existing.title,
+        terms: existing.terms,
+        agreementId,
+      });
+      const envelope = await this.esign.sendPdfForSignature({
+        pdf,
+        fileName: `contract-${agreementId}.pdf`,
+        emailSubject: `Contract for signature: ${existing.title}`,
+        signer: {
+          name: input.signerName,
+          email: input.signerEmail,
+          recipientId: "1",
+        },
+        customFields: {
+          academyClubId: clubId,
+          academyAgreementId: agreementId,
+        },
+      });
+      signatureProvider = "docusign";
+      envelopeId = envelope.envelopeId;
+    }
 
     try {
       return await this.transition(
@@ -405,7 +452,7 @@ export class ContractService {
         "sent_for_signature",
         "sentForSignature",
         {
-          signatureProvider: "local",
+          signatureProvider,
           signatureEnvelopeId: envelopeId,
           notes: `Sent to ${input.signerName} <${input.signerEmail}>`,
         },
@@ -416,8 +463,70 @@ export class ContractService {
     }
   }
 
+  /**
+   * Called by the DocuSign Connect webhook (or status polling)
+   * when an envelope completes. Verifies the envelope id matches
+   * the stored one before marking the contract signed.
+   */
+  async completeSignature(
+    clubId: string,
+    agreementId: string,
+    envelopeId: string,
+    actorId?: string,
+    correlationId?: string,
+  ) {
+    const existing = await this.contracts.findById(
+      clubId,
+      agreementId,
+    );
+    if (!existing) {
+      throw contractNotFound(agreementId);
+    }
+    if (
+      existing.signature_envelope_id &&
+      existing.signature_envelope_id !== envelopeId
+    ) {
+      throw new HttpError(
+        400,
+        "Envelope id does not match this contract",
+        { code: "validation_error" },
+      );
+    }
+    return this.markSigned(
+      clubId,
+      actorId,
+      agreementId,
+      correlationId,
+    );
+  }
+
   async getSignatureStatus(clubId: string, agreementId: string) {
     const agreement = await this.get(clubId, agreementId);
+
+    // Poll DocuSign for in-flight envelopes so completion is
+    // picked up even if the Connect webhook is not configured.
+    if (
+      this.esign &&
+      agreement.signatureProvider === "docusign" &&
+      agreement.signatureEnvelopeId &&
+      agreement.status === "sent_for_signature"
+    ) {
+      const envelope = (await this.esign.getEnvelope(
+        agreement.signatureEnvelopeId,
+      )) as { status?: string };
+      if (envelope?.status === "completed") {
+        await this.markSigned(clubId, undefined, agreementId);
+        const refreshed = await this.get(clubId, agreementId);
+        return {
+          agreementId,
+          status: refreshed.status,
+          signatureProvider: refreshed.signatureProvider,
+          signatureEnvelopeId: refreshed.signatureEnvelopeId,
+          signedAt: refreshed.signedAt,
+        };
+      }
+    }
+
     return {
       agreementId,
       status: agreement.status,
@@ -534,5 +643,11 @@ export class ContractService {
 }
 
 export async function getContractService(): Promise<ContractService> {
-  return new ContractService(await getDatabaseClient());
+  const { createAcademyIntegrations } = await import(
+    "../integrations/factory.ts"
+  );
+  return new ContractService(
+    await getDatabaseClient(),
+    createAcademyIntegrations().eSignature,
+  );
 }

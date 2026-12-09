@@ -82,7 +82,13 @@ describe("Route permission coverage", () => {
     // external applicants — deliberately registered before the
     // auth middleware and guarded by its own validation/rate
     // limiting instead of a permission.
-    const PUBLIC_ROUTES = new Set(["POST /applications"]);
+    // POST /contracts/webhooks/docusign is called by DocuSign's
+    // servers; it is authenticated by the webhook signature
+    // check inside the handler rather than a user permission.
+    const PUBLIC_ROUTES = new Set([
+      "POST /applications",
+      "POST /webhooks/docusign",
+    ]);
     const unguarded = routes.filter(
       (r) => !r.guarded && !PUBLIC_ROUTES.has(`${r.method} ${r.path}`),
     );

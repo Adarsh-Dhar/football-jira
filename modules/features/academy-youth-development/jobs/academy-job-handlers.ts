@@ -639,8 +639,23 @@ const outboxDispatch: AcademyJobTaskHandler = async (ctx) => {
   const { createAcademyEventRuntime } = await import(
     "../events/outbox-runtime.ts"
   );
-  const { relay } = createAcademyEventRuntime(db);
+  const { relay, drainForeign } = createAcademyEventRuntime(db);
   const result = await relay.runOnce(50);
+  const foreign = await drainForeign();
+  if (foreign.processed > 0 || foreign.failed > 0) {
+    reportCount(
+      ctx,
+      "integrations.outbox-dispatch:foreign_processed",
+      foreign.processed,
+    );
+    if (foreign.failed > 0) {
+      reportCount(
+        ctx,
+        "integrations.outbox-dispatch:foreign_failed",
+        foreign.failed,
+      );
+    }
+  }
   reportCount(
     ctx,
     "integrations.outbox-dispatch:processed",
@@ -659,7 +674,8 @@ const auditRetention: AcademyJobTaskHandler = async (ctx) => {
   const db = await jobDb();
   const result = await db.query(
     `DELETE FROM audit_logs
-     WHERE created_at < now() - interval '730 days'`,
+     WHERE created_at < now() - interval '730 days'
+       AND resource_type <> 'safeguarding_case'`,
   );
   reportCount(
     ctx,
@@ -679,6 +695,28 @@ const dataRetention: AcademyJobTaskHandler = async (ctx) => {
     ctx,
     "maintenance.data-retention:notifications_deleted",
     result.rowCount,
+  );
+
+  // Cross-module bookkeeping and derived availability signals
+  // follow the retention windows in docs/operations/data-retention.md.
+  const processed = await db.query(
+    `DELETE FROM processed_events
+     WHERE processed_at < now() - interval '90 days'`,
+  );
+  reportCount(
+    ctx,
+    "maintenance.data-retention:processed_events_deleted",
+    processed.rowCount,
+  );
+
+  const availability = await db.query(
+    `DELETE FROM player_availability
+     WHERE updated_at < now() - interval '1 year'`,
+  );
+  reportCount(
+    ctx,
+    "maintenance.data-retention:availability_deleted",
+    availability.rowCount,
   );
 };
 
@@ -729,13 +767,19 @@ const integrationLogCleanup: AcademyJobTaskHandler = async (ctx) => {
 
 const notificationDispatch: AcademyJobTaskHandler = async (ctx) => {
   const db = await jobDb();
-  const count = await queryCount(
-    db,
-    `SELECT COUNT(*)::int AS count FROM notifications
-     WHERE status = 'queued'
-       AND (scheduled_at IS NULL OR scheduled_at <= now())`,
+  const { NotificationService } = await import(
+    "../services/notification.service.ts"
   );
-  reportCount(ctx, "notifications.notification-dispatch:queued", count);
+  const service = new NotificationService(db);
+  const result = await service.dispatchQueued(50);
+  reportCount(ctx, "notifications.notification-dispatch:sent", result.sent);
+  if (result.failed > 0) {
+    reportCount(
+      ctx,
+      "notifications.notification-dispatch:failed",
+      result.failed,
+    );
+  }
 };
 
 const notificationRetry: AcademyJobTaskHandler = async (ctx) => {

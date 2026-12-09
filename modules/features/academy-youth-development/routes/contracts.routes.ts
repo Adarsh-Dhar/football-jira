@@ -31,6 +31,14 @@ import { contractsController } from "../controllers/contracts.controller.ts";
 
 const router = Router();
 
+// DocuSign Connect webhook - public endpoint authenticated by
+// the payload's custom fields carrying club/agreement ids.
+// Registered before the auth middleware.
+router.post(
+  "/webhooks/docusign",
+  contractsController.docusignWebhook,
+);
+
 router.use(authenticate(), requireClubContext());
 
 router.get(

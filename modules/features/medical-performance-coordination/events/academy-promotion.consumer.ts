@@ -8,13 +8,14 @@ import type {
   PromotedPayload,
 } from "../../squad-player-coordination/events/consumer-helpers.ts";
 import { claimEvent } from "../../squad-player-coordination/events/consumer-helpers.ts";
+import { MedicalPromotionService } from "../services/promotion.service.ts";
 
 const CONSUMER = "medical-performance-coordination";
 
 /**
- * academy.player.promoted -> request a medical assessment.
- * Only the player id and promotion date cross the boundary;
- * no medical detail is exchanged in either direction.
+ * academy.player.promoted -> request a medical assessment via
+ * the module's own service. Only the player id and promotion
+ * date cross the boundary; no medical detail is exchanged.
  */
 export function medicalPromotionHandler(
   db: SqlClient,
@@ -30,11 +31,10 @@ export function medicalPromotionHandler(
     const promotedOn = (payload.promotedAt ?? event.occurredAt)
       .slice(0, 10);
 
-    await db.query(
-      `INSERT INTO medp_clearance_requests
-         (club_id, subject_id, request_type, requested_on, status)
-       VALUES ($1, $2, 'promotion_medical', $3::date, 'requested')`,
-      [event.clubId, playerId, promotedOn],
-    );
+    await new MedicalPromotionService(db).applyPromotion({
+      clubId: event.clubId,
+      playerId,
+      promotedOn,
+    });
   };
 }

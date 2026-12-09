@@ -137,13 +137,21 @@ export async function assertRequiredAcademyProviders(): Promise<void> {
     unknown
   >;
 
+  const known = new Set(Object.keys(integrations));
+  const unknown = required.filter((name) => !known.has(name));
   const missing = required.filter(
-    (name) => integrations[name] == null,
+    (name) => known.has(name) && integrations[name] == null,
   );
 
-  const problems: string[] = missing.map(
-    (name) => `${name}: required but not configured`,
-  );
+  const problems: string[] = [
+    ...unknown.map(
+      (name) =>
+        `${name}: unknown provider (valid: ${[...known].join(", ")})`,
+    ),
+    ...missing.map(
+      (name) => `${name}: required but not configured`,
+    ),
+  ];
 
   for (const name of required) {
     const client = integrations[name];

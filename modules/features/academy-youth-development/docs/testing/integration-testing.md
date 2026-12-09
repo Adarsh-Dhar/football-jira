@@ -1,6 +1,6 @@
 # Integration Testing
 
-## Scope (planned — services/repositories pending)
+## Scope
 
 - Route → middleware → service → repository → database.
 - Outbox write + dispatch round-trip.

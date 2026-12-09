@@ -5,7 +5,7 @@
 | Layer | Location | Scope |
 | ----- | -------- | ----- |
 | Unit | `tests/unit/` | Utils, policies, error factories, config parsing |
-| Integration | `tests/integration/` | Routes + middleware + repositories (planned) |
+| Integration | `tests/integration/` | Routes + middleware + services + repositories |
 | Fixtures | `tests/fixtures/` | Reusable players, guardians, teams, sessions |
 
 ## Approach

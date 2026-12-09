@@ -35,6 +35,7 @@ export class DocuSignClient {
     fileName: string;
     emailSubject: string;
     signer: DocuSignSigner;
+    customFields?: Record<string, string>;
   }): Promise<{
     envelopeId: string;
     status: string;
@@ -84,6 +85,19 @@ export class DocuSignClient {
           },
 
           status: "sent",
+
+          ...(input.customFields
+            ? {
+                customFields: {
+                  textCustomFields: Object.entries(
+                    input.customFields,
+                  ).map(([name, value]) => ({
+                    name,
+                    value,
+                  })),
+                },
+              }
+            : {}),
         }),
       },
       {

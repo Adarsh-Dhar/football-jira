@@ -9,13 +9,14 @@ import {
   type ConsumedEvent,
   type PromotedPayload,
 } from "./consumer-helpers.ts";
+import { SquadPromotionService } from "../services/promotion.service.ts";
 
 const CONSUMER = "squad-player-coordination";
 
 /**
- * academy.player.promoted -> add the player to the first-team
- * squad and open the onboarding workflow (kit, travel, PR and
- * coaching introductions) as squad_onboarding_tasks.
+ * academy.player.promoted -> squad membership, onboarding
+ * workflow and executed downstream actions (PR request, travel
+ * booking) via the squad module's own service.
  */
 export function squadPromotionHandler(
   db: SqlClient,
@@ -31,58 +32,12 @@ export function squadPromotionHandler(
     const promotedOn = (payload.promotedAt ?? event.occurredAt)
       .slice(0, 10);
 
-    // Resolve the target squad: exact name match first, then a
-    // squad explicitly typed 'first_team', then the newest active.
-    const squads = await db.query<{ id: string }>(
-      `SELECT id FROM squad_squads
-       WHERE club_id = $1 AND status = 'active'
-       ORDER BY created_at DESC`,
-      [event.clubId],
-    );
-    let squadId: string | undefined;
-    if (payload.targetSquad) {
-      const named = await db.query<{ id: string }>(
-        `SELECT id FROM squad_squads
-         WHERE club_id = $1 AND name = $2 AND status = 'active'
-         LIMIT 1`,
-        [event.clubId, payload.targetSquad],
-      );
-      squadId = named.rows[0]?.id;
-    }
-    if (!squadId) {
-      const typed = await db.query<{ id: string }>(
-        `SELECT id FROM squad_squads
-         WHERE club_id = $1 AND squad_type = 'first_team'
-           AND status = 'active'
-         ORDER BY created_at DESC LIMIT 1`,
-        [event.clubId],
-      );
-      squadId = typed.rows[0]?.id ?? squads.rows[0]?.id;
-    }
-    if (!squadId) return;
-
-    await db.query(
-      `INSERT INTO squad_memberships
-         (club_id, squad_id, player_id, joined_on)
-       VALUES ($1, $2, $3, $4::date)
-       ON CONFLICT DO NOTHING`,
-      [event.clubId, squadId, playerId, promotedOn],
-    );
-
-    const tasks: [string, string][] = [
-      ["kit", "Issue first-team kit and equipment"],
-      ["travel", "Arrange first-team travel and accommodation"],
-      ["player_relations", "Introduce player to PR and media team"],
-      ["coaching", "Schedule coaching staff introductions"],
-    ];
-    for (const [department, title] of tasks) {
-      await db.query(
-        `INSERT INTO squad_onboarding_tasks
-           (club_id, player_id, department, title)
-         VALUES ($1, $2, $3, $4)`,
-        [event.clubId, playerId, department, title],
-      );
-    }
+    await new SquadPromotionService(db).applyPromotion({
+      clubId: event.clubId,
+      playerId,
+      targetSquad: payload.targetSquad,
+      promotedOn,
+    });
   };
 }
 

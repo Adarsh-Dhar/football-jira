@@ -163,6 +163,62 @@ const contractsController = {
     );
     res.json({ data: agreement });
   },
+
+  /**
+   * DocuSign Connect webhook. The envelope was sent with
+   * academyClubId/academyAgreementId custom fields; on
+   * 'completed' the contract is marked signed. Idempotent via
+   * the contract state machine.
+   */
+  async docusignWebhook(req: Request, res: Response) {
+    const body = req.body as {
+      event?: string;
+      data?: {
+        envelopeId?: string;
+        envelopeSummary?: {
+          status?: string;
+          customFields?: {
+            textCustomFields?: { name: string; value: string }[];
+          };
+        };
+      };
+    };
+
+    const summary = body.data?.envelopeSummary;
+    const fields = Object.fromEntries(
+      (summary?.customFields?.textCustomFields ?? []).map((f) => [
+        f.name,
+        f.value,
+      ]),
+    );
+    const clubId = fields.academyClubId;
+    const agreementId = fields.academyAgreementId;
+    const envelopeId = body.data?.envelopeId;
+    const status = (summary?.status ?? "").toLowerCase();
+
+    if (
+      !clubId ||
+      !agreementId ||
+      !envelopeId ||
+      status !== "completed"
+    ) {
+      res.status(202).json({ received: true });
+      return;
+    }
+
+    const { runWithClubContext } = await import(
+      "../../../shared/database/index.ts"
+    );
+    await runWithClubContext(clubId, async () => {
+      const service = await getContractService();
+      await service.completeSignature(
+        clubId,
+        agreementId,
+        envelopeId,
+      );
+    });
+    res.json({ received: true });
+  },
 };
 
 export { contractsController };

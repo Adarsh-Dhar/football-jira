@@ -24,6 +24,12 @@ export const EXTERNAL_ACADEMY_EVENTS = [
   "ctr.loan.completed",
   "injury.player.injured",
   "injury.player.cleared",
+  "injury.player.returned",
+  "squad.player.on_leave",
+  "squad.player.leave_ended",
+  "suspension.player.suspended",
+  "suspension.player.reinstated",
+  "discipline.fine_issued",
 ] as const;
 
 const STATUS_BY_EVENT: Record<string, string | null> = {
@@ -33,6 +39,12 @@ const STATUS_BY_EVENT: Record<string, string | null> = {
   "ctr.loan.completed": "active",
   "injury.player.injured": null,
   "injury.player.cleared": null,
+  "injury.player.returned": null,
+  "squad.player.on_leave": "inactive",
+  "squad.player.leave_ended": "active",
+  "suspension.player.suspended": "inactive",
+  "suspension.player.reinstated": "active",
+  "discipline.fine_issued": null,
 };
 
 async function claimReverseEvent(
@@ -80,6 +92,37 @@ export function registerExternalStatusConsumers(
          SET status = $3, updated_at = now()
          WHERE club_id = $1 AND id = $2`,
         [event.clubId, playerId, nextStatus],
+      );
+    }
+
+    // Injury events carry an availability signal (never clinical
+    // detail): record it in player_availability for dashboards.
+    if (event.eventName.startsWith("injury.")) {
+      const p = (event.payload ?? {}) as {
+        availabilityStatus?: string;
+        expectedReturnOn?: string;
+        note?: string;
+      };
+      const status =
+        p.availabilityStatus === "available" ||
+        p.availabilityStatus === "restricted"
+          ? p.availabilityStatus
+          : (event.eventName as string) === "injury.player.injured"
+            ? "unavailable"
+            : "available";
+      await db.query(
+        `INSERT INTO player_availability
+           (club_id, player_id, availability_status, source,
+            expected_return_on, notes)
+         VALUES ($1, $2, $3, $4, $5::date, $6)`,
+        [
+          event.clubId,
+          playerId,
+          status,
+          event.eventName,
+          p.expectedReturnOn ?? null,
+          p.note ?? null,
+        ],
       );
     }
 

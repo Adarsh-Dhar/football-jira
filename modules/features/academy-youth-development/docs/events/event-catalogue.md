@@ -87,8 +87,13 @@ signals only — never medical detail:
 | `squad.player.returned` | player status -> `active` |
 | `ctr.player.released` | player status -> `inactive` |
 | `ctr.loan.completed` | player status -> `active` |
-| `injury.player.injured` | audit record only |
-| `injury.player.cleared` | audit record only |
+| `injury.player.injured` | `player_availability` -> `unavailable` + audit record |
+| `injury.player.cleared` / `injury.player.returned` | `player_availability` -> `available` + audit record |
+| `squad.player.on_leave` | player status -> `inactive` |
+| `squad.player.leave_ended` | player status -> `active` |
+| `suspension.player.suspended` | player status -> `inactive` |
+| `suspension.player.reinstated` | player status -> `active` |
+| `discipline.fine_issued` | audit record only |
 
 Payload must include `playerId` (academy player id); all other
 fields are ignored. Handled by

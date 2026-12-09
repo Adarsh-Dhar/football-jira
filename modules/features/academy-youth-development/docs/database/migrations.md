@@ -17,7 +17,7 @@ Each migration exports:
 }
 ```
 
-## Runner contract (planned)
+## Runner contract
 
 A migration runner (jobs/ or a CLI script — not yet implemented)
 must:

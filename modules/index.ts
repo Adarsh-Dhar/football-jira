@@ -11,6 +11,10 @@ import express from "express";
 import academyYouthDevelopment, {
   configureAcademyAccess,
 } from "./features/academy-youth-development/index.ts";
+import {
+  academyJobHandlers,
+  createAcademyJobSystem,
+} from "./features/academy-youth-development/jobs/index.ts";
 import { assertRequiredAcademyProviders } from "./features/academy-youth-development/integrations/health.ts";
 import {
   checkDatabaseReadiness,
@@ -151,10 +155,53 @@ const server = app.listen(PORT, () => {
   console.log(`Modules backend running on http://localhost:${PORT}`);
 });
 
+// Scheduled jobs (reminders, expiry checks, reconciliations) and the
+// event_outbox relay (`integrations.outbox-dispatch`, every minute)
+// only run when a database is configured. Set
+// ACADEMY_JOBS_ENABLED=false to disable in tests or one-off scripts.
+const academyJobs =
+  database && process.env.ACADEMY_JOBS_ENABLED !== "false"
+    ? createAcademyJobSystem(academyJobHandlers, {
+        logger: console,
+      })
+    : null;
+academyJobs?.start();
+if (academyJobs) {
+  console.log("Academy job system started (incl. outbox relay)");
+}
+
+// Low-latency outbox drain: the integrations.outbox-dispatch job
+// runs every minute; this loop picks events up within seconds.
+// claimPending uses FOR UPDATE SKIP LOCKED, so running alongside
+// the job is safe.
+const outboxRelayTimer =
+  database && process.env.ACADEMY_JOBS_ENABLED !== "false"
+    ? setInterval(async () => {
+        try {
+          const { createAcademyEventRuntime } = await import(
+            "./features/academy-youth-development/events/outbox-runtime.ts"
+          );
+          const db = await (
+            await import(
+              "./features/academy-youth-development/database/index.ts"
+            )
+          ).getDatabaseClient();
+          const { relay, drainForeign } = createAcademyEventRuntime(db);
+          await relay.runOnce(50);
+          await drainForeign();
+        } catch (error) {
+          console.error("Outbox relay tick failed:", error);
+        }
+      }, 15_000)
+    : null;
+outboxRelayTimer?.unref();
+
 // Drain in-flight requests, then close the pool, before exiting.
 async function shutdown(signal: string): Promise<void> {
   console.log(`${signal} received, shutting down`);
   server.close(async () => {
+    academyJobs?.stop();
+    if (outboxRelayTimer) clearInterval(outboxRelayTimer);
     await closeDatabase();
     await database?.close();
     process.exit(0);
