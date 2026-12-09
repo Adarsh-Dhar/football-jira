@@ -245,7 +245,7 @@ export async function requestText(
 
 export function bearerHeaders(
   accessToken: string,
-): HeadersInit {
+): Record<string, string> {
   return {
     authorization: `Bearer ${accessToken}`,
     accept: "application/json",

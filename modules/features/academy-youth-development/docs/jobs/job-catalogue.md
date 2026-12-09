@@ -83,6 +83,18 @@ Jobs are defined per domain in `jobs/<domain>/index.ts` using
 `academy-report-generation`, `team-report-generation`,
 `player-report-generation`, `scheduled-report-delivery`
 
+### education
+`commitment-review`, `enrollment-status-review`
+
+### scholarships
+`expiry-check`, `application-review`
+
+### placements
+`end-date-review`, `pending-approval-review`
+
+### fixtures
+`upcoming-fixture-reminder`, `stale-fixture-review`
+
 ### maintenance
 `data-retention`, `audit-retention`,
 `expired-idempotency-cleanup`, `failed-job-cleanup`,

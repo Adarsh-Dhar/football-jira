@@ -18,7 +18,7 @@ academy-youth-development/
 │                    # audit, rate limit, idempotency, error handling
 ├── policies/        # permission catalogue
 ├── repositories/    # data access (not yet implemented)
-├── routes/          # 17 domain routers + index
+├── routes/          # 21 domain routers + index
 ├── schemas/         # zod request/response schemas per domain
 ├── services/        # business logic (not yet implemented)
 ├── tests/           # unit / integration / fixtures

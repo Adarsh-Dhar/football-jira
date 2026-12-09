@@ -11,6 +11,7 @@ export * from "./calendar/google-calendar.client.ts";
 export * from "./calendar/microsoft-graph-calendar.client.ts";
 
 export * from "./documents/storage/s3-storage.client.ts";
+export * from "./documents/storage/local-storage.client.ts";
 export * from "./documents/esignature/docusign.client.ts";
 export * from "./documents/verification.port.ts";
 

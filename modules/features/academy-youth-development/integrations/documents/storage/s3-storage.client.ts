@@ -56,6 +56,21 @@ export class S3StorageClient {
     });
   }
 
+  async putObject(input: {
+    key: string;
+    body: Buffer;
+    contentType: string;
+  }): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.config.bucket,
+        Key: input.key,
+        Body: input.body,
+        ContentType: input.contentType,
+      }),
+    );
+  }
+
   createUploadUrl(input: {
     key: string;
     contentType: string;

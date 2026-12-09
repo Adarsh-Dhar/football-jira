@@ -3,9 +3,10 @@
 `academy-youth-development` is the backend for a football club's
 youth academy: players, guardians, teams, coaches, training,
 attendance, development, assessments, trials, registration,
-contracts, pathways, safeguarding, documents, events and reports.
+contracts, pathways, safeguarding, documents, events, reports,
+education commitments, scholarships, placements and fixtures.
 
-## Route groups (17)
+## Route groups (21)
 
 | Prefix | Controller | Domain |
 | ------ | ---------- | ------ |
@@ -26,6 +27,10 @@ contracts, pathways, safeguarding, documents, events and reports.
 | `/documents` | `documentsController` | Uploads, verification, expiry |
 | `/events` | `eventsController` | Camps, tournaments, meetings |
 | `/reports` | `reportsController` | Academy reporting |
+| `/education` | `educationController` | Education commitments |
+| `/scholarships` | `scholarshipsController` | Scholarship administration |
+| `/placements` | `placementsController` | Loan and development placements |
+| `/fixtures` | `fixturesController` | Youth match fixtures |
 
 ## Cross-cutting capabilities
 

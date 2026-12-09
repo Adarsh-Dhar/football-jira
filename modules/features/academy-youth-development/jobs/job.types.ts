@@ -16,6 +16,10 @@ export type JobCategory =
   | "notifications"
   | "integrations"
   | "reports"
+  | "education"
+  | "scholarships"
+  | "placements"
+  | "fixtures"
   | "maintenance";
 
 export const MINUTE = 60_000;

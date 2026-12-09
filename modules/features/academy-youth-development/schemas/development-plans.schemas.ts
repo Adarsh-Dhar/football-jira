@@ -18,11 +18,21 @@ export const updateDevelopmentPlanSchema =
     playerId: true,
   });
 
+export const goalCategorySchema = z.enum([
+  "technical",
+  "tactical",
+  "physical",
+  "mental",
+  "education",
+  "wellbeing",
+]);
+
 export const createGoalSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(1000).optional(),
   targetDate: isoDateSchema.optional(),
   metric: z.string().max(100).optional(),
+  category: goalCategorySchema.optional(),
 });
 
 export const updateGoalSchema = createGoalSchema.partial();

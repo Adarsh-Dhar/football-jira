@@ -34,6 +34,14 @@ export const AcademyPermission = {
   EventsRead: "academy.events.read",
   EventsManage: "academy.events.manage",
   ReportsRead: "academy.reports.read",
+  EducationRead: "academy.education.read",
+  EducationManage: "academy.education.manage",
+  ScholarshipsRead: "academy.scholarships.read",
+  ScholarshipsManage: "academy.scholarships.manage",
+  PlacementsRead: "academy.placements.read",
+  PlacementsManage: "academy.placements.manage",
+  FixturesRead: "academy.fixtures.read",
+  FixturesManage: "academy.fixtures.manage",
 } as const;
 
 export type AcademyPermission =

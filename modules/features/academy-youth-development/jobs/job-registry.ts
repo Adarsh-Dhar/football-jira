@@ -15,6 +15,10 @@ import { academyEventJobs } from "./events/index.ts";
 import { notificationJobs } from "./notifications/index.ts";
 import { integrationJobs } from "./integrations/index.ts";
 import { reportJobs } from "./reports/index.ts";
+import { educationJobs } from "./education/index.ts";
+import { scholarshipJobs } from "./scholarships/index.ts";
+import { placementJobs } from "./placements/index.ts";
+import { fixtureJobs } from "./fixtures/index.ts";
 import { maintenanceJobs } from "./maintenance/index.ts";
 
 export const academyJobRegistry = [
@@ -35,6 +39,10 @@ export const academyJobRegistry = [
   ...notificationJobs,
   ...integrationJobs,
   ...reportJobs,
+  ...educationJobs,
+  ...scholarshipJobs,
+  ...placementJobs,
+  ...fixtureJobs,
   ...maintenanceJobs,
 ] as const;
 
@@ -59,9 +67,9 @@ for (const job of academyJobRegistry) {
   jobIds.add(job.id);
 }
 
-if (ACADEMY_JOB_COUNT !== 76) {
+if (ACADEMY_JOB_COUNT !== 84) {
   throw new Error(
-    `Expected 76 Academy jobs, found ${ACADEMY_JOB_COUNT}`,
+    `Expected 84 Academy jobs, found ${ACADEMY_JOB_COUNT}`,
   );
 }
 
