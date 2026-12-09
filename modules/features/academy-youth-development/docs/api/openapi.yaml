@@ -1,0 +1,229 @@
+openapi: 3.1.0
+info:
+  title: Academy Youth Development API
+  version: 0.1.0
+  description: >
+    Backend API for the academy-youth-development module.
+    Base path: /modules/academy-youth-development.
+    This contract is maintained alongside routes/ and schemas/;
+    endpoints whose controllers are still pending() return 501.
+servers:
+  - url: /modules/academy-youth-development
+
+tags:
+  - name: players
+  - name: guardians
+  - name: guardian-consents
+  - name: teams
+  - name: coaches
+  - name: training-sessions
+  - name: attendance
+  - name: development-plans
+  - name: assessments
+  - name: trials
+  - name: registrations
+  - name: contracts
+  - name: pathways
+  - name: safeguarding
+  - name: documents
+  - name: events
+  - name: reports
+
+paths:
+  /players:
+    get:
+      tags: [players]
+      summary: List players
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: teamId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: ageGroup
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Paginated" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [players]
+      summary: Create a player
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlayerCreate" }
+      responses:
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /players/{playerId}:
+    get:
+      tags: [players]
+      summary: Get a player
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/PlayerId"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [players]
+      summary: Update a player
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/PlayerId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlayerUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /players/{playerId}/status:
+    patch:
+      tags: [players]
+      summary: Update player status
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/PlayerId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /players/{playerId}/teams:
+    get:
+      tags: [players]
+      summary: List teams for a player
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/PlayerId"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /players/{playerId}/history:
+    get:
+      tags: [players]
+      summary: Player history
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/PlayerId"
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageCursor"
+      responses:
+        "200": { $ref: "#/components/responses/Paginated" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /players/{playerId}/development:
+    get:
+      tags: [players]
+      summary: Player development overview
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/PlayerId"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  # Remaining route groups follow the same conventions.
+  # Authoritative endpoint definitions live in
+  # routes/*.routes.ts and schemas/*.schemas.ts; this file is
+  # expanded as controllers are implemented.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    PlayerId:
+      name: playerId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PageLimit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    PageCursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        code: { type: string }
+        details: {}
+        requestId: { type: string }
+    Success:
+      type: object
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: {}
+    Paginated:
+      type: object
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { type: array, items: {} }
+        pagination:
+          type: object
+          properties:
+            limit: { type: integer }
+            cursor: { type: string }
+            hasMore: { type: boolean }
+    PlayerCreate:
+      type: object
+      required: [firstName, lastName, dateOfBirth]
+      properties:
+        firstName: { type: string }
+        lastName: { type: string }
+        dateOfBirth: { type: string, format: date }
+        gender: { type: string }
+    PlayerUpdate:
+      type: object
+      properties:
+        firstName: { type: string }
+        lastName: { type: string }
+        gender: { type: string }
+
+  responses:
+    Success:
+      description: Successful response
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Success" }
+    Paginated:
+      description: Paginated response
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Paginated" }
+    Error:
+      description: Error response
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

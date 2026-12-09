@@ -1,0 +1,160 @@
+export const ACADEMY_EVENT_NAMES = {
+  players: {
+    created: "academy.player.created",
+    profileUpdated: "academy.player.profile_updated",
+    statusChanged: "academy.player.status_changed",
+    teamAssigned: "academy.player.team_assigned",
+    teamUnassigned: "academy.player.team_unassigned",
+    archived: "academy.player.archived",
+  },
+  guardians: {
+    created: "academy.guardian.created",
+    updated: "academy.guardian.updated",
+    linkedToPlayer: "academy.guardian.linked_to_player",
+    unlinkedFromPlayer: "academy.guardian.unlinked_from_player",
+    verificationCompleted: "academy.guardian.verification_completed",
+    verificationFailed: "academy.guardian.verification_failed",
+  },
+  consents: {
+    requested: "academy.consent.requested",
+    granted: "academy.consent.granted",
+    rejected: "academy.consent.rejected",
+    withdrawn: "academy.consent.withdrawn",
+    expired: "academy.consent.expired",
+  },
+  teams: {
+    created: "academy.team.created",
+    updated: "academy.team.updated",
+    archived: "academy.team.archived",
+    rosterChanged: "academy.team.roster_changed",
+    coachAssigned: "academy.team.coach_assigned",
+    coachRemoved: "academy.team.coach_removed",
+  },
+  coaches: {
+    created: "academy.coach.created",
+    profileUpdated: "academy.coach.profile_updated",
+    qualificationVerified: "academy.coach.qualification_verified",
+    qualificationExpiring: "academy.coach.qualification_expiring",
+    trainingCompleted: "academy.coach.training_completed",
+  },
+  training: {
+    sessionCreated: "academy.training.session_created",
+    sessionScheduled: "academy.training.session_scheduled",
+    sessionRescheduled: "academy.training.session_rescheduled",
+    sessionCancelled: "academy.training.session_cancelled",
+    sessionStarted: "academy.training.session_started",
+    sessionCompleted: "academy.training.session_completed",
+    planPublished: "academy.training.plan_published",
+  },
+  attendance: {
+    recorded: "academy.attendance.recorded",
+    updated: "academy.attendance.updated",
+    submitted: "academy.attendance.submitted",
+    playerAbsent: "academy.attendance.player_absent",
+    thresholdReached: "academy.attendance.threshold_reached",
+  },
+  development: {
+    planCreated: "academy.development.plan_created",
+    planUpdated: "academy.development.plan_updated",
+    planPublished: "academy.development.plan_published",
+    goalCompleted: "academy.development.goal_completed",
+    reviewScheduled: "academy.development.review_scheduled",
+    reviewCompleted: "academy.development.review_completed",
+    progressionReviewDue: "academy.development.progression_review_due",
+  },
+  assessments: {
+    created: "academy.assessment.created",
+    completed: "academy.assessment.completed",
+    published: "academy.assessment.published",
+    templateUpdated: "academy.assessment.template_updated",
+  },
+  trials: {
+    applicationReceived: "academy.trial.application_received",
+    scheduled: "academy.trial.scheduled",
+    rescheduled: "academy.trial.rescheduled",
+    attended: "academy.trial.attended",
+    feedbackSubmitted: "academy.trial.feedback_submitted",
+    decisionRecorded: "academy.trial.decision_recorded",
+    convertedToPlayer: "academy.trial.converted_to_player",
+  },
+  registrations: {
+    created: "academy.registration.created",
+    submitted: "academy.registration.submitted",
+    approved: "academy.registration.approved",
+    rejected: "academy.registration.rejected",
+    renewed: "academy.registration.renewed",
+    expired: "academy.registration.expired",
+    eligibilityChanged: "academy.registration.eligibility_changed",
+  },
+  contracts: {
+    created: "academy.agreement.created",
+    submittedForApproval: "academy.agreement.submitted_for_approval",
+    approved: "academy.agreement.approved",
+    rejected: "academy.agreement.rejected",
+    sentForSignature: "academy.agreement.sent_for_signature",
+    signed: "academy.agreement.signed",
+    renewed: "academy.agreement.renewed",
+    expired: "academy.agreement.expired",
+    terminated: "academy.agreement.terminated",
+  },
+  pathways: {
+    created: "academy.pathway.created",
+    transitionProposed: "academy.pathway.transition_proposed",
+    transitionApproved: "academy.pathway.transition_approved",
+    transitionRejected: "academy.pathway.transition_rejected",
+    transitionCompleted: "academy.pathway.transition_completed",
+    milestoneReached: "academy.pathway.milestone_reached",
+  },
+  safeguarding: {
+    reportSubmitted: "academy.safeguarding.report_submitted",
+    caseCreated: "academy.safeguarding.case_created",
+    caseAssigned: "academy.safeguarding.case_assigned",
+    caseStatusChanged: "academy.safeguarding.case_status_changed",
+    reviewRecorded: "academy.safeguarding.review_recorded",
+  },
+  documents: {
+    uploaded: "academy.document.uploaded",
+    verificationRequested: "academy.document.verification_requested",
+    verified: "academy.document.verified",
+    rejected: "academy.document.rejected",
+    expired: "academy.document.expired",
+    deleted: "academy.document.deleted",
+  },
+  academyEvents: {
+    created: "academy.event.created",
+    updated: "academy.event.updated",
+    cancelled: "academy.event.cancelled",
+    participantRegistered: "academy.event.participant_registered",
+    completed: "academy.event.completed",
+  },
+  notifications: {
+    requested: "academy.notification.requested",
+    dispatched: "academy.notification.dispatched",
+    deliveryFailed: "academy.notification.delivery_failed",
+    digestGenerated: "academy.notification.digest_generated",
+  },
+  integrations: {
+    syncRequested: "academy.integration.sync_requested",
+    syncCompleted: "academy.integration.sync_completed",
+    syncFailed: "academy.integration.sync_failed",
+    webhookReceived: "academy.integration.webhook_received",
+    webhookProcessed: "academy.integration.webhook_processed",
+    healthChanged: "academy.integration.health_changed",
+  },
+  reports: {
+    requested: "academy.report.requested",
+    generated: "academy.report.generated",
+    deliveryRequested: "academy.report.delivery_requested",
+    failed: "academy.report.failed",
+  },
+} as const;
+
+type DeepValueOf<T> =
+  T extends string
+    ? T
+    : T extends object
+      ? { [K in keyof T]: DeepValueOf<T[K]> }[keyof T]
+      : never;
+
+export type AcademyEventName =
+  DeepValueOf<typeof ACADEMY_EVENT_NAMES>;

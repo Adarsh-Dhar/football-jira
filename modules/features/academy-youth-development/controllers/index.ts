@@ -1,0 +1,17 @@
+export { playersController } from "./players.controller.ts";
+export { guardiansController } from "./guardians.controller.ts";
+export { guardianConsentsController } from "./guardian-consents.controller.ts";
+export { teamsController } from "./teams.controller.ts";
+export { coachesController } from "./coaches.controller.ts";
+export { trainingSessionsController } from "./training-sessions.controller.ts";
+export { attendanceController } from "./attendance.controller.ts";
+export { developmentPlansController } from "./development-plans.controller.ts";
+export { assessmentsController } from "./assessments.controller.ts";
+export { trialsController } from "./trials.controller.ts";
+export { registrationsController } from "./registrations.controller.ts";
+export { contractsController } from "./contracts.controller.ts";
+export { pathwaysController } from "./pathways.controller.ts";
+export { safeguardingController } from "./safeguarding.controller.ts";
+export { documentsController } from "./documents.controller.ts";
+export { eventsController } from "./events.controller.ts";
+export { reportsController } from "./reports.controller.ts";

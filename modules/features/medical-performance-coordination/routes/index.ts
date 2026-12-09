@@ -1,7 +1,7 @@
 import { Router } from "express";
 
 // Register this module's route files here, for example:
-//   import playersRoutes from "./players.routes.js";
+//   import playersRoutes from "./players.routes.ts";
 //   router.use("/players", playersRoutes);
 //
 // Route handlers must stay thin: authenticate/authorize/validate in

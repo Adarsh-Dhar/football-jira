@@ -6,7 +6,7 @@
 // policies, jobs, events, migrations and tests live inside this directory
 // so the module can be built and tested independently.
 import { Router } from "express";
-import routes from "./routes/index.js";
+import routes from "./routes/index.ts";
 
 const router = Router();
 

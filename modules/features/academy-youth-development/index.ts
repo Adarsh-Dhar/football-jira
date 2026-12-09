@@ -6,12 +6,26 @@
 // policies, jobs, events, migrations and tests live inside this directory
 // so the module can be built and tested independently.
 import { Router } from "express";
-import routes from "./routes/index.js";
+import routes from "./routes/index.ts";
+import {
+  errorHandler,
+  notFound,
+} from "./middleware/index.ts";
 
 const router = Router();
 
-// Module-wide middleware (authentication, authorization, audit logging,
-// request validation, etc.) is registered here before the routes.
+// Authentication, club context, authorization, validation
+// and auditing are enforced inside each domain router so
+// every endpoint declares exactly the middleware it needs.
 router.use(routes);
+router.use(notFound);
+router.use(errorHandler);
+
+export {
+  createAcademyJobSystem,
+  academyJobHandlers,
+} from "./jobs/index.ts";
+export * from "./events/index.ts";
+export * from "./utils/index.ts";
 
 export default router;
