@@ -137,6 +137,18 @@ export class PathwayRepository {
     return result.rows[0] ?? null;
   }
 
+  async findPathwayByName(
+    clubId: string,
+    name: string,
+  ): Promise<PathwayRow | null> {
+    const result = await this.db.query<PathwayRow>(
+      `SELECT * FROM pathways
+       WHERE club_id = $1 AND name = $2`,
+      [clubId, name],
+    );
+    return result.rows[0] ?? null;
+  }
+
   async listPathways(
     clubId: string,
     options: { page: number; limit: number; activeOnly?: boolean },

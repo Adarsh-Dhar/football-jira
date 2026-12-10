@@ -5,6 +5,11 @@ import {
   toQueries,
 } from "../repositories/queries.repository.ts";
 import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
+import { HttpError } from "../errors/app-error.ts";
+import {
+  generateGeminiText,
+  isGeminiConfigured,
+} from "../integrations/gemini.ts";
 import {
   queriesNotFound,
   queriesInvalidTransition,
@@ -82,6 +87,22 @@ export class QueriesService {
     input: CreateQueriesInput,
     correlationId?: string,
   ) {
+    // Answer generation runs outside the DB transaction: it is an
+    // external HTTP call and must not hold row locks.
+    let answer = input.answer;
+    let status: string | undefined;
+    if (!answer && input.question && isGeminiConfigured()) {
+      try {
+        answer = await generateGeminiText(input.question);
+        status = "answered";
+      } catch (error) {
+        throw new HttpError(502, "AI provider request failed", {
+          code: "ai_provider_error",
+          cause: error,
+        });
+      }
+    }
+
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new QueriesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -91,7 +112,8 @@ export class QueriesService {
         userId: input.userId,
         agentId: input.agentId,
         question: input.question,
-        answer: input.answer,
+        answer,
+        status,
       });
 
       await outbox.append(

@@ -22,6 +22,27 @@ export function isTransactional(
 }
 
 /**
+ * Each module defines its own HttpError class, so detect the
+ * shape instead of using instanceof: business errors raised
+ * inside a transaction must keep their status/code rather than
+ * being masked as a generic transaction failure.
+ */
+function isHttpError(
+  error: unknown,
+): error is Error & { status: number; code: string } {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const candidate = error as { status?: unknown; code?: unknown };
+  return (
+    typeof candidate.status === "number" &&
+    candidate.status >= 400 &&
+    candidate.status < 600 &&
+    typeof candidate.code === "string"
+  );
+}
+
+/**
  * Run fn atomically. Falls back to a manual BEGIN/COMMIT
  * sequence for clients that only expose query().
  */
@@ -33,6 +54,9 @@ export async function withTransaction<T>(
     try {
       return await client.transaction(fn);
     } catch (error) {
+      if (isHttpError(error)) {
+        throw error;
+      }
       throw transactionFailed(error);
     }
   }
@@ -45,6 +69,9 @@ export async function withTransaction<T>(
     return result;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
+    if (isHttpError(error)) {
+      throw error;
+    }
     throw transactionFailed(error);
   }
 }

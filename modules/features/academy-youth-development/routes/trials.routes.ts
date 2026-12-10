@@ -17,6 +17,11 @@ import {
   validateParams,
   validateQuery,
 } from "../middleware/index.ts";
+import {
+  isUuid,
+  runWithClubContext,
+} from "../../../shared/database/context.ts";
+import { HttpError } from "../errors/app-error.ts";
 
 import {
   createTrialApplicationSchema,
@@ -31,11 +36,27 @@ import { trialsController } from "../controllers/trials.controller.ts";
 
 const router = Router();
 
+function publicClubContext() {
+  return (req: any, _res: any, next: any) => {
+    try {
+      const clubId = req.headers["x-club-id"];
+      if (typeof clubId !== "string" || !isUuid(clubId)) {
+        throw new HttpError(400, "Club context could not be determined");
+      }
+      req.clubId = clubId;
+      runWithClubContext(clubId, () => next());
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
 // Public trial applications are registered before the
 // auth middleware so unauthenticated candidates can apply.
 router.post(
   "/applications",
   publicApplicationRateLimit,
+  publicClubContext(),
   idempotency(),
   validateBody(createTrialApplicationSchema),
   auditMutation({

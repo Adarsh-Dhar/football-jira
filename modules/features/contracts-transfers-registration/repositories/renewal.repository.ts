@@ -96,7 +96,7 @@ export class RenewalRepository {
 
     if (options.status) {
       params.push(options.status);
-      conditions.push(`r.status = ${params.length}`);
+      conditions.push(`r.status = $${params.length}`);
     }
 
     const where = conditions.join(" AND ");
@@ -159,7 +159,7 @@ export class RenewalRepository {
     }
 
     params.push(new Date().toISOString());
-    sets.push(`updated_at = ${params.length}`);
+    sets.push(`updated_at = $${params.length}`);
 
     const result = await this.db.query<RenewalRow>(
       `UPDATE ctr_renewals

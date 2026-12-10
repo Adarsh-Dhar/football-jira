@@ -132,6 +132,18 @@ export class PathwayService {
     input: CreatePathwayInput,
     correlationId?: string,
   ) {
+    const duplicate = await this.pathways.findPathwayByName(
+      clubId,
+      input.name,
+    );
+    if (duplicate) {
+      throw new HttpError(
+        409,
+        "A pathway with this name already exists",
+        { code: "conflict", details: { pathwayId: duplicate.id } },
+      );
+    }
+
     const pathway = await withTransaction(this.db, async (tx) => {
       const repo = new PathwayRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -175,6 +187,20 @@ export class PathwayService {
         code: "not_found",
         details: { pathwayId },
       });
+    }
+
+    if (fields.name !== undefined && fields.name !== existing.name) {
+      const duplicate = await this.pathways.findPathwayByName(
+        clubId,
+        fields.name,
+      );
+      if (duplicate && duplicate.id !== pathwayId) {
+        throw new HttpError(
+          409,
+          "A pathway with this name already exists",
+          { code: "conflict", details: { pathwayId: duplicate.id } },
+        );
+      }
     }
 
     const updated = await this.pathways.updatePathway(

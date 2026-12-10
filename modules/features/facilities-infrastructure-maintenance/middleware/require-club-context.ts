@@ -5,6 +5,10 @@ import type {
 } from "express";
 
 import { HttpError } from "../errors/app-error.ts";
+import {
+  isUuid,
+  runWithClubContext,
+} from "../../../shared/database/context.ts";
 import type { AuthPrincipal } from "./authenticate.ts";
 
 export type ClubAccessChecker = (
@@ -93,8 +97,15 @@ export function requireClubContext() {
         );
       }
 
+      if (!isUuid(clubId)) {
+
+        throw new HttpError(400, "Club id must be a UUID");
+
+      }
+
       req.clubId = clubId;
-      next();
+
+      runWithClubContext(clubId, () => next());
     } catch (error) {
       next(error);
     }

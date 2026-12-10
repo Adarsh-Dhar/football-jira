@@ -75,11 +75,11 @@ export class GuardianService {
       lastName: string;
       email?: string;
       phone?: string;
+      userId?: string;
     },
   ) {
     const guardian = await this.guardians.create({
       clubId,
-      userId: actorId,
       ...input,
     });
 

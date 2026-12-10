@@ -104,7 +104,7 @@ export class LoanRepository {
 
     if (options.status) {
       params.push(options.status);
-      conditions.push(`r.status = ${params.length}`);
+      conditions.push(`r.status = $${params.length}`);
     }
 
     const where = conditions.join(" AND ");
@@ -175,7 +175,7 @@ export class LoanRepository {
     }
 
     params.push(new Date().toISOString());
-    sets.push(`updated_at = ${params.length}`);
+    sets.push(`updated_at = $${params.length}`);
 
     const result = await this.db.query<LoanRow>(
       `UPDATE ctr_loans

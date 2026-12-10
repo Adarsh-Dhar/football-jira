@@ -352,17 +352,31 @@ export class AssessmentRepository {
     return result.rows;
   }
 
+  async nextTemplateVersion(
+    clubId: string,
+    name: string,
+  ): Promise<number> {
+    const result = await this.db.query<{ next_version: string }>(
+      `SELECT COALESCE(MAX(version), 0) + 1 AS next_version
+       FROM assessment_templates
+       WHERE club_id = $1 AND name = $2`,
+      [clubId, name],
+    );
+    return Number(result.rows[0]?.next_version ?? 1);
+  }
+
   async createTemplate(input: {
     clubId: string;
     name: string;
     category: string;
     fields?: unknown;
     ageGroup?: string;
+    version?: number;
   }): Promise<AssessmentTemplateRow> {
     const result = await this.db.query<AssessmentTemplateRow>(
       `INSERT INTO assessment_templates
-         (club_id, name, category, age_group, criteria)
-       VALUES ($1, $2, $3, $4, $5::jsonb)
+         (club_id, name, category, age_group, criteria, version)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6)
        RETURNING *`,
       [
         input.clubId,
@@ -370,6 +384,7 @@ export class AssessmentRepository {
         input.category,
         input.ageGroup ?? null,
         JSON.stringify(input.fields ?? []),
+        input.version ?? 1,
       ],
     );
 

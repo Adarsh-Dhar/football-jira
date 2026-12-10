@@ -12,6 +12,7 @@ export const createCoachSchema = z.object({
   role: z.string().max(100).optional(),
   email: z.email().optional(),
   phone: z.string().min(5).max(30).optional(),
+  userId: z.uuid().optional(),
 });
 
 export const updateCoachSchema = createCoachSchema.partial();

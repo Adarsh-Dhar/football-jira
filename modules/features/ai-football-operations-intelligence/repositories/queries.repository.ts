@@ -56,11 +56,12 @@ export class QueriesRepository {
     agentId?: string;
     question?: string;
     answer?: string;
+    status?: string;
   }): Promise<QueriesRow> {
     const result = await this.db.query<QueriesRow>(
       `INSERT INTO aiops_queries
-         (club_id, title, user_id, agent_id, question, answer)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (club_id, title, user_id, agent_id, question, answer, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [
         input.clubId,
@@ -69,6 +70,7 @@ export class QueriesRepository {
         input.agentId,
         input.question,
         input.answer,
+        input.status ?? "received",
       ],
     );
 

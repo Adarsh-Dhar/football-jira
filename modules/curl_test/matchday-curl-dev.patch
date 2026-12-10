@@ -1,0 +1,1287 @@
+diff -ruN -x node_modules -x .env -x package-lock.json a/dev-auth.ts b/dev-auth.ts
+--- a/dev-auth.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/dev-auth.ts	2026-12-10 12:49:34.617340447 +0000
+@@ -0,0 +1,59 @@
++// DEV ONLY - static bearer token for local curl testing. Never ship to production.
++// Wires a token verifier + allow-all permission check into every module (each module has its own copy of the auth middleware).
++import type { AuthPrincipal } from "./features/injury-management-rehabilitation/middleware/authenticate.ts";
++
++import * as m0 from "./features/academy-youth-development/middleware/index.ts";
++import * as m1 from "./features/ai-football-operations-intelligence/middleware/index.ts";
++import * as m2 from "./features/ai-manager-automation/middleware/index.ts";
++import * as m3 from "./features/change-impact-engine/middleware/index.ts";
++import * as m4 from "./features/club-command-centre/middleware/index.ts";
++import * as m5 from "./features/club-ethics-conduct-compliance/middleware/index.ts";
++import * as m6 from "./features/club-events-hospitality-community-engagement/middleware/index.ts";
++import * as m7 from "./features/club-knowledge-standard-operating-procedures/middleware/index.ts";
++import * as m8 from "./features/club-structure-hierarchy-governance/middleware/index.ts";
++import * as m9 from "./features/coaching-training-management/middleware/index.ts";
++import * as m10 from "./features/communication-internal-collaboration/middleware/index.ts";
++import * as m11 from "./features/contracts-transfers-registration/middleware/index.ts";
++import * as m12 from "./features/cross-department-dependency-engine/middleware/index.ts";
++import * as m13 from "./features/department-management/middleware/index.ts";
++import * as m14 from "./features/facilities-infrastructure-maintenance/middleware/index.ts";
++import * as m15 from "./features/finance-budgets-club-expenditure/middleware/index.ts";
++import * as m16 from "./features/fixture-matchweek-manager/middleware/index.ts";
++import * as m17 from "./features/injury-management-rehabilitation/middleware/index.ts";
++import * as m18 from "./features/kit-equipment-management/middleware/index.ts";
++import * as m19 from "./features/match-officials-competition-administration/middleware/index.ts";
++import * as m20 from "./features/matchday-operations-incident-centre/middleware/index.ts";
++import * as m21 from "./features/media-communications-management/middleware/index.ts";
++import * as m22 from "./features/media-marketing-club-communications/middleware/index.ts";
++import * as m23 from "./features/medical-performance-coordination/middleware/index.ts";
++import * as m24 from "./features/nutrition-catering-management/middleware/index.ts";
++import * as m25 from "./features/player-discipline-fines-behaviour-management/middleware/index.ts";
++import * as m26 from "./features/player-performance-sports-science/middleware/index.ts";
++import * as m27 from "./features/player-pr-personal-branding-reputation/middleware/index.ts";
++import * as m28 from "./features/player-relations-management/middleware/index.ts";
++import * as m29 from "./features/player-welfare-personal-support/middleware/index.ts";
++import * as m30 from "./features/recruitment-scouting-talent-identification/middleware/index.ts";
++import * as m31 from "./features/season-planning-long-term-strategy/middleware/index.ts";
++import * as m32 from "./features/security-safety-risk-management/middleware/index.ts";
++import * as m33 from "./features/squad-player-coordination/middleware/index.ts";
++import * as m34 from "./features/staff-management-human-resources/middleware/index.ts";
++import * as m35 from "./features/suspension-player-eligibility-management/middleware/index.ts";
++import * as m36 from "./features/tactical-strategy-decision-management/middleware/index.ts";
++import * as m37 from "./features/team-culture-social-activities-team-bonding/middleware/index.ts";
++import * as m38 from "./features/travel-accommodation-relocation/middleware/index.ts";
++import * as m39 from "./features/travel-logistics-management/middleware/index.ts";
++
++export const DEV_CLUB_ID = process.env.DEV_CLUB_ID ?? "11111111-1111-4111-8111-111111111111";
++export const DEV_TOKEN = process.env.DEV_TOKEN ?? "dev-token";
++
++const principal: AuthPrincipal = { userId: "33333333-3333-4333-8333-333333333333", clubId: DEV_CLUB_ID, clubIds: [DEV_CLUB_ID], roles: ["admin"], permissions: ["academy.players.read", "academy.players.manage", "academy.guardians.read", "academy.guardians.manage", "academy.consents.read", "academy.consents.manage"] };
++
++const mods = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39];
++if (process.env.NODE_ENV !== "production") {
++  for (const m of mods) {
++    m.configureAuthentication({ async verify(t: string) { return t === DEV_TOKEN ? { ...principal } : null; } });
++    m.configureAuthorization(() => true);
++    m.configureClubAccess((p: AuthPrincipal, clubId: string) => p.clubId === clubId);
++  }
++  console.warn(`[dev-auth] enabled: Authorization: Bearer ${DEV_TOKEN}, club ${DEV_CLUB_ID}`);
++}
+Binary files a/fasteners-0.20-py3-none-any.whl and b/fasteners-0.20-py3-none-any.whl differ
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/ai-football-operations-intelligence/middleware/require-club-context.ts b/features/ai-football-operations-intelligence/middleware/require-club-context.ts
+--- a/features/ai-football-operations-intelligence/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/ai-football-operations-intelligence/middleware/require-club-context.ts	2026-12-10 12:50:06.399570680 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/ai-manager-automation/middleware/require-club-context.ts b/features/ai-manager-automation/middleware/require-club-context.ts
+--- a/features/ai-manager-automation/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/ai-manager-automation/middleware/require-club-context.ts	2026-12-10 12:50:06.403331461 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/change-impact-engine/middleware/require-club-context.ts b/features/change-impact-engine/middleware/require-club-context.ts
+--- a/features/change-impact-engine/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/change-impact-engine/middleware/require-club-context.ts	2026-12-10 12:50:06.404606012 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/club-command-centre/middleware/require-club-context.ts b/features/club-command-centre/middleware/require-club-context.ts
+--- a/features/club-command-centre/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/club-command-centre/middleware/require-club-context.ts	2026-12-10 12:50:06.401941545 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/club-ethics-conduct-compliance/middleware/require-club-context.ts b/features/club-ethics-conduct-compliance/middleware/require-club-context.ts
+--- a/features/club-ethics-conduct-compliance/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/club-ethics-conduct-compliance/middleware/require-club-context.ts	2026-12-10 12:50:06.401318443 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/club-events-hospitality-community-engagement/middleware/require-club-context.ts b/features/club-events-hospitality-community-engagement/middleware/require-club-context.ts
+--- a/features/club-events-hospitality-community-engagement/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/club-events-hospitality-community-engagement/middleware/require-club-context.ts	2026-12-10 12:50:06.399110832 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/club-knowledge-standard-operating-procedures/middleware/require-club-context.ts b/features/club-knowledge-standard-operating-procedures/middleware/require-club-context.ts
+--- a/features/club-knowledge-standard-operating-procedures/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/club-knowledge-standard-operating-procedures/middleware/require-club-context.ts	2026-12-10 12:50:06.402501126 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/club-structure-hierarchy-governance/middleware/require-club-context.ts b/features/club-structure-hierarchy-governance/middleware/require-club-context.ts
+--- a/features/club-structure-hierarchy-governance/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/club-structure-hierarchy-governance/middleware/require-club-context.ts	2026-12-10 12:50:06.403710363 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/coaching-training-management/middleware/require-club-context.ts b/features/coaching-training-management/middleware/require-club-context.ts
+--- a/features/coaching-training-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/coaching-training-management/middleware/require-club-context.ts	2026-12-10 12:50:06.404148793 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/communication-internal-collaboration/middleware/require-club-context.ts b/features/communication-internal-collaboration/middleware/require-club-context.ts
+--- a/features/communication-internal-collaboration/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/communication-internal-collaboration/middleware/require-club-context.ts	2026-12-10 12:50:06.400879124 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/contracts-transfers-registration/middleware/require-club-context.ts b/features/contracts-transfers-registration/middleware/require-club-context.ts
+--- a/features/contracts-transfers-registration/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/contracts-transfers-registration/middleware/require-club-context.ts	2026-12-10 12:50:06.403878077 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/cross-department-dependency-engine/middleware/require-club-context.ts b/features/cross-department-dependency-engine/middleware/require-club-context.ts
+--- a/features/cross-department-dependency-engine/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/cross-department-dependency-engine/middleware/require-club-context.ts	2026-12-10 12:50:06.401023698 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/department-management/middleware/require-club-context.ts b/features/department-management/middleware/require-club-context.ts
+--- a/features/department-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/department-management/middleware/require-club-context.ts	2026-12-10 12:50:06.399750639 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/facilities-infrastructure-maintenance/middleware/require-club-context.ts b/features/facilities-infrastructure-maintenance/middleware/require-club-context.ts
+--- a/features/facilities-infrastructure-maintenance/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/facilities-infrastructure-maintenance/middleware/require-club-context.ts	2026-12-10 12:50:06.402085896 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/finance-budgets-club-expenditure/middleware/require-club-context.ts b/features/finance-budgets-club-expenditure/middleware/require-club-context.ts
+--- a/features/finance-budgets-club-expenditure/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/finance-budgets-club-expenditure/middleware/require-club-context.ts	2026-12-10 12:50:06.399952178 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/fixture-matchweek-manager/middleware/require-club-context.ts b/features/fixture-matchweek-manager/middleware/require-club-context.ts
+--- a/features/fixture-matchweek-manager/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/fixture-matchweek-manager/middleware/require-club-context.ts	2026-12-10 12:50:06.403465072 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/injury-management-rehabilitation/middleware/require-club-context.ts b/features/injury-management-rehabilitation/middleware/require-club-context.ts
+--- a/features/injury-management-rehabilitation/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/injury-management-rehabilitation/middleware/require-club-context.ts	2026-12-10 12:50:06.399346903 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/kit-equipment-management/middleware/require-club-context.ts b/features/kit-equipment-management/middleware/require-club-context.ts
+--- a/features/kit-equipment-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/kit-equipment-management/middleware/require-club-context.ts	2026-12-10 12:50:06.403197098 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/match-officials-competition-administration/middleware/require-club-context.ts b/features/match-officials-competition-administration/middleware/require-club-context.ts
+--- a/features/match-officials-competition-administration/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/match-officials-competition-administration/middleware/require-club-context.ts	2026-12-10 12:50:06.402214558 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/matchday-operations-incident-centre/middleware/require-club-context.ts b/features/matchday-operations-incident-centre/middleware/require-club-context.ts
+--- a/features/matchday-operations-incident-centre/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/matchday-operations-incident-centre/middleware/require-club-context.ts	2026-12-10 12:50:06.402930595 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/media-communications-management/middleware/require-club-context.ts b/features/media-communications-management/middleware/require-club-context.ts
+--- a/features/media-communications-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/media-communications-management/middleware/require-club-context.ts	2026-12-10 12:50:06.401166124 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/media-marketing-club-communications/middleware/require-club-context.ts b/features/media-marketing-club-communications/middleware/require-club-context.ts
+--- a/features/media-marketing-club-communications/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/media-marketing-club-communications/middleware/require-club-context.ts	2026-12-10 12:50:06.402774444 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/medical-performance-coordination/middleware/require-club-context.ts b/features/medical-performance-coordination/middleware/require-club-context.ts
+--- a/features/medical-performance-coordination/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/medical-performance-coordination/middleware/require-club-context.ts	2026-12-10 12:50:06.404462917 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/nutrition-catering-management/middleware/require-club-context.ts b/features/nutrition-catering-management/middleware/require-club-context.ts
+--- a/features/nutrition-catering-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/nutrition-catering-management/middleware/require-club-context.ts	2026-12-10 12:50:06.402361272 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/player-discipline-fines-behaviour-management/middleware/require-club-context.ts b/features/player-discipline-fines-behaviour-management/middleware/require-club-context.ts
+--- a/features/player-discipline-fines-behaviour-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/player-discipline-fines-behaviour-management/middleware/require-club-context.ts	2026-12-10 12:50:06.402639888 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/player-performance-sports-science/middleware/require-club-context.ts b/features/player-performance-sports-science/middleware/require-club-context.ts
+--- a/features/player-performance-sports-science/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/player-performance-sports-science/middleware/require-club-context.ts	2026-12-10 12:50:06.404329602 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/player-pr-personal-branding-reputation/middleware/require-club-context.ts b/features/player-pr-personal-branding-reputation/middleware/require-club-context.ts
+--- a/features/player-pr-personal-branding-reputation/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/player-pr-personal-branding-reputation/middleware/require-club-context.ts	2026-12-10 12:50:06.405057433 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/player-relations-management/middleware/require-club-context.ts b/features/player-relations-management/middleware/require-club-context.ts
+--- a/features/player-relations-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/player-relations-management/middleware/require-club-context.ts	2026-12-10 12:50:06.404909796 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/player-welfare-personal-support/middleware/require-club-context.ts b/features/player-welfare-personal-support/middleware/require-club-context.ts
+--- a/features/player-welfare-personal-support/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/player-welfare-personal-support/middleware/require-club-context.ts	2026-12-10 12:50:06.400104372 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/recruitment-scouting-talent-identification/middleware/require-club-context.ts b/features/recruitment-scouting-talent-identification/middleware/require-club-context.ts
+--- a/features/recruitment-scouting-talent-identification/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/recruitment-scouting-talent-identification/middleware/require-club-context.ts	2026-12-10 12:50:06.404746130 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/season-planning-long-term-strategy/middleware/require-club-context.ts b/features/season-planning-long-term-strategy/middleware/require-club-context.ts
+--- a/features/season-planning-long-term-strategy/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/season-planning-long-term-strategy/middleware/require-club-context.ts	2026-12-10 12:50:06.404017148 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/security-safety-risk-management/middleware/require-club-context.ts b/features/security-safety-risk-management/middleware/require-club-context.ts
+--- a/features/security-safety-risk-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/security-safety-risk-management/middleware/require-club-context.ts	2026-12-10 12:50:06.403064601 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/squad-player-coordination/middleware/require-club-context.ts b/features/squad-player-coordination/middleware/require-club-context.ts
+--- a/features/squad-player-coordination/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/squad-player-coordination/middleware/require-club-context.ts	2026-12-10 12:50:06.401756953 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/staff-management-human-resources/middleware/require-club-context.ts b/features/staff-management-human-resources/middleware/require-club-context.ts
+--- a/features/staff-management-human-resources/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/staff-management-human-resources/middleware/require-club-context.ts	2026-12-10 12:50:06.401464468 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/suspension-player-eligibility-management/middleware/require-club-context.ts b/features/suspension-player-eligibility-management/middleware/require-club-context.ts
+--- a/features/suspension-player-eligibility-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/suspension-player-eligibility-management/middleware/require-club-context.ts	2026-12-10 12:50:06.401612712 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/tactical-strategy-decision-management/middleware/require-club-context.ts b/features/tactical-strategy-decision-management/middleware/require-club-context.ts
+--- a/features/tactical-strategy-decision-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/tactical-strategy-decision-management/middleware/require-club-context.ts	2026-12-10 12:50:06.400457448 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/team-culture-social-activities-team-bonding/middleware/require-club-context.ts b/features/team-culture-social-activities-team-bonding/middleware/require-club-context.ts
+--- a/features/team-culture-social-activities-team-bonding/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/team-culture-social-activities-team-bonding/middleware/require-club-context.ts	2026-12-10 12:50:06.405332556 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/travel-accommodation-relocation/middleware/require-club-context.ts b/features/travel-accommodation-relocation/middleware/require-club-context.ts
+--- a/features/travel-accommodation-relocation/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/travel-accommodation-relocation/middleware/require-club-context.ts	2026-12-10 12:50:06.400614281 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/features/travel-logistics-management/middleware/require-club-context.ts b/features/travel-logistics-management/middleware/require-club-context.ts
+--- a/features/travel-logistics-management/middleware/require-club-context.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/features/travel-logistics-management/middleware/require-club-context.ts	2026-12-10 12:50:06.405199953 +0000
+@@ -5,6 +5,10 @@
+ } from "express";
+ 
+ import { HttpError } from "../errors/app-error.ts";
++import {
++  isUuid,
++  runWithClubContext,
++} from "../../../shared/database/context.ts";
+ import type { AuthPrincipal } from "./authenticate.ts";
+ 
+ export type ClubAccessChecker = (
+@@ -93,8 +97,15 @@
+         );
+       }
+ 
++      if (!isUuid(clubId)) {
++
++        throw new HttpError(400, "Club id must be a UUID");
++
++      }
++
+       req.clubId = clubId;
+-      next();
++
++      runWithClubContext(clubId, () => next());
+     } catch (error) {
+       next(error);
+     }
+diff -ruN -x node_modules -x .env -x package-lock.json a/index.ts b/index.ts
+--- a/index.ts	2026-12-10 12:12:27.000000000 +0000
++++ b/index.ts	2026-12-10 12:48:39.964096583 +0000
+@@ -8,6 +8,7 @@
+ // controllers, services, repositories, schemas, policies, jobs,
+ // events, migrations, tests and docs all live inside it.
+ import express from "express";
++import "./dev-auth.ts";
+ import academyYouthDevelopment, {
+   configureAcademyAccess,
+ } from "./features/academy-youth-development/index.ts";
+Binary files a/pgserver-0.1.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl and b/pgserver-0.1.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl differ
+Binary files a/platformdirs-4.14.10-py3-none-any.whl and b/platformdirs-4.14.10-py3-none-any.whl differ
+Binary files a/psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl and b/psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl differ

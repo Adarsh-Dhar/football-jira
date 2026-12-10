@@ -39,6 +39,7 @@ export interface CreateCoachInput {
   role?: string;
   email?: string;
   phone?: string;
+  userId?: string;
 }
 
 export interface AddQualificationInput {
@@ -117,7 +118,7 @@ export class CoachService {
       lastName: input.lastName,
       email: input.email,
       phone: input.phone,
-      userId: actorId,
+      userId: input.userId,
     });
 
     await new EventOutboxWriter(this.db).append(

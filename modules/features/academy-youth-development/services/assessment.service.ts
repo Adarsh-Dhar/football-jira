@@ -419,11 +419,16 @@ export class AssessmentService {
     const template = await withTransaction(this.db, async (tx) => {
       const repo = new AssessmentRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      const version = await repo.nextTemplateVersion(
+        clubId,
+        input.name,
+      );
       const row = await repo.createTemplate({
         clubId,
         name: input.name,
         category: input.category,
         fields: input.fields ?? [],
+        version,
       });
 
       await outbox.append(

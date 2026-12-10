@@ -19,6 +19,7 @@ export const createGuardianSchema = z.object({
   lastName: z.string().min(1).max(100),
   email: z.email().optional(),
   phone: z.string().min(5).max(30).optional(),
+  userId: z.uuid().optional(),
 });
 
 export const updateGuardianSchema =

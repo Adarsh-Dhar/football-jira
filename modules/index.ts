@@ -8,6 +8,7 @@
 // controllers, services, repositories, schemas, policies, jobs,
 // events, migrations, tests and docs all live inside it.
 import express from "express";
+import "./dev-auth.ts";
 import academyYouthDevelopment, {
   configureAcademyAccess,
 } from "./features/academy-youth-development/index.ts";
