@@ -12,3 +12,9 @@ export const Permission = {
   ReportsRead: "cmd.reports.read",
   ReportsManage: "cmd.reports.manage",
 } as const;
+
+export type Permission =
+  (typeof Permission)[keyof typeof Permission];
+
+export const CMD_PERMISSIONS: readonly string[] =
+  Object.values(Permission);

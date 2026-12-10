@@ -1,0 +1,117 @@
+import type { SqlClient } from "../../academy-youth-development/database/database.types.ts";
+import type { DepartmentDomainEvent } from "../events/event.types.ts";
+import { databaseError } from "../errors/index.ts";
+import type {
+  EventOutboxRecord,
+  EventOutboxRepository,
+} from "../events/event-outbox.ts";
+
+/**
+ * Transactional outbox writer. Services call append() with the
+ * same SqlClient transaction that persists the business change,
+ * so the event is committed atomically with the data and the
+ * outbox relay can deliver it afterwards.
+ */
+export class EventOutboxWriter {
+  constructor(private readonly db: SqlClient) {}
+
+  async append(event: DepartmentDomainEvent): Promise<void> {
+    const result = await this.db.query<{ id: string }>(
+      `INSERT INTO dept_event_outbox
+         (club_id, event_type, payload)
+       VALUES ($1, $2, $3::jsonb)
+       RETURNING id`,
+      [
+        event.clubId ?? null,
+        event.eventName,
+        JSON.stringify(event),
+      ],
+    );
+
+    if (!result.rows[0]) {
+      throw databaseError("Failed to append event to outbox");
+    }
+  }
+}
+
+interface OutboxRow {
+  id: string;
+  event_type: string;
+  payload: DepartmentDomainEvent | string;
+  attempts: number;
+}
+
+/**
+ * Postgres-backed outbox reader for the relay. claimPending leases
+ * rows atomically with FOR UPDATE SKIP LOCKED inside a single
+ * UPDATE, so concurrent workers never grab the same event.
+ * Requires the status/attempts/next_attempt_at columns added by
+ * migration 008.
+ */
+export class PostgresEventOutboxRepository
+  implements EventOutboxRepository
+{
+  constructor(private readonly db: SqlClient) {}
+
+  async append(
+    event: DepartmentDomainEvent,
+    transaction?: unknown,
+  ): Promise<void> {
+    const client = (transaction as SqlClient | undefined) ?? this.db;
+    await new EventOutboxWriter(client).append(event);
+  }
+
+  async claimPending(input: {
+    workerId: string;
+    batchSize: number;
+    leaseMs: number;
+  }): Promise<EventOutboxRecord[]> {
+    const result = await this.db.query<OutboxRow>(
+      `UPDATE dept_event_outbox
+       SET next_attempt_at = now() + ($2::int || ' milliseconds')::interval
+       WHERE id IN (
+         SELECT id FROM dept_event_outbox
+         WHERE status = 'pending' AND next_attempt_at <= now()
+         ORDER BY next_attempt_at
+         LIMIT $1
+         FOR UPDATE SKIP LOCKED
+       )
+       RETURNING id, event_type, payload, attempts`,
+      [input.batchSize, input.leaseMs],
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      attempts: row.attempts,
+      event:
+        typeof row.payload === "string"
+          ? (JSON.parse(row.payload) as DepartmentDomainEvent)
+          : row.payload,
+    }));
+  }
+
+  async markDispatched(id: string): Promise<void> {
+    await this.db.query(
+      `UPDATE dept_event_outbox
+       SET status = 'published', published_at = now()
+       WHERE id = $1`,
+      [id],
+    );
+  }
+
+  async markFailed(input: {
+    id: string;
+    error: string;
+    retryable: boolean;
+  }): Promise<void> {
+    await this.db.query(
+      `UPDATE dept_event_outbox
+       SET attempts = attempts + 1,
+           last_error = $2,
+           status = CASE WHEN $3 THEN 'pending' ELSE 'failed' END,
+           next_attempt_at = now() + interval '5 minutes'
+       WHERE id = $1`,
+      [input.id, input.error.slice(0, 2000), input.retryable],
+    );
+  }
+}

@@ -1,8 +1,56 @@
-import { pending } from "./pending.ts";
+import type { Request, Response } from "express";
+
+import { HttpError } from "../errors/app-error.ts";
+import { getActionPlanService } from "../services/index.ts";
+
+function context(req: Request): {
+  clubId: string;
+  actorId?: string;
+} {
+  if (!req.clubId) {
+    throw new HttpError(500, "Club context missing");
+  }
+  return { clubId: req.clubId, actorId: req.auth?.userId };
+}
 
 export const controller = {
-  list: pending("GET /action-plans"),
-  create: pending("POST /action-plans"),
-  get: pending("GET /action-plans/:id"),
-  update: pending("PATCH /action-plans/:id"),
+  async list(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getActionPlanService();
+    const result = await service.list(clubId, req.query);
+    res.json(result);
+  },
+
+  async create(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getActionPlanService();
+    const plan = await service.create(
+      clubId,
+      actorId,
+      req.body,
+    );
+    res.status(201).json({ data: plan });
+  },
+
+  async get(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getActionPlanService();
+    const plan = await service.get(
+      clubId,
+      req.params.id as string,
+    );
+    res.json({ data: plan });
+  },
+
+  async update(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getActionPlanService();
+    const plan = await service.update(
+      clubId,
+      actorId,
+      req.params.id as string,
+      req.body,
+    );
+    res.json({ data: plan });
+  },
 };

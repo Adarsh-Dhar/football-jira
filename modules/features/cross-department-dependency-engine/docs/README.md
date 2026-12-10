@@ -1,6 +1,6 @@
 # cross-department-dependency-engine
 
-Status: scaffold (all endpoints return 501).
+Status: implemented (services, repositories, events, jobs, seeds, unit tests).
 Guide source: Navigation and section 3 (Dependencies).
 
 | Guide item | Route | Table | Access |
@@ -10,4 +10,3 @@ Guide source: Navigation and section 3 (Dependencies).
 | Cross-department dependencies | `/dependencies` | `dep_dependencies` | |
 | Event dispatch | `/occurrences` | `dep_occurrences` | |
 
-Not built: services, repositories, jobs, events, integrations, tests.

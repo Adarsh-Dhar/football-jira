@@ -5,5 +5,6 @@ import { migration as m3 } from "./004_create_dept_objectives.ts";
 import { migration as m4 } from "./005_create_dept_cross_department_requests.ts";
 import { migration as m5 } from "./006_create_dept_audit_logs.ts";
 import { migration as m6 } from "./007_create_dept_event_outbox.ts";
+import { migration as m7 } from "./008_create_dept_reference_data_and_outbox_columns.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7];

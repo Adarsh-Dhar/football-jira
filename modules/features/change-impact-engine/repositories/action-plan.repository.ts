@@ -1,0 +1,196 @@
+import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import { databaseError } from "../errors/index.ts";
+import type { ActionPlanStatus } from "../types/index.ts";
+
+export interface ActionPlanRow {
+  id: string;
+  club_id: string;
+  assessment_id: string;
+  title: string;
+  owner_id: string | null;
+  due_on: string | Date | null;
+  status: string;
+  created_at: string | Date;
+  updated_at: string | Date;
+}
+
+export interface ActionPlanListOptions {
+  assessmentId?: string;
+  status?: string;
+  ownerId?: string;
+  page: number;
+  limit: number;
+}
+
+const ACTION_PLAN_STATUSES = new Set<ActionPlanStatus>([
+  "open",
+  "in_progress",
+  "done",
+  "cancelled",
+]);
+
+export function isActionPlanStatus(
+  value: string,
+): value is ActionPlanStatus {
+  return ACTION_PLAN_STATUSES.has(value as ActionPlanStatus);
+}
+
+function iso(value: string | Date | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  return value instanceof Date
+    ? value.toISOString()
+    : String(value);
+}
+
+export function toActionPlan(row: ActionPlanRow) {
+  return {
+    id: row.id,
+    clubId: row.club_id,
+    assessmentId: row.assessment_id,
+    title: row.title,
+    ownerId: row.owner_id ?? undefined,
+    dueOn:
+      row.due_on instanceof Date
+        ? row.due_on.toISOString().slice(0, 10)
+        : row.due_on
+          ? String(row.due_on).slice(0, 10)
+          : undefined,
+    status: row.status,
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+export type ActionPlan = ReturnType<typeof toActionPlan>;
+
+export class ActionPlanRepository {
+  constructor(private readonly db: SqlClient) {}
+
+  async create(input: {
+    clubId: string;
+    assessmentId: string;
+    title: string;
+    ownerId?: string;
+    dueOn?: string;
+  }): Promise<ActionPlanRow> {
+    const result = await this.db.query<ActionPlanRow>(
+      `INSERT INTO impact_action_plans
+         (club_id, assessment_id, title, owner_id, due_on)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [
+        input.clubId,
+        input.assessmentId,
+        input.title,
+        input.ownerId ?? null,
+        input.dueOn ?? null,
+      ],
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      throw databaseError("Failed to create action plan");
+    }
+    return row;
+  }
+
+  async findById(
+    clubId: string,
+    actionPlanId: string,
+  ): Promise<ActionPlanRow | null> {
+    const result = await this.db.query<ActionPlanRow>(
+      `SELECT * FROM impact_action_plans
+       WHERE club_id = $1 AND id = $2`,
+      [clubId, actionPlanId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async list(
+    clubId: string,
+    options: ActionPlanListOptions,
+  ): Promise<{ rows: ActionPlanRow[]; total: number }> {
+    const conditions = ["club_id = $1"];
+    const params: unknown[] = [clubId];
+
+    const add = (clause: string, value: unknown) => {
+      params.push(value);
+      conditions.push(clause.replace("?", `$${params.length}`));
+    };
+
+    if (options.assessmentId) {
+      add("assessment_id = ?", options.assessmentId);
+    }
+    if (options.status) add("status = ?", options.status);
+    if (options.ownerId) add("owner_id = ?", options.ownerId);
+
+    const where = conditions.join(" AND ");
+    const offset = (options.page - 1) * options.limit;
+
+    const [rowsResult, countResult] = await Promise.all([
+      this.db.query<ActionPlanRow>(
+        `SELECT * FROM impact_action_plans
+         WHERE ${where}
+         ORDER BY created_at DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, options.limit, offset],
+      ),
+      this.db.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM impact_action_plans
+         WHERE ${where}`,
+        params,
+      ),
+    ]);
+
+    return {
+      rows: rowsResult.rows,
+      total: Number(countResult.rows[0]?.count ?? 0),
+    };
+  }
+
+  async update(
+    clubId: string,
+    actionPlanId: string,
+    fields: {
+      assessmentId?: string;
+      title?: string;
+      ownerId?: string | null;
+      dueOn?: string | null;
+      status?: ActionPlanStatus;
+    },
+  ): Promise<ActionPlanRow | null> {
+    const sets: string[] = [];
+    const params: unknown[] = [clubId, actionPlanId];
+
+    const assign = (column: string, value: unknown) => {
+      params.push(value);
+      sets.push(`${column} = $${params.length}`);
+    };
+
+    if (fields.assessmentId !== undefined) {
+      assign("assessment_id", fields.assessmentId);
+    }
+    if (fields.title !== undefined) assign("title", fields.title);
+    if (fields.ownerId !== undefined) assign("owner_id", fields.ownerId);
+    if (fields.dueOn !== undefined) assign("due_on", fields.dueOn);
+    if (fields.status !== undefined) assign("status", fields.status);
+
+    if (sets.length === 0) {
+      return this.findById(clubId, actionPlanId);
+    }
+
+    params.push(new Date().toISOString());
+    sets.push(`updated_at = $${params.length}`);
+
+    const result = await this.db.query<ActionPlanRow>(
+      `UPDATE impact_action_plans
+       SET ${sets.join(", ")}
+       WHERE club_id = $1 AND id = $2
+       RETURNING *`,
+      params,
+    );
+    return result.rows[0] ?? null;
+  }
+}

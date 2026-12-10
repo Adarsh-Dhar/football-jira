@@ -41,7 +41,7 @@ function requirePermissions(
   permissions: string[],
   mode: "all" | "any",
 ) {
-  return (
+  const guard = (
     req: Request,
     _res: Response,
     next: NextFunction,
@@ -76,6 +76,12 @@ function requirePermissions(
 
     next();
   };
+
+  // Tag so route audits can prove every endpoint is guarded.
+  (guard as unknown as Record<string, unknown>)[
+    "isDependencyEnginePermissionGuard"
+  ] = true;
+  return guard;
 }
 
 export function requirePermission(permission: string) {

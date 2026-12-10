@@ -1,10 +1,78 @@
-import { pending } from "./pending.ts";
+import type { Request, Response } from "express";
+
+import { HttpError } from "../errors/app-error.ts";
+import { getRuleService } from "../services/index.ts";
+
+function context(req: Request): {
+  clubId: string;
+  actorId?: string;
+} {
+  if (!req.clubId) {
+    throw new HttpError(500, "Club context missing");
+  }
+  return { clubId: req.clubId, actorId: req.auth?.userId };
+}
 
 export const controller = {
-  list: pending("GET /rules"),
-  create: pending("POST /rules"),
-  get: pending("GET /rules/:id"),
-  update: pending("PATCH /rules/:id"),
-  approve: pending("POST /rules/:id/approve"),
-  reject: pending("POST /rules/:id/reject"),
+  async list(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getRuleService();
+    const result = await service.list(clubId, req.query);
+    res.json(result);
+  },
+
+  async create(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getRuleService();
+    const rule = await service.create(
+      clubId,
+      actorId,
+      req.body,
+    );
+    res.status(201).json({ data: rule });
+  },
+
+  async get(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getRuleService();
+    const rule = await service.get(
+      clubId,
+      req.params.id as string,
+    );
+    res.json({ data: rule });
+  },
+
+  async update(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getRuleService();
+    const rule = await service.update(
+      clubId,
+      actorId,
+      req.params.id as string,
+      req.body,
+    );
+    res.json({ data: rule });
+  },
+
+  async approve(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getRuleService();
+    const rule = await service.approve(
+      clubId,
+      actorId,
+      req.params.id as string,
+    );
+    res.json({ data: rule });
+  },
+
+  async reject(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getRuleService();
+    const rule = await service.reject(
+      clubId,
+      actorId,
+      req.params.id as string,
+    );
+    res.json({ data: rule });
+  },
 };

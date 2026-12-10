@@ -1,6 +1,6 @@
 # club-command-centre
 
-Status: scaffold (all endpoints return 501).
+Status: implemented (services, repositories, events, jobs, seeds, unit tests).
 Guide source: Navigation 01 - Management.
 Permission prefix: `cmd.` (restricted resources use `cmd.restricted.`).
 
@@ -15,4 +15,3 @@ Permission prefix: `cmd.` (restricted resources use `cmd.restricted.`).
 
 Also generated: `cmd_audit_logs`, `cmd_event_outbox`.
 
-Not built: services, repositories, jobs, events, integrations, tests.

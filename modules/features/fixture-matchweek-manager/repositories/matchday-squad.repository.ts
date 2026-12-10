@@ -1,0 +1,213 @@
+import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import { databaseError } from "../errors/index.ts";
+
+export interface MatchdaySquadRow {
+  id: string;
+  club_id: string;
+  fixture_id: string;
+  player_id: string;
+  role: string | null;
+  status: string;
+  approval_status: string;
+  reviewed_by: string | null;
+  reviewed_at: string | Date | null;
+  review_notes: string | null;
+  created_at: string | Date;
+  updated_at: string | Date;
+}
+
+export interface MatchdaySquadListOptions {
+  status?: string;
+  approvalStatus?: string;
+  fixtureId?: string;
+  page: number;
+  limit: number;
+}
+
+function iso(value: string | Date | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  return value instanceof Date
+    ? value.toISOString()
+    : String(value);
+}
+
+export function toMatchdaySquad(row: MatchdaySquadRow) {
+  return {
+    id: row.id,
+    clubId: row.club_id,
+    fixtureId: row.fixture_id,
+    playerId: row.player_id,
+    role: row.role ?? undefined,
+    status: row.status,
+    approvalStatus: row.approval_status,
+    reviewedBy: row.reviewed_by ?? undefined,
+    reviewedAt: iso(row.reviewed_at) ?? undefined,
+    reviewNotes: row.review_notes ?? undefined,
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+export type MatchdaySquad = ReturnType<typeof toMatchdaySquad>;
+
+export class MatchdaySquadRepository {
+  constructor(private readonly db: SqlClient) {}
+
+  async create(input: {
+    clubId: string;
+    fixtureId: string;
+    playerId: string;
+    role?: string;
+    status?: string;
+  }): Promise<MatchdaySquadRow> {
+    const result = await this.db.query<MatchdaySquadRow>(
+      `INSERT INTO fixt_matchday_squads
+         (club_id, fixture_id, player_id, role, status)
+       VALUES ($1, $2, $3, $4, COALESCE($5, 'selected'))
+       RETURNING *`,
+      [
+        input.clubId,
+        input.fixtureId,
+        input.playerId,
+        input.role ?? null,
+        input.status ?? null,
+      ],
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      throw databaseError("Failed to create matchday squad selection");
+    }
+    return row;
+  }
+
+  async findById(
+    clubId: string,
+    selectionId: string,
+  ): Promise<MatchdaySquadRow | null> {
+    const result = await this.db.query<MatchdaySquadRow>(
+      `SELECT * FROM fixt_matchday_squads
+       WHERE club_id = $1 AND id = $2`,
+      [clubId, selectionId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async findByFixtureAndPlayer(
+    clubId: string,
+    fixtureId: string,
+    playerId: string,
+  ): Promise<MatchdaySquadRow | null> {
+    const result = await this.db.query<MatchdaySquadRow>(
+      `SELECT * FROM fixt_matchday_squads
+       WHERE club_id = $1 AND fixture_id = $2 AND player_id = $3
+       LIMIT 1`,
+      [clubId, fixtureId, playerId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async list(
+    clubId: string,
+    options: MatchdaySquadListOptions,
+  ): Promise<{ rows: MatchdaySquadRow[]; total: number }> {
+    const conditions = ["s.club_id = $1"];
+    const params: unknown[] = [clubId];
+
+    const add = (clause: string, value: unknown) => {
+      params.push(value);
+      conditions.push(clause.replace("?", `$${params.length}`));
+    };
+
+    if (options.status) {
+      add("s.status = ?", options.status);
+    }
+    if (options.approvalStatus) {
+      add("s.approval_status = ?", options.approvalStatus);
+    }
+    if (options.fixtureId) {
+      add("s.fixture_id = ?", options.fixtureId);
+    }
+
+    const where = conditions.join(" AND ");
+    const offset = (options.page - 1) * options.limit;
+
+    const [rowsResult, countResult] = await Promise.all([
+      this.db.query<MatchdaySquadRow>(
+        `SELECT s.* FROM fixt_matchday_squads s
+         WHERE ${where}
+         ORDER BY s.created_at
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, options.limit, offset],
+      ),
+      this.db.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM fixt_matchday_squads s
+         WHERE ${where}`,
+        params,
+      ),
+    ]);
+
+    return {
+      rows: rowsResult.rows,
+      total: Number(countResult.rows[0]?.count ?? 0),
+    };
+  }
+
+  async update(
+    clubId: string,
+    selectionId: string,
+    fields: {
+      role?: string | null;
+      status?: string;
+      approvalStatus?: string;
+      reviewedBy?: string | null;
+      reviewedAt?: string | null;
+      reviewNotes?: string | null;
+    },
+  ): Promise<MatchdaySquadRow | null> {
+    const sets: string[] = [];
+    const params: unknown[] = [clubId, selectionId];
+
+    const push = (column: string, value: unknown) => {
+      params.push(value);
+      sets.push(`${column} = $${params.length}`);
+    };
+
+    if (fields.role !== undefined) {
+      push("role", fields.role);
+    }
+    if (fields.status !== undefined) {
+      push("status", fields.status);
+    }
+    if (fields.approvalStatus !== undefined) {
+      push("approval_status", fields.approvalStatus);
+    }
+    if (fields.reviewedBy !== undefined) {
+      push("reviewed_by", fields.reviewedBy);
+    }
+    if (fields.reviewedAt !== undefined) {
+      push("reviewed_at", fields.reviewedAt);
+    }
+    if (fields.reviewNotes !== undefined) {
+      push("review_notes", fields.reviewNotes);
+    }
+
+    if (sets.length === 0) {
+      return this.findById(clubId, selectionId);
+    }
+
+    params.push(new Date().toISOString());
+    sets.push(`updated_at = $${params.length}`);
+
+    const result = await this.db.query<MatchdaySquadRow>(
+      `UPDATE fixt_matchday_squads
+       SET ${sets.join(", ")}
+       WHERE club_id = $1 AND id = $2
+       RETURNING *`,
+      params,
+    );
+    return result.rows[0] ?? null;
+  }
+}

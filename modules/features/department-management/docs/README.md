@@ -1,6 +1,6 @@
 # department-management
 
-Status: scaffold (all endpoints return 501).
+Status: implemented (services, repositories, events, jobs, seeds, unit tests).
 Guide source: Navigation 05 - People & Culture (Departments & Staff).
 Permission prefix: `dept.` (restricted resources use `dept.restricted.`).
 
@@ -14,4 +14,3 @@ Permission prefix: `dept.` (restricted resources use `dept.restricted.`).
 
 Also generated: `dept_audit_logs`, `dept_event_outbox`.
 
-Not built: services, repositories, jobs, events, integrations, tests.

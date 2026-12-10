@@ -1,6 +1,6 @@
 # fixture-matchweek-manager
 
-Status: scaffold (all endpoints return 501).
+Status: implemented (services, repositories, events, jobs, seeds, unit tests).
 Guide source: Navigation 02 - Football (Fixtures & Matchweeks).
 Permission prefix: `fixt.` (restricted resources use `fixt.restricted.`).
 
@@ -16,4 +16,3 @@ Permission prefix: `fixt.` (restricted resources use `fixt.restricted.`).
 
 Also generated: `fixt_audit_logs`, `fixt_event_outbox`.
 
-Not built: services, repositories, jobs, events, integrations, tests.

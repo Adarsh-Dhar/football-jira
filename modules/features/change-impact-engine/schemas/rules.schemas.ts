@@ -6,9 +6,12 @@ export const createSchema = z.strictObject({
   condition: z.record(z.string(), z.unknown()).optional(),
   actions: z.record(z.string(), z.unknown()).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["active", "disabled"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["active", "disabled"]).optional(),
+  triggerEvent: z.string().trim().max(200).optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

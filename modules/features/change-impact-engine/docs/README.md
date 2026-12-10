@@ -1,6 +1,6 @@
 # change-impact-engine
 
-Status: scaffold (all endpoints return 501).
+Status: implemented (services, repositories, events, jobs, seeds, unit tests).
 Guide source: Section 3 - Shared workflows; Navigation 07 - Intelligence.
 Permission prefix: `impact.` (restricted resources use `impact.restricted.`).
 
@@ -16,4 +16,3 @@ Permission prefix: `impact.` (restricted resources use `impact.restricted.`).
 
 Also generated: `impact_audit_logs`, `impact_event_outbox`.
 
-Not built: services, repositories, jobs, events, integrations, tests.
