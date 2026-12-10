@@ -1,22 +1,56 @@
-# facilities-infrastructure-maintenance
+# facilities infrastructure maintenance — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 15 - Facilities, Infrastructure & Maintenance.
-Permission prefix: `fac.` (restricted resources use `fac.restricted.`).
+Backend module mounted at `/modules/facilities-infrastructure-maintenance`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Training ground, pitches, gym, dressing rooms, medical, catering | `/facilities` | `fac_facilities` |  |
-| Facility booking | `/bookings` | `fac_bookings` |  + approval |
-| Repair requests | `/repair-requests` | `fac_repair_requests` |  |
-| Pitch/gym/facility maintenance | `/maintenance-schedules` | `fac_maintenance_schedules` |  |
-| Safety inspections | `/inspections` | `fac_inspections` |  |
-| Asset inventory; Equipment storage | `/assets` | `fac_assets` |  |
-| Contractor coordination | `/contractors` | `fac_contractors` |  |
-| Facility incident reporting | `/incidents` | `fac_incidents` |  |
-| Cleaning schedules | `/cleaning-schedules` | `fac_cleaning_schedules` |  |
-| Vehicle management | `/vehicles` | `fac_vehicles` |  |
+## Contents
 
-Also generated: `fac_audit_logs`, `fac_event_outbox`.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Facilities workflow](workflows/facilities.md)
+- [Bookings workflow](workflows/bookings.md)
+- [RepairRequests workflow](workflows/repair-requests.md)
+- [MaintenanceSchedules workflow](workflows/maintenance-schedules.md)
+- [Inspections workflow](workflows/inspections.md)
+- [Assets workflow](workflows/assets.md)
+- [Contractors workflow](workflows/contractors.md)
+- [Incidents workflow](workflows/incidents.md)
+- [CleaningSchedules workflow](workflows/cleaning-schedules.md)
+- [Vehicles workflow](workflows/vehicles.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

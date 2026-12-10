@@ -1,26 +1,56 @@
-# player-performance-sports-science
+# player performance sports science — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 13 - Player Performance & Sports Science.
-Permission prefix: `perf.` (restricted resources use `perf.restricted.`).
+Backend module mounted at `/modules/player-performance-sports-science`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| GPS data integration | `/gps-imports` | `perf_gps_imports` |  |
-| Training load reporting | `/training-loads` | `perf_training_loads` |  |
-| Fatigue and workload alerts | `/workload-alerts` | `perf_workload_alerts` |  |
-| Fitness testing coordination | `/fitness-tests` | `perf_fitness_tests` |  |
-| Fitness test results | `/fitness-results` | `perf_fitness_results` |  |
-| Strength and conditioning programmes | `/programmes` | `perf_programmes` |  |
-| Individual performance objectives | `/objectives` | `perf_objectives` |  |
-| Performance review meetings | `/review-meetings` | `perf_review_meetings` |  |
-| Recovery activities | `/recovery-activities` | `perf_recovery_activities` |  |
-| Match performance summaries | `/match-summaries` | `perf_match_summaries` |  |
+## Contents
 
-Also generated: `perf_audit_logs`, `perf_event_outbox`.
-
-## Notes
-
-Sensor analysis and specialist calculations stay in dedicated sports science systems; this module stores references and summaries.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [GpsImports workflow](workflows/gps-imports.md)
+- [TrainingLoads workflow](workflows/training-loads.md)
+- [WorkloadAlerts workflow](workflows/workload-alerts.md)
+- [FitnessTests workflow](workflows/fitness-tests.md)
+- [FitnessResults workflow](workflows/fitness-results.md)
+- [Programmes workflow](workflows/programmes.md)
+- [Objectives workflow](workflows/objectives.md)
+- [ReviewMeetings workflow](workflows/review-meetings.md)
+- [RecoveryActivities workflow](workflows/recovery-activities.md)
+- [MatchSummaries workflow](workflows/match-summaries.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

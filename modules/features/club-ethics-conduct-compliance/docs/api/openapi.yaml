@@ -1,0 +1,242 @@
+openapi: 3.0.3
+info:
+  title: club-ethics-conduct-compliance API
+  version: "1.0.0"
+paths:
+  /modules/club-ethics-conduct-compliance/policies:
+    get:
+      summary: List policies
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create policies
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/policies/{id}:
+    get:
+      summary: Get policies
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update policies
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/policies/:id/approve:
+    post:
+      summary: policies action approve
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/policies/:id/reject:
+    post:
+      summary: policies action reject
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/acknowledgements:
+    get:
+      summary: List acknowledgements
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create acknowledgements
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/acknowledgements/{id}:
+    get:
+      summary: Get acknowledgements
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update acknowledgements
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/declarations:
+    get:
+      summary: List declarations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create declarations
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/declarations/{id}:
+    get:
+      summary: Get declarations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update declarations
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/gifts-hospitality:
+    get:
+      summary: List gifts-hospitality
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create gifts-hospitality
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/gifts-hospitality/{id}:
+    get:
+      summary: Get gifts-hospitality
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update gifts-hospitality
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/gifts-hospitality/:id/approve:
+    post:
+      summary: gifts-hospitality action approve
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/gifts-hospitality/:id/reject:
+    post:
+      summary: gifts-hospitality action reject
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/whistleblowing-reports:
+    get:
+      summary: List whistleblowing-reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create whistleblowing-reports
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/whistleblowing-reports/{id}:
+    get:
+      summary: Get whistleblowing-reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update whistleblowing-reports
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/investigations:
+    get:
+      summary: List investigations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create investigations
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/investigations/{id}:
+    get:
+      summary: Get investigations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update investigations
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/safeguarding-cases:
+    get:
+      summary: List safeguarding-cases
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create safeguarding-cases
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/safeguarding-cases/{id}:
+    get:
+      summary: Get safeguarding-cases
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update safeguarding-cases
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/integrity-reports:
+    get:
+      summary: List integrity-reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create integrity-reports
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/integrity-reports/{id}:
+    get:
+      summary: Get integrity-reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update integrity-reports
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/training-courses:
+    get:
+      summary: List training-courses
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create training-courses
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/training-courses/{id}:
+    get:
+      summary: Get training-courses
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update training-courses
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/training-completions:
+    get:
+      summary: List training-completions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create training-completions
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/training-completions/{id}:
+    get:
+      summary: Get training-completions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update training-completions
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/audits:
+    get:
+      summary: List audits
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create audits
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/audits/{id}:
+    get:
+      summary: Get audits
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update audits
+      responses:
+        "200": { description: OK }
+  /modules/club-ethics-conduct-compliance/audit-actions:
+    get:
+      summary: List audit-actions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create audit-actions
+      responses:
+        "201": { description: Created }
+  /modules/club-ethics-conduct-compliance/audit-actions/{id}:
+    get:
+      summary: Get audit-actions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update audit-actions
+      responses:
+        "200": { description: OK }
+components: {}

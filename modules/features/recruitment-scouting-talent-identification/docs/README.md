@@ -1,19 +1,56 @@
-# recruitment-scouting-talent-identification
+# recruitment scouting talent identification — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 11.
+Backend module mounted at `/modules/recruitment-scouting-talent-identification`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Scouting assignments; Match observation assignments | `/scouting-assignments` | `recruit_scouting_assignments` | |
-| Player discovery; Transfer target tracking; Recruitment pipeline | `/targets` | `recruit_targets` | restricted |
-| Scouting reports; Player evaluation; Technical assessment; Tactical assessment | `/scouting-reports` | `recruit_scouting_reports` | restricted |
-| Recruitment shortlists; Position-specific requirements | `/shortlists` | `recruit_shortlists` | |
-| Recruitment meetings | `/meetings` | `recruit_meetings` | |
-| Recruitment approval workflows | `/approvals` | `recruit_approvals` | restricted |
-| Trial management | `/trials` | `recruit_trials` | |
-| Background due diligence | `/due-diligence` | `recruit_due_diligence` | restricted |
-| Medical assessment coordination | `/medical-requests` | `recruit_medical_requests` | restricted |
-| Recruitment reporting | `/reports` | `recruit_reports` | |
+## Contents
 
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [ScoutingAssignments workflow](workflows/scouting-assignments.md)
+- [Targets workflow](workflows/targets.md)
+- [ScoutingReports workflow](workflows/scouting-reports.md)
+- [Shortlists workflow](workflows/shortlists.md)
+- [Meetings workflow](workflows/meetings.md)
+- [Approvals workflow](workflows/approvals.md)
+- [Trials workflow](workflows/trials.md)
+- [DueDiligence workflow](workflows/due-diligence.md)
+- [MedicalRequests workflow](workflows/medical-requests.md)
+- [Reports workflow](workflows/reports.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

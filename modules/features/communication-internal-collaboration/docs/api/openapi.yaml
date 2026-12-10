@@ -1,0 +1,157 @@
+openapi: 3.0.3
+info:
+  title: communication-internal-collaboration API
+  version: "1.0.0"
+paths:
+  /modules/communication-internal-collaboration/message-threads:
+    get:
+      summary: List message-threads
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create message-threads
+      responses:
+        "201": { description: Created }
+  /modules/communication-internal-collaboration/message-threads/{id}:
+    get:
+      summary: Get message-threads
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update message-threads
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/announcements:
+    get:
+      summary: List announcements
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create announcements
+      responses:
+        "201": { description: Created }
+  /modules/communication-internal-collaboration/announcements/{id}:
+    get:
+      summary: Get announcements
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update announcements
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/announcements/:id/approve:
+    post:
+      summary: announcements action approve
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/announcements/:id/publish:
+    post:
+      summary: announcements action publish
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/meetings:
+    get:
+      summary: List meetings
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create meetings
+      responses:
+        "201": { description: Created }
+  /modules/communication-internal-collaboration/meetings/{id}:
+    get:
+      summary: Get meetings
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update meetings
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/action-items:
+    get:
+      summary: List action-items
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create action-items
+      responses:
+        "201": { description: Created }
+  /modules/communication-internal-collaboration/action-items/{id}:
+    get:
+      summary: Get action-items
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update action-items
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/action-items/:id/complete:
+    post:
+      summary: action-items action complete
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/shared-documents:
+    get:
+      summary: List shared-documents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create shared-documents
+      responses:
+        "201": { description: Created }
+  /modules/communication-internal-collaboration/shared-documents/{id}:
+    get:
+      summary: Get shared-documents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update shared-documents
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/escalations:
+    get:
+      summary: List escalations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create escalations
+      responses:
+        "201": { description: Created }
+  /modules/communication-internal-collaboration/escalations/{id}:
+    get:
+      summary: Get escalations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update escalations
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/escalations/:id/resolve:
+    post:
+      summary: escalations action resolve
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/acknowledgements:
+    get:
+      summary: List acknowledgements
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create acknowledgements
+      responses:
+        "201": { description: Created }
+  /modules/communication-internal-collaboration/acknowledgements/{id}:
+    get:
+      summary: Get acknowledgements
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update acknowledgements
+      responses:
+        "200": { description: OK }
+  /modules/communication-internal-collaboration/acknowledgements/:id/acknowledge:
+    post:
+      summary: acknowledgements action acknowledge
+      responses:
+        "200": { description: OK }
+components: {}

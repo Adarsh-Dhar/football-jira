@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   reason: z.string().trim().min(1).max(200),
   matchesBanned: z.number().int(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["pending", "active", "served", "overturned"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["pending", "active", "served", "overturned"]).optional(),
   page: z.coerce.number().int().positive().default(1),

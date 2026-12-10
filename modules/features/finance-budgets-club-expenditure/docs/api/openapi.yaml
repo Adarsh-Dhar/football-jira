@@ -1,0 +1,208 @@
+openapi: 3.0.3
+info:
+  title: finance-budgets-club-expenditure API
+  version: "1.0.0"
+paths:
+  /modules/finance-budgets-club-expenditure/budgets:
+    get:
+      summary: List budgets
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create budgets
+      responses:
+        "201": { description: Created }
+  /modules/finance-budgets-club-expenditure/budgets/{id}:
+    get:
+      summary: Get budgets
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update budgets
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/budgets/:id/approve:
+    post:
+      summary: budgets action approve
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/budgets/:id/reject:
+    post:
+      summary: budgets action reject
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/budget-lines:
+    get:
+      summary: List budget-lines
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create budget-lines
+      responses:
+        "201": { description: Created }
+  /modules/finance-budgets-club-expenditure/budget-lines/{id}:
+    get:
+      summary: Get budget-lines
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update budget-lines
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/expenditures:
+    get:
+      summary: List expenditures
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create expenditures
+      responses:
+        "201": { description: Created }
+  /modules/finance-budgets-club-expenditure/expenditures/{id}:
+    get:
+      summary: Get expenditures
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update expenditures
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/purchase-requests:
+    get:
+      summary: List purchase-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create purchase-requests
+      responses:
+        "201": { description: Created }
+  /modules/finance-budgets-club-expenditure/purchase-requests/{id}:
+    get:
+      summary: Get purchase-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update purchase-requests
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/purchase-requests/:id/approve:
+    post:
+      summary: purchase-requests action approve
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/purchase-requests/:id/reject:
+    post:
+      summary: purchase-requests action reject
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/suppliers:
+    get:
+      summary: List suppliers
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create suppliers
+      responses:
+        "201": { description: Created }
+  /modules/finance-budgets-club-expenditure/suppliers/{id}:
+    get:
+      summary: Get suppliers
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update suppliers
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/invoices:
+    get:
+      summary: List invoices
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create invoices
+      responses:
+        "201": { description: Created }
+  /modules/finance-budgets-club-expenditure/invoices/{id}:
+    get:
+      summary: Get invoices
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update invoices
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/invoices/:id/approve:
+    post:
+      summary: invoices action approve
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/invoices/:id/reject:
+    post:
+      summary: invoices action reject
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/expense-reports:
+    get:
+      summary: List expense-reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create expense-reports
+      responses:
+        "201": { description: Created }
+  /modules/finance-budgets-club-expenditure/expense-reports/{id}:
+    get:
+      summary: Get expense-reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update expense-reports
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/expense-reports/:id/approve:
+    post:
+      summary: expense-reports action approve
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/expense-reports/:id/reject:
+    post:
+      summary: expense-reports action reject
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/fine-fund-ledger:
+    get:
+      summary: List fine-fund-ledger
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create fine-fund-ledger
+      responses:
+        "201": { description: Created }
+  /modules/finance-budgets-club-expenditure/fine-fund-ledger/{id}:
+    get:
+      summary: Get fine-fund-ledger
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update fine-fund-ledger
+      responses:
+        "200": { description: OK }
+  /modules/finance-budgets-club-expenditure/financial-reports:
+    get:
+      summary: List financial-reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create financial-reports
+      responses:
+        "201": { description: Created }
+  /modules/finance-budgets-club-expenditure/financial-reports/{id}:
+    get:
+      summary: Get financial-reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update financial-reports
+      responses:
+        "200": { description: OK }
+components: {}

@@ -1,0 +1,88 @@
+openapi: 3.0.3
+info:
+  title: ai-football-operations-intelligence API
+  version: "1.0.0"
+paths:
+  /modules/ai-football-operations-intelligence/agents:
+    get:
+      summary: List agents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create agents
+      responses:
+        "201": { description: Created }
+  /modules/ai-football-operations-intelligence/agents/{id}:
+    get:
+      summary: Get agents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update agents
+      responses:
+        "200": { description: OK }
+  /modules/ai-football-operations-intelligence/queries:
+    get:
+      summary: List queries
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create queries
+      responses:
+        "201": { description: Created }
+  /modules/ai-football-operations-intelligence/queries/{id}:
+    get:
+      summary: Get queries
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update queries
+      responses:
+        "200": { description: OK }
+  /modules/ai-football-operations-intelligence/suggestions:
+    get:
+      summary: List suggestions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create suggestions
+      responses:
+        "201": { description: Created }
+  /modules/ai-football-operations-intelligence/suggestions/{id}:
+    get:
+      summary: Get suggestions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update suggestions
+      responses:
+        "200": { description: OK }
+  /modules/ai-football-operations-intelligence/suggestions/:id/accept:
+    post:
+      summary: suggestions action accept
+      responses:
+        "200": { description: OK }
+  /modules/ai-football-operations-intelligence/suggestions/:id/reject:
+    post:
+      summary: suggestions action reject
+      responses:
+        "200": { description: OK }
+  /modules/ai-football-operations-intelligence/briefings:
+    get:
+      summary: List briefings
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create briefings
+      responses:
+        "201": { description: Created }
+  /modules/ai-football-operations-intelligence/briefings/{id}:
+    get:
+      summary: Get briefings
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update briefings
+      responses:
+        "200": { description: OK }
+components: {}

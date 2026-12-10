@@ -1,21 +1,55 @@
-# tactical-strategy-decision-management
+# tactical strategy decision management — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Navigation 02 - Football (Tactical Strategy) and 07 - Intelligence (Decision Management).
-Permission prefix: `tact.` (restricted resources use `tact.restricted.`).
+Backend module mounted at `/modules/tactical-strategy-decision-management`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Tactical game plans | `/game-plans` | `tact_game_plans` |  + approval |
-| Formation library | `/formations` | `tact_formations` |  |
-| Set-piece library | `/set-pieces` | `tact_set_pieces` |  |
-| Opposition analysis | `/opposition-analyses` | `tact_opposition_analyses` |  |
-| Player roles per game plan | `/player-roles` | `tact_player_roles` |  |
-| Provisional line-ups (restricted until announced) | `/lineups` | `tact_lineups` | restricted + approval |
-| Video analysis sessions | `/video-sessions` | `tact_video_sessions` |  |
-| Decision Management | `/decisions` | `tact_decisions` |  + approval |
-| Options considered | `/decision-options` | `tact_decision_options` |  |
+## Contents
 
-Also generated: `tact_audit_logs`, `tact_event_outbox`.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [GamePlans workflow](workflows/game-plans.md)
+- [Formations workflow](workflows/formations.md)
+- [SetPieces workflow](workflows/set-pieces.md)
+- [OppositionAnalyses workflow](workflows/opposition-analyses.md)
+- [PlayerRoles workflow](workflows/player-roles.md)
+- [Lineups workflow](workflows/lineups.md)
+- [VideoSessions workflow](workflows/video-sessions.md)
+- [Decisions workflow](workflows/decisions.md)
+- [DecisionOptions workflow](workflows/decision-options.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

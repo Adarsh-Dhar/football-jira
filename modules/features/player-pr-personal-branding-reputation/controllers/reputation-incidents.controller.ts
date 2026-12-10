@@ -1,8 +1,67 @@
-import { pending } from "./pending.ts";
+import type { Request, Response } from "express";
+
+import { HttpError } from "../errors/app-error.ts";
+import { getReputationIncidentsService } from "../services/index.ts";
+import type {
+  CreateReputationIncidentsInput,
+  ReputationIncidentsListQuery,
+  UpdateReputationIncidentsInput,
+} from "../services/index.ts";
+
+function context(req: Request): {
+  clubId: string;
+  actorId?: string;
+} {
+  if (!req.clubId) {
+    throw new HttpError(500, "Club context missing");
+  }
+  return { clubId: req.clubId, actorId: req.auth?.userId };
+}
 
 export const controller = {
-  list: pending("GET /reputation-incidents"),
-  create: pending("POST /reputation-incidents"),
-  get: pending("GET /reputation-incidents/:id"),
-  update: pending("PATCH /reputation-incidents/:id"),
+
+  async list(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getReputationIncidentsService();
+        const result = await service.list(
+          clubId,
+          req.query as unknown as ReputationIncidentsListQuery,
+        );
+        res.json(result);
+  },
+
+  async create(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getReputationIncidentsService();
+        const record = await service.create(
+          clubId,
+          actorId,
+          req.body as CreateReputationIncidentsInput,
+          req.requestId,
+        );
+        res.status(201).json({ data: record });
+  },
+
+  async get(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getReputationIncidentsService();
+        const record = await service.get(
+          clubId,
+          req.params.id as string,
+        );
+        res.json({ data: record });
+  },
+
+  async update(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getReputationIncidentsService();
+        const record = await service.update(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.body as UpdateReputationIncidentsInput,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
 };

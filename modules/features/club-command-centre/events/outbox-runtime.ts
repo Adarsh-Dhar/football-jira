@@ -8,6 +8,7 @@ import { registerAuditHandler } from "./handlers/audit.handler.ts";
 import { registerReportingHandlers } from "./handlers/reporting.handler.ts";
 import { CMD_EVENT_NAMES } from "./event-names.ts";
 import { drainForeignOutboxes } from "./foreign-outbox.ts";
+import { createForeignEventConsumer } from "./handlers/foreign-events.consumer.ts";
 import type { CommandCentreDomainEvent } from "./event.types.ts";
 
 /**
@@ -88,6 +89,6 @@ export function createClubCommandCentreEventRuntime(
     relay,
     dispatchEvent: (event) => dispatcher.dispatch(event),
     drainForeign: () =>
-      drainForeignOutboxes(db, (e) => dispatcher.dispatch(e)),
+      drainForeignOutboxes(db, createForeignEventConsumer(db)),
   };
 }

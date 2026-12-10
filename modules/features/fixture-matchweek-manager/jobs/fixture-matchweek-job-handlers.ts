@@ -348,6 +348,9 @@ const outboxDispatch: FixtureMatchweekJobTaskHandler = async (ctx) => {
   const result = await runtime.relay.runOnce(50);
   reportCount(ctx, "maintenance.outbox-dispatch.processed", result.processed);
   reportCount(ctx, "maintenance.outbox-dispatch.failed", result.failed);
+  const foreign = await runtime.drainForeign();
+  reportCount(ctx, "maintenance.outbox-dispatch.foreign_processed", foreign.processed);
+  reportCount(ctx, "maintenance.outbox-dispatch.foreign_failed", foreign.failed);
 };
 
 const auditLogReview: FixtureMatchweekJobTaskHandler = async (ctx) => {

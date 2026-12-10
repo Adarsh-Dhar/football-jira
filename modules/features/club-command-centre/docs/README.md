@@ -1,17 +1,52 @@
-# club-command-centre
+# club command centre — documentation
 
-Status: implemented (services, repositories, events, jobs, seeds, unit tests).
-Guide source: Navigation 01 - Management.
-Permission prefix: `cmd.` (restricted resources use `cmd.restricted.`).
+Backend module mounted at `/modules/club-command-centre`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Manager's Briefing; Executive briefings | `/briefings` | `cmd_briefings` |  |
-| Calendar & Notifications | `/calendar-events` | `cmd_calendar_events` |  |
-| Calendar & Notifications | `/notifications` | `cmd_notifications` |  |
-| Club Command Centre | `/kpis` | `cmd_kpis` |  |
-| Club Command Centre | `/widgets` | `cmd_widgets` |  |
-| Reports & Analytics | `/reports` | `cmd_reports` |  |
+## Contents
 
-Also generated: `cmd_audit_logs`, `cmd_event_outbox`.
-
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Briefings workflow](workflows/briefings.md)
+- [CalendarEvents workflow](workflows/calendar-events.md)
+- [Notifications workflow](workflows/notifications.md)
+- [Kpis workflow](workflows/kpis.md)
+- [Widgets workflow](workflows/widgets.md)
+- [Reports workflow](workflows/reports.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

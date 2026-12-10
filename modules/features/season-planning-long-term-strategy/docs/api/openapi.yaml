@@ -1,0 +1,152 @@
+openapi: 3.0.3
+info:
+  title: season-planning-long-term-strategy API
+  version: "1.0.0"
+paths:
+  /modules/season-planning-long-term-strategy/seasons:
+    get:
+      summary: List seasons
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create seasons
+      responses:
+        "201": { description: Created }
+  /modules/season-planning-long-term-strategy/seasons/{id}:
+    get:
+      summary: Get seasons
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update seasons
+      responses:
+        "200": { description: OK }
+  /modules/season-planning-long-term-strategy/objectives:
+    get:
+      summary: List objectives
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create objectives
+      responses:
+        "201": { description: Created }
+  /modules/season-planning-long-term-strategy/objectives/{id}:
+    get:
+      summary: Get objectives
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update objectives
+      responses:
+        "200": { description: OK }
+  /modules/season-planning-long-term-strategy/objectives/:id/approve:
+    post:
+      summary: objectives action approve
+      responses:
+        "200": { description: OK }
+  /modules/season-planning-long-term-strategy/squad-plans:
+    get:
+      summary: List squad-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create squad-plans
+      responses:
+        "201": { description: Created }
+  /modules/season-planning-long-term-strategy/squad-plans/{id}:
+    get:
+      summary: Get squad-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update squad-plans
+      responses:
+        "200": { description: OK }
+  /modules/season-planning-long-term-strategy/squad-plans/:id/approve:
+    post:
+      summary: squad-plans action approve
+      responses:
+        "200": { description: OK }
+  /modules/season-planning-long-term-strategy/calendar-entries:
+    get:
+      summary: List calendar-entries
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create calendar-entries
+      responses:
+        "201": { description: Created }
+  /modules/season-planning-long-term-strategy/calendar-entries/{id}:
+    get:
+      summary: Get calendar-entries
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update calendar-entries
+      responses:
+        "200": { description: OK }
+  /modules/season-planning-long-term-strategy/budget-plans:
+    get:
+      summary: List budget-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create budget-plans
+      responses:
+        "201": { description: Created }
+  /modules/season-planning-long-term-strategy/budget-plans/{id}:
+    get:
+      summary: Get budget-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update budget-plans
+      responses:
+        "200": { description: OK }
+  /modules/season-planning-long-term-strategy/budget-plans/:id/approve:
+    post:
+      summary: budget-plans action approve
+      responses:
+        "200": { description: OK }
+  /modules/season-planning-long-term-strategy/reviews:
+    get:
+      summary: List reviews
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create reviews
+      responses:
+        "201": { description: Created }
+  /modules/season-planning-long-term-strategy/reviews/{id}:
+    get:
+      summary: Get reviews
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update reviews
+      responses:
+        "200": { description: OK }
+  /modules/season-planning-long-term-strategy/reviews/:id/complete:
+    post:
+      summary: reviews action complete
+      responses:
+        "200": { description: OK }
+  /modules/season-planning-long-term-strategy/initiatives:
+    get:
+      summary: List initiatives
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create initiatives
+      responses:
+        "201": { description: Created }
+  /modules/season-planning-long-term-strategy/initiatives/{id}:
+    get:
+      summary: Get initiatives
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update initiatives
+      responses:
+        "200": { description: OK }
+components: {}

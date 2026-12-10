@@ -1,0 +1,98 @@
+openapi: 3.0.3
+info:
+  title: matchday-operations-incident-centre API
+  version: "1.0.0"
+paths:
+  /modules/matchday-operations-incident-centre/matchday-plans:
+    get:
+      summary: List matchday-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create matchday-plans
+      responses:
+        "201": { description: Created }
+  /modules/matchday-operations-incident-centre/matchday-plans/{id}:
+    get:
+      summary: Get matchday-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update matchday-plans
+      responses:
+        "200": { description: OK }
+  /modules/matchday-operations-incident-centre/matchday-plans/:id/approve:
+    post:
+      summary: matchday-plans action approve
+      responses:
+        "200": { description: OK }
+  /modules/matchday-operations-incident-centre/checklist-items:
+    get:
+      summary: List checklist-items
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create checklist-items
+      responses:
+        "201": { description: Created }
+  /modules/matchday-operations-incident-centre/checklist-items/{id}:
+    get:
+      summary: Get checklist-items
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update checklist-items
+      responses:
+        "200": { description: OK }
+  /modules/matchday-operations-incident-centre/checklist-items/:id/complete:
+    post:
+      summary: checklist-items action complete
+      responses:
+        "200": { description: OK }
+  /modules/matchday-operations-incident-centre/incidents:
+    get:
+      summary: List incidents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create incidents
+      responses:
+        "201": { description: Created }
+  /modules/matchday-operations-incident-centre/incidents/{id}:
+    get:
+      summary: Get incidents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update incidents
+      responses:
+        "200": { description: OK }
+  /modules/matchday-operations-incident-centre/incidents/:id/resolve:
+    post:
+      summary: incidents action resolve
+      responses:
+        "200": { description: OK }
+  /modules/matchday-operations-incident-centre/emergency-procedures:
+    get:
+      summary: List emergency-procedures
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create emergency-procedures
+      responses:
+        "201": { description: Created }
+  /modules/matchday-operations-incident-centre/emergency-procedures/{id}:
+    get:
+      summary: Get emergency-procedures
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update emergency-procedures
+      responses:
+        "200": { description: OK }
+  /modules/matchday-operations-incident-centre/emergency-procedures/:id/approve:
+    post:
+      summary: emergency-procedures action approve
+      responses:
+        "200": { description: OK }
+components: {}

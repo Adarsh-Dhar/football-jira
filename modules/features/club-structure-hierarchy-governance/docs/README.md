@@ -1,22 +1,56 @@
-# club-structure-hierarchy-governance
+# club structure hierarchy governance — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 8 - Club Structure, Hierarchy & Governance.
-Permission prefix: `gov.` (restricted resources use `gov.restricted.`).
+Backend module mounted at `/modules/club-structure-hierarchy-governance`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Organisation chart; Department hierarchy | `/organisation-units` | `gov_organisation_units` |  |
-| Role definitions | `/roles` | `gov_roles` |  |
-| Staff directory / role holders | `/role-assignments` | `gov_role_assignments` |  |
-| Responsibility matrix (RACI) | `/raci-assignments` | `gov_raci_assignments` |  |
-| Decision rights; Approval hierarchy | `/decision-rights` | `gov_decision_rights` |  |
-| Authorised delegation | `/delegations` | `gov_delegations` |  + approval |
-| Policy management | `/policies` | `gov_policies` |  + approval |
-| Governance calendar | `/governance-calendar` | `gov_governance_calendar` |  |
-| Board reporting | `/board-reports` | `gov_board_reports` |  |
-| Governance history | `/org-changes` | `gov_org_changes` |  |
+## Contents
 
-Also generated: `gov_audit_logs`, `gov_event_outbox`.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [OrganisationUnits workflow](workflows/organisation-units.md)
+- [Roles workflow](workflows/roles.md)
+- [RoleAssignments workflow](workflows/role-assignments.md)
+- [RaciAssignments workflow](workflows/raci-assignments.md)
+- [DecisionRights workflow](workflows/decision-rights.md)
+- [Delegations workflow](workflows/delegations.md)
+- [Policies workflow](workflows/policies.md)
+- [GovernanceCalendar workflow](workflows/governance-calendar.md)
+- [BoardReports workflow](workflows/board-reports.md)
+- [OrgChanges workflow](workflows/org-changes.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

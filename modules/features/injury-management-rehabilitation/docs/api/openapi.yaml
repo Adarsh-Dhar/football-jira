@@ -1,0 +1,232 @@
+openapi: 3.0.3
+info:
+  title: injury-management-rehabilitation API
+  version: "1.0.0"
+paths:
+  /modules/injury-management-rehabilitation/injuries:
+    get:
+      summary: List injuries
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create injuries
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/injuries/{id}:
+    get:
+      summary: Get injuries
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update injuries
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/assessments:
+    get:
+      summary: List assessments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create assessments
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/assessments/{id}:
+    get:
+      summary: Get assessments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update assessments
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/treatment-plans:
+    get:
+      summary: List treatment-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create treatment-plans
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/treatment-plans/{id}:
+    get:
+      summary: Get treatment-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update treatment-plans
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/rehab-plans:
+    get:
+      summary: List rehab-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create rehab-plans
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/rehab-plans/{id}:
+    get:
+      summary: Get rehab-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update rehab-plans
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/rehab-sessions:
+    get:
+      summary: List rehab-sessions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create rehab-sessions
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/rehab-sessions/{id}:
+    get:
+      summary: Get rehab-sessions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update rehab-sessions
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/milestones:
+    get:
+      summary: List milestones
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create milestones
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/milestones/{id}:
+    get:
+      summary: Get milestones
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update milestones
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/training-restrictions:
+    get:
+      summary: List training-restrictions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create training-restrictions
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/training-restrictions/{id}:
+    get:
+      summary: Get training-restrictions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update training-restrictions
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/availability:
+    get:
+      summary: List availability
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create availability
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/availability/{id}:
+    get:
+      summary: Get availability
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update availability
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/return-to-training:
+    get:
+      summary: List return-to-training
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create return-to-training
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/return-to-training/{id}:
+    get:
+      summary: Get return-to-training
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update return-to-training
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/clearances:
+    get:
+      summary: List clearances
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create clearances
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/clearances/{id}:
+    get:
+      summary: Get clearances
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update clearances
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/clearances/:id/approve:
+    post:
+      summary: clearances action approve
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/clearances/:id/reject:
+    post:
+      summary: clearances action reject
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/staff-assignments:
+    get:
+      summary: List staff-assignments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create staff-assignments
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/staff-assignments/{id}:
+    get:
+      summary: Get staff-assignments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update staff-assignments
+      responses:
+        "200": { description: OK }
+  /modules/injury-management-rehabilitation/reports:
+    get:
+      summary: List reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create reports
+      responses:
+        "201": { description: Created }
+  /modules/injury-management-rehabilitation/reports/{id}:
+    get:
+      summary: Get reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update reports
+      responses:
+        "200": { description: OK }
+components: {}

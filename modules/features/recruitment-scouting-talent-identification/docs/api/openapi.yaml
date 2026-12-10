@@ -1,0 +1,206 @@
+openapi: 3.0.3
+info:
+  title: recruitment-scouting-talent-identification API
+  version: "1.0.0"
+paths:
+  /modules/recruitment-scouting-talent-identification/scouting-assignments:
+    get:
+      summary: List scouting-assignments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create scouting-assignments
+      responses:
+        "201": { description: Created }
+  /modules/recruitment-scouting-talent-identification/scouting-assignments/{id}:
+    get:
+      summary: Get scouting-assignments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update scouting-assignments
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/scouting-assignments/:id/complete:
+    post:
+      summary: scouting-assignments action complete
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/targets:
+    get:
+      summary: List targets
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create targets
+      responses:
+        "201": { description: Created }
+  /modules/recruitment-scouting-talent-identification/targets/{id}:
+    get:
+      summary: Get targets
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update targets
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/scouting-reports:
+    get:
+      summary: List scouting-reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create scouting-reports
+      responses:
+        "201": { description: Created }
+  /modules/recruitment-scouting-talent-identification/scouting-reports/{id}:
+    get:
+      summary: Get scouting-reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update scouting-reports
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/scouting-reports/:id/submit:
+    post:
+      summary: scouting-reports action submit
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/shortlists:
+    get:
+      summary: List shortlists
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create shortlists
+      responses:
+        "201": { description: Created }
+  /modules/recruitment-scouting-talent-identification/shortlists/{id}:
+    get:
+      summary: Get shortlists
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update shortlists
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/meetings:
+    get:
+      summary: List meetings
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create meetings
+      responses:
+        "201": { description: Created }
+  /modules/recruitment-scouting-talent-identification/meetings/{id}:
+    get:
+      summary: Get meetings
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update meetings
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/approvals:
+    get:
+      summary: List approvals
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create approvals
+      responses:
+        "201": { description: Created }
+  /modules/recruitment-scouting-talent-identification/approvals/{id}:
+    get:
+      summary: Get approvals
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update approvals
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/approvals/:id/approve:
+    post:
+      summary: approvals action approve
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/approvals/:id/reject:
+    post:
+      summary: approvals action reject
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/trials:
+    get:
+      summary: List trials
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create trials
+      responses:
+        "201": { description: Created }
+  /modules/recruitment-scouting-talent-identification/trials/{id}:
+    get:
+      summary: Get trials
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update trials
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/due-diligence:
+    get:
+      summary: List due-diligence
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create due-diligence
+      responses:
+        "201": { description: Created }
+  /modules/recruitment-scouting-talent-identification/due-diligence/{id}:
+    get:
+      summary: Get due-diligence
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update due-diligence
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/medical-requests:
+    get:
+      summary: List medical-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create medical-requests
+      responses:
+        "201": { description: Created }
+  /modules/recruitment-scouting-talent-identification/medical-requests/{id}:
+    get:
+      summary: Get medical-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update medical-requests
+      responses:
+        "200": { description: OK }
+  /modules/recruitment-scouting-talent-identification/reports:
+    get:
+      summary: List reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create reports
+      responses:
+        "201": { description: Created }
+  /modules/recruitment-scouting-talent-identification/reports/{id}:
+    get:
+      summary: Get reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update reports
+      responses:
+        "200": { description: OK }
+components: {}

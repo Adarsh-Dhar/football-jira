@@ -6,6 +6,7 @@ import { EventOutboxRelay } from "./event-outbox.ts";
 import { PostgresEventOutboxRepository } from "../repositories/event-outbox.repository.ts";
 import { registerAuditHandler } from "./handlers/audit.handler.ts";
 import type { FixtureDomainEvent } from "./event.types.ts";
+import { drainForeignOutboxes } from "./foreign-outbox.ts";
 
 /**
  * Builds the in-process event runtime used by the outbox
@@ -18,6 +19,7 @@ export function createFixtureMatchweekEventRuntime(db: SqlClient): {
   bus: FixtureEventBus;
   relay: EventOutboxRelay;
   dispatchEvent: (event: FixtureDomainEvent) => Promise<void>;
+  drainForeign: () => Promise<{ processed: number; failed: number }>;
 } {
   const registry = new EventRegistry();
 
@@ -56,5 +58,6 @@ export function createFixtureMatchweekEventRuntime(db: SqlClient): {
     bus,
     relay,
     dispatchEvent: (event) => dispatcher.dispatch(event),
+    drainForeign: () => drainForeignOutboxes(db),
   };
 }

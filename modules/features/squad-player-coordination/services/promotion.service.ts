@@ -1,4 +1,15 @@
-import type { SqlClient } from "../../academy-youth-development/database/database.types.ts";
+import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import {
+  SquadRepository,
+} from "../repositories/squad.repository.ts";
+import {
+  SquadMembershipRepository,
+} from "../repositories/membership.repository.ts";
+import {
+  OnboardingTaskRepository,
+} from "../repositories/onboarding-task.repository.ts";
+import { squadNotFound } from "../errors/index.ts";
+import { todayIso } from "../utils/index.ts";
 
 export interface PromotionApplication {
   clubId: string;
@@ -14,42 +25,40 @@ export interface PromotionApplication {
  * travel booking request).
  */
 export class SquadPromotionService {
-  constructor(private readonly db: SqlClient) {}
+  private readonly squads: SquadRepository;
+  private readonly memberships: SquadMembershipRepository;
+  private readonly tasks: OnboardingTaskRepository;
+
+  constructor(private readonly db: SqlClient) {
+    this.squads = new SquadRepository(db);
+    this.memberships = new SquadMembershipRepository(db);
+    this.tasks = new OnboardingTaskRepository(db);
+  }
 
   private async resolveSquadId(
     clubId: string,
     targetSquad?: string,
   ): Promise<string> {
     if (targetSquad) {
-      const named = await this.db.query<{ id: string }>(
-        `SELECT id FROM squad_squads
-         WHERE club_id = $1 AND name = $2 AND status = 'active'
-         LIMIT 1`,
-        [clubId, targetSquad],
+      const named = await this.squads.findActiveByName(
+        clubId,
+        targetSquad,
       );
-      if (named.rows[0]) return named.rows[0].id;
+      if (named) return named.id;
     }
 
-    const typed = await this.db.query<{ id: string }>(
-      `SELECT id FROM squad_squads
-       WHERE club_id = $1 AND squad_type = 'first_team'
-         AND status = 'active'
-       ORDER BY created_at DESC LIMIT 1`,
-      [clubId],
+    const typed = await this.squads.findLatestActiveByType(
+      clubId,
+      "first_team",
     );
-    if (typed.rows[0]) return typed.rows[0].id;
+    if (typed) return typed.id;
 
-    const newest = await this.db.query<{ id: string }>(
-      `SELECT id FROM squad_squads
-       WHERE club_id = $1 AND status = 'active'
-       ORDER BY created_at DESC LIMIT 1`,
-      [clubId],
-    );
-    if (newest.rows[0]) return newest.rows[0].id;
+    const newest = await this.squads.findLatestActive(clubId);
+    if (newest) return newest.id;
 
     // Fail loudly: the relay marks the event failed and retries
     // rather than silently dropping the promotion.
-    throw new Error(
+    throw squadNotFound(
       `No active squad found for club ${clubId} ` +
         `(target: ${targetSquad ?? "any"})`,
     );
@@ -61,27 +70,34 @@ export class SquadPromotionService {
       input.targetSquad,
     );
 
-    await this.db.query(
-      `INSERT INTO squad_memberships
-         (club_id, squad_id, player_id, joined_on)
-       VALUES ($1, $2, $3, $4::date)
-       ON CONFLICT DO NOTHING`,
-      [input.clubId, squadId, input.playerId, input.promotedOn],
-    );
+    const existing =
+      await this.memberships.findActiveBySquadAndPlayer(
+        input.clubId,
+        squadId,
+        input.playerId,
+      );
+    if (!existing) {
+      await this.memberships.create({
+        clubId: input.clubId,
+        squadId,
+        playerId: input.playerId,
+        joinedOn: input.promotedOn ?? todayIso(),
+      });
+    }
 
-    const tasks: [string, string][] = [
+    const onboardingTasks: [string, string][] = [
       ["kit", "Issue first-team kit and equipment"],
       ["travel", "Arrange first-team travel and accommodation"],
       ["player_relations", "Introduce player to PR and media team"],
       ["coaching", "Schedule coaching staff introductions"],
     ];
-    for (const [department, title] of tasks) {
-      await this.db.query(
-        `INSERT INTO squad_onboarding_tasks
-           (club_id, player_id, department, title)
-         VALUES ($1, $2, $3, $4)`,
-        [input.clubId, input.playerId, department, title],
-      );
+    for (const [department, title] of onboardingTasks) {
+      await this.tasks.create({
+        clubId: input.clubId,
+        playerId: input.playerId,
+        department,
+        title,
+      });
     }
 
     // Executed onboarding actions (best-effort: a failure here

@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: coaching-training-management API
+  version: "1.0.0"
+paths:
+  /modules/coaching-training-management/sessions:
+    get:
+      summary: List sessions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create sessions
+      responses:
+        "201": { description: Created }
+  /modules/coaching-training-management/sessions/{id}:
+    get:
+      summary: Get sessions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update sessions
+      responses:
+        "200": { description: OK }
+  /modules/coaching-training-management/session-plans:
+    get:
+      summary: List session-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create session-plans
+      responses:
+        "201": { description: Created }
+  /modules/coaching-training-management/session-plans/{id}:
+    get:
+      summary: Get session-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update session-plans
+      responses:
+        "200": { description: OK }
+  /modules/coaching-training-management/session-plans/:id/approve:
+    post:
+      summary: session-plans action approve
+      responses:
+        "200": { description: OK }
+  /modules/coaching-training-management/session-plans/:id/reject:
+    post:
+      summary: session-plans action reject
+      responses:
+        "200": { description: OK }
+  /modules/coaching-training-management/drills:
+    get:
+      summary: List drills
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create drills
+      responses:
+        "201": { description: Created }
+  /modules/coaching-training-management/drills/{id}:
+    get:
+      summary: Get drills
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update drills
+      responses:
+        "200": { description: OK }
+  /modules/coaching-training-management/attendance:
+    get:
+      summary: List attendance
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create attendance
+      responses:
+        "201": { description: Created }
+  /modules/coaching-training-management/attendance/{id}:
+    get:
+      summary: Get attendance
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update attendance
+      responses:
+        "200": { description: OK }
+  /modules/coaching-training-management/training-groups:
+    get:
+      summary: List training-groups
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create training-groups
+      responses:
+        "201": { description: Created }
+  /modules/coaching-training-management/training-groups/{id}:
+    get:
+      summary: Get training-groups
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update training-groups
+      responses:
+        "200": { description: OK }
+  /modules/coaching-training-management/coach-assignments:
+    get:
+      summary: List coach-assignments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create coach-assignments
+      responses:
+        "201": { description: Created }
+  /modules/coaching-training-management/coach-assignments/{id}:
+    get:
+      summary: Get coach-assignments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update coach-assignments
+      responses:
+        "200": { description: OK }
+  /modules/coaching-training-management/development-objectives:
+    get:
+      summary: List development-objectives
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create development-objectives
+      responses:
+        "201": { description: Created }
+  /modules/coaching-training-management/development-objectives/{id}:
+    get:
+      summary: Get development-objectives
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update development-objectives
+      responses:
+        "200": { description: OK }
+  /modules/coaching-training-management/training-programmes:
+    get:
+      summary: List training-programmes
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create training-programmes
+      responses:
+        "201": { description: Created }
+  /modules/coaching-training-management/training-programmes/{id}:
+    get:
+      summary: Get training-programmes
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update training-programmes
+      responses:
+        "200": { description: OK }
+components: {}

@@ -1,0 +1,275 @@
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
+import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import {
+  PurchaseRequestsRepository,
+  toPurchaseRequests,
+} from "../repositories/purchase-requests.repository.ts";
+import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
+import {
+  purchaseRequestsNotFound,
+  purchaseRequestsInvalidTransition,
+} from "../errors/index.ts";
+import { invalidInput } from "../errors/index.ts";
+import { createPurchaseRequestsEvent, purchaseRequestsEventNames } from "../events/index.ts";
+import {
+  PURCHASE_REQUESTS_STATUSES,
+  PURCHASE_REQUESTS_STATUS_TRANSITIONS,
+  domainEventMeta,
+  isValidTransition,
+  paginatedResult,
+} from "../utils/index.ts";
+
+export interface PurchaseRequestsListQuery {
+  status?: string;
+  page?: number;
+  pageSize?: number;
+  [key: string]: unknown;
+}
+
+export interface CreatePurchaseRequestsInput {
+  title: string;
+  amount: number;
+  requesterId?: string;
+  budgetId?: string;
+}
+
+export interface UpdatePurchaseRequestsInput {
+  title?: string;
+  amount?: number;
+  requesterId?: string;
+  budgetId?: string;
+  status?: string;
+}
+
+
+export class PurchaseRequestsService {
+  private readonly repo: PurchaseRequestsRepository;
+
+  constructor(private readonly db: SqlClient) {
+    this.repo = new PurchaseRequestsRepository(db);
+  }
+
+  async list(clubId: string, query: PurchaseRequestsListQuery) {
+    const page = query.page ?? 1;
+    const limit = query.pageSize ?? 25;
+
+    if (query.status && !PURCHASE_REQUESTS_STATUSES.includes(query.status as never)) {
+      throw invalidInput(`Unknown purchase-requests status: ${query.status}`);
+    }
+
+    const { rows, total } = await this.repo.list(clubId, {
+      status: query.status,
+      page,
+      limit,
+    });
+
+    return paginatedResult(rows.map(toPurchaseRequests), total, page, limit);
+  }
+
+  async get(clubId: string, purchase_requestsId: string) {
+    const row = await this.repo.findById(clubId, purchase_requestsId);
+    if (!row) {
+      throw purchaseRequestsNotFound(purchase_requestsId);
+    }
+    return toPurchaseRequests(row);
+  }
+
+  async create(
+    clubId: string,
+    actorId: string | undefined,
+    input: CreatePurchaseRequestsInput,
+    correlationId?: string,
+  ) {
+    const record = await withTransaction(this.db, async (tx) => {
+      const repo = new PurchaseRequestsRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const row = await repo.create({
+        clubId,
+        title: input.title,
+        amount: input.amount,
+        requesterId: input.requesterId,
+        budgetId: input.budgetId,
+      });
+
+      await outbox.append(
+        createPurchaseRequestsEvent(
+          "created",
+          toPurchaseRequests(row),
+          domainEventMeta(clubId, actorId, "purchase_requests", row.id, correlationId),
+        ),
+      );
+      return row;
+    });
+
+    return toPurchaseRequests(record);
+  }
+
+  async update(
+    clubId: string,
+    actorId: string | undefined,
+    purchase_requestsId: string,
+    fields: UpdatePurchaseRequestsInput,
+    correlationId?: string,
+  ) {
+    const existing = await this.repo.findById(clubId, purchase_requestsId);
+    if (!existing) {
+      throw purchaseRequestsNotFound(purchase_requestsId);
+    }
+
+    if (fields.status !== undefined) {
+      if (!PURCHASE_REQUESTS_STATUSES.includes(fields.status as never)) {
+        throw invalidInput(`Unknown purchase-requests status: ${fields.status}`);
+      }
+      if (
+        !isValidTransition(
+          PURCHASE_REQUESTS_STATUS_TRANSITIONS,
+          existing.status,
+          fields.status,
+        )
+      ) {
+        throw purchaseRequestsInvalidTransition({
+          from: existing.status,
+          to: fields.status,
+        });
+      }
+    }
+
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new PurchaseRequestsRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, purchase_requestsId, {
+        title: fields.title,
+        amount: fields.amount,
+        requesterId: fields.requesterId,
+        budgetId: fields.budgetId,
+        status: fields.status,
+      });
+      if (!row) {
+        throw purchaseRequestsNotFound(purchase_requestsId);
+      }
+
+      const meta = domainEventMeta(
+        clubId,
+        actorId,
+        "purchase_requests",
+        purchase_requestsId,
+        correlationId,
+      );
+      const mapped = toPurchaseRequests(row);
+
+      if (fields.status && fields.status !== existing.status) {
+        await outbox.append(
+          createPurchaseRequestsEvent(
+            fields.status as keyof typeof purchaseRequestsEventNames,
+            mapped,
+            { ...meta, causationId: meta.correlationId },
+          ),
+        );
+        return row;
+      }
+
+
+      await outbox.append(
+        createPurchaseRequestsEvent(
+          "updated",
+          { purchase_requestsId, changes: Object.keys(fields) },
+          meta,
+        ),
+      );
+
+      return row;
+    });
+
+    return toPurchaseRequests(updated);
+  }
+  /** approve -> approved */
+  async approve(
+    clubId: string,
+    actorId: string | undefined,
+    purchase_requestsId: string,
+    correlationId?: string,
+  ) {
+    return this.transitionTo(
+      clubId,
+      actorId,
+      purchase_requestsId,
+      "approved",
+      correlationId,
+    );
+  }
+  /** reject -> rejected */
+  async reject(
+    clubId: string,
+    actorId: string | undefined,
+    purchase_requestsId: string,
+    correlationId?: string,
+  ) {
+    return this.transitionTo(
+      clubId,
+      actorId,
+      purchase_requestsId,
+      "rejected",
+      correlationId,
+    );
+  }
+  private async transitionTo(
+    clubId: string,
+    actorId: string | undefined,
+    purchase_requestsId: string,
+    targetStatus: string,
+    correlationId?: string,
+  ) {
+    const existing = await this.repo.findById(clubId, purchase_requestsId);
+    if (!existing) {
+      throw purchaseRequestsNotFound(purchase_requestsId);
+    }
+    if (
+      !isValidTransition(
+        PURCHASE_REQUESTS_STATUS_TRANSITIONS,
+        existing.status,
+        targetStatus,
+      )
+    ) {
+      throw purchaseRequestsInvalidTransition({
+        from: existing.status,
+        to: targetStatus,
+      });
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new PurchaseRequestsRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, purchase_requestsId, {
+        status: targetStatus,
+      });
+      if (!row) {
+        throw purchaseRequestsNotFound(purchase_requestsId);
+      }
+
+      await outbox.append(
+        createPurchaseRequestsEvent(
+          targetStatus as keyof typeof purchaseRequestsEventNames,
+          toPurchaseRequests(row),
+          domainEventMeta(
+            clubId,
+            actorId,
+            "purchase_requests",
+            purchase_requestsId,
+            correlationId,
+          ),
+        ),
+      );
+      return row;
+    });
+
+    return toPurchaseRequests(updated);
+  }
+
+}
+
+export async function getPurchaseRequestsService(): Promise<PurchaseRequestsService> {
+  return new PurchaseRequestsService(await getDatabaseClient());
+}

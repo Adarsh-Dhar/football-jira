@@ -5,9 +5,12 @@ export const createSchema = z.strictObject({
   planRef: z.string().trim().max(2000).optional(),
   ownerId: z.uuid().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "active", "completed"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "active", "completed"]).optional(),
+  injuryId: z.uuid().optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

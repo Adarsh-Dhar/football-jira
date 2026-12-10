@@ -1,25 +1,55 @@
-# finance-budgets-club-expenditure
+# finance budgets club expenditure — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 14 - Finance, Budgets & Club Expenditure.
-Permission prefix: `fin.` (restricted resources use `fin.restricted.`).
+Backend module mounted at `/modules/finance-budgets-club-expenditure`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Department budgets; Budget planning | `/budgets` | `fin_budgets` |  + approval |
-| Travel, dinner, kit and catering budgets | `/budget-lines` | `fin_budget_lines` |  |
-| Matchweek and event expenditure | `/expenditures` | `fin_expenditures` |  |
-| Purchase requests and approvals | `/purchase-requests` | `fin_purchase_requests` |  + approval |
-| Supplier management | `/suppliers` | `fin_suppliers` |  |
-| Invoice coordination | `/invoices` | `fin_invoices` |  + approval |
-| Expense reports | `/expense-reports` | `fin_expense_reports` |  + approval |
-| Fine fund accounting | `/fine-fund-ledger` | `fin_fine_fund_ledger` | restricted |
-| Budget utilisation; Financial reporting | `/financial-reports` | `fin_financial_reports` |  |
+## Contents
 
-Also generated: `fin_audit_logs`, `fin_event_outbox`.
-
-## Notes
-
-Accounting and payroll remain in the finance system. This module coordinates budgets, approvals and reporting only. No endpoint deducts wages.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Budgets workflow](workflows/budgets.md)
+- [BudgetLines workflow](workflows/budget-lines.md)
+- [Expenditures workflow](workflows/expenditures.md)
+- [PurchaseRequests workflow](workflows/purchase-requests.md)
+- [Suppliers workflow](workflows/suppliers.md)
+- [Invoices workflow](workflows/invoices.md)
+- [ExpenseReports workflow](workflows/expense-reports.md)
+- [FineFundLedger workflow](workflows/fine-fund-ledger.md)
+- [FinancialReports workflow](workflows/financial-reports.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

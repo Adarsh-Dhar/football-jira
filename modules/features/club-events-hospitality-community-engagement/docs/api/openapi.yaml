@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: club-events-hospitality-community-engagement API
+  version: "1.0.0"
+paths:
+  /modules/club-events-hospitality-community-engagement/events:
+    get:
+      summary: List events
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create events
+      responses:
+        "201": { description: Created }
+  /modules/club-events-hospitality-community-engagement/events/{id}:
+    get:
+      summary: Get events
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update events
+      responses:
+        "200": { description: OK }
+  /modules/club-events-hospitality-community-engagement/registrations:
+    get:
+      summary: List registrations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create registrations
+      responses:
+        "201": { description: Created }
+  /modules/club-events-hospitality-community-engagement/registrations/{id}:
+    get:
+      summary: Get registrations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update registrations
+      responses:
+        "200": { description: OK }
+  /modules/club-events-hospitality-community-engagement/guests:
+    get:
+      summary: List guests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create guests
+      responses:
+        "201": { description: Created }
+  /modules/club-events-hospitality-community-engagement/guests/{id}:
+    get:
+      summary: Get guests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update guests
+      responses:
+        "200": { description: OK }
+  /modules/club-events-hospitality-community-engagement/appearances:
+    get:
+      summary: List appearances
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create appearances
+      responses:
+        "201": { description: Created }
+  /modules/club-events-hospitality-community-engagement/appearances/{id}:
+    get:
+      summary: Get appearances
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update appearances
+      responses:
+        "200": { description: OK }
+  /modules/club-events-hospitality-community-engagement/appearances/:id/approve:
+    post:
+      summary: appearances action approve
+      responses:
+        "200": { description: OK }
+  /modules/club-events-hospitality-community-engagement/appearances/:id/reject:
+    post:
+      summary: appearances action reject
+      responses:
+        "200": { description: OK }
+  /modules/club-events-hospitality-community-engagement/hospitality-packages:
+    get:
+      summary: List hospitality-packages
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create hospitality-packages
+      responses:
+        "201": { description: Created }
+  /modules/club-events-hospitality-community-engagement/hospitality-packages/{id}:
+    get:
+      summary: Get hospitality-packages
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update hospitality-packages
+      responses:
+        "200": { description: OK }
+  /modules/club-events-hospitality-community-engagement/partners:
+    get:
+      summary: List partners
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create partners
+      responses:
+        "201": { description: Created }
+  /modules/club-events-hospitality-community-engagement/partners/{id}:
+    get:
+      summary: Get partners
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update partners
+      responses:
+        "200": { description: OK }
+  /modules/club-events-hospitality-community-engagement/expenditure:
+    get:
+      summary: List expenditure
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create expenditure
+      responses:
+        "201": { description: Created }
+  /modules/club-events-hospitality-community-engagement/expenditure/{id}:
+    get:
+      summary: Get expenditure
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update expenditure
+      responses:
+        "200": { description: OK }
+  /modules/club-events-hospitality-community-engagement/event-reports:
+    get:
+      summary: List event-reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create event-reports
+      responses:
+        "201": { description: Created }
+  /modules/club-events-hospitality-community-engagement/event-reports/{id}:
+    get:
+      summary: Get event-reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update event-reports
+      responses:
+        "200": { description: OK }
+components: {}

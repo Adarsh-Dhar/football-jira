@@ -8,5 +8,19 @@ import { migration as m6 } from "./007_create_squad_calendars.ts";
 import { migration as m7 } from "./008_create_squad_emergency_contacts.ts";
 import { migration as m8 } from "./009_create_squad_audit_logs.ts";
 import { migration as m9 } from "./010_create_squad_event_outbox.ts";
+import { migration as m10 } from "./011_extend_outbox_reference_and_selections.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9];
+export interface Migration {
+  id: string;
+  name: string;
+  up: readonly string[];
+  down: readonly string[];
+}
+
+/**
+ * Ordered migration list. Run in array order; each entry is
+ * applied sequentially by the migration runner.
+ */
+export const migrations: readonly Migration[] = [
+  m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10,
+];

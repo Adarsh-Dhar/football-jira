@@ -12,3 +12,4 @@ export * from "./workflow-templates.events.ts";
 export * from "./workflow-runs.events.ts";
 
 export * from "./foreign-event.consumer.ts";
+export * from "./foreign-outbox.ts";

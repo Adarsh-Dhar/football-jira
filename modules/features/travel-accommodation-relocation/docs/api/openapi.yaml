@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: travel-accommodation-relocation API
+  version: "1.0.0"
+paths:
+  /modules/travel-accommodation-relocation/accommodations:
+    get:
+      summary: List accommodations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create accommodations
+      responses:
+        "201": { description: Created }
+  /modules/travel-accommodation-relocation/accommodations/{id}:
+    get:
+      summary: Get accommodations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update accommodations
+      responses:
+        "200": { description: OK }
+  /modules/travel-accommodation-relocation/reservations:
+    get:
+      summary: List reservations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create reservations
+      responses:
+        "201": { description: Created }
+  /modules/travel-accommodation-relocation/reservations/{id}:
+    get:
+      summary: Get reservations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update reservations
+      responses:
+        "200": { description: OK }
+  /modules/travel-accommodation-relocation/reservations/:id/approve:
+    post:
+      summary: reservations action approve
+      responses:
+        "200": { description: OK }
+  /modules/travel-accommodation-relocation/reservations/:id/reject:
+    post:
+      summary: reservations action reject
+      responses:
+        "200": { description: OK }
+  /modules/travel-accommodation-relocation/room-allocations:
+    get:
+      summary: List room-allocations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create room-allocations
+      responses:
+        "201": { description: Created }
+  /modules/travel-accommodation-relocation/room-allocations/{id}:
+    get:
+      summary: Get room-allocations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update room-allocations
+      responses:
+        "200": { description: OK }
+  /modules/travel-accommodation-relocation/relocation-cases:
+    get:
+      summary: List relocation-cases
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create relocation-cases
+      responses:
+        "201": { description: Created }
+  /modules/travel-accommodation-relocation/relocation-cases/{id}:
+    get:
+      summary: Get relocation-cases
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update relocation-cases
+      responses:
+        "200": { description: OK }
+  /modules/travel-accommodation-relocation/relocation-tasks:
+    get:
+      summary: List relocation-tasks
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create relocation-tasks
+      responses:
+        "201": { description: Created }
+  /modules/travel-accommodation-relocation/relocation-tasks/{id}:
+    get:
+      summary: Get relocation-tasks
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update relocation-tasks
+      responses:
+        "200": { description: OK }
+  /modules/travel-accommodation-relocation/visa-applications:
+    get:
+      summary: List visa-applications
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create visa-applications
+      responses:
+        "201": { description: Created }
+  /modules/travel-accommodation-relocation/visa-applications/{id}:
+    get:
+      summary: Get visa-applications
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update visa-applications
+      responses:
+        "200": { description: OK }
+  /modules/travel-accommodation-relocation/family-travel:
+    get:
+      summary: List family-travel
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create family-travel
+      responses:
+        "201": { description: Created }
+  /modules/travel-accommodation-relocation/family-travel/{id}:
+    get:
+      summary: Get family-travel
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update family-travel
+      responses:
+        "200": { description: OK }
+  /modules/travel-accommodation-relocation/housing-support:
+    get:
+      summary: List housing-support
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create housing-support
+      responses:
+        "201": { description: Created }
+  /modules/travel-accommodation-relocation/housing-support/{id}:
+    get:
+      summary: Get housing-support
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update housing-support
+      responses:
+        "200": { description: OK }
+components: {}

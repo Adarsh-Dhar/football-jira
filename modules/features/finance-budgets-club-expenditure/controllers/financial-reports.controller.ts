@@ -1,8 +1,67 @@
-import { pending } from "./pending.ts";
+import type { Request, Response } from "express";
+
+import { HttpError } from "../errors/app-error.ts";
+import { getFinancialReportsService } from "../services/index.ts";
+import type {
+  CreateFinancialReportsInput,
+  FinancialReportsListQuery,
+  UpdateFinancialReportsInput,
+} from "../services/index.ts";
+
+function context(req: Request): {
+  clubId: string;
+  actorId?: string;
+} {
+  if (!req.clubId) {
+    throw new HttpError(500, "Club context missing");
+  }
+  return { clubId: req.clubId, actorId: req.auth?.userId };
+}
 
 export const controller = {
-  list: pending("GET /financial-reports"),
-  create: pending("POST /financial-reports"),
-  get: pending("GET /financial-reports/:id"),
-  update: pending("PATCH /financial-reports/:id"),
+
+  async list(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getFinancialReportsService();
+        const result = await service.list(
+          clubId,
+          req.query as unknown as FinancialReportsListQuery,
+        );
+        res.json(result);
+  },
+
+  async create(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getFinancialReportsService();
+        const record = await service.create(
+          clubId,
+          actorId,
+          req.body as CreateFinancialReportsInput,
+          req.requestId,
+        );
+        res.status(201).json({ data: record });
+  },
+
+  async get(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getFinancialReportsService();
+        const record = await service.get(
+          clubId,
+          req.params.id as string,
+        );
+        res.json({ data: record });
+  },
+
+  async update(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getFinancialReportsService();
+        const record = await service.update(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.body as UpdateFinancialReportsInput,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
 };

@@ -1,0 +1,188 @@
+openapi: 3.0.3
+info:
+  title: suspension-player-eligibility-management API
+  version: "1.0.0"
+paths:
+  /modules/suspension-player-eligibility-management/card-events:
+    get:
+      summary: List card-events
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create card-events
+      responses:
+        "201": { description: Created }
+  /modules/suspension-player-eligibility-management/card-events/{id}:
+    get:
+      summary: Get card-events
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update card-events
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/threshold-rules:
+    get:
+      summary: List threshold-rules
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create threshold-rules
+      responses:
+        "201": { description: Created }
+  /modules/suspension-player-eligibility-management/threshold-rules/{id}:
+    get:
+      summary: Get threshold-rules
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update threshold-rules
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/threshold-rules/:id/approve:
+    post:
+      summary: threshold-rules action approve
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/threshold-rules/:id/reject:
+    post:
+      summary: threshold-rules action reject
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/suspensions:
+    get:
+      summary: List suspensions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create suspensions
+      responses:
+        "201": { description: Created }
+  /modules/suspension-player-eligibility-management/suspensions/{id}:
+    get:
+      summary: Get suspensions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update suspensions
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/suspension-matches:
+    get:
+      summary: List suspension-matches
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create suspension-matches
+      responses:
+        "201": { description: Created }
+  /modules/suspension-player-eligibility-management/suspension-matches/{id}:
+    get:
+      summary: Get suspension-matches
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update suspension-matches
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/appeals:
+    get:
+      summary: List appeals
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create appeals
+      responses:
+        "201": { description: Created }
+  /modules/suspension-player-eligibility-management/appeals/{id}:
+    get:
+      summary: Get appeals
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update appeals
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/eligibility-checks:
+    get:
+      summary: List eligibility-checks
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create eligibility-checks
+      responses:
+        "201": { description: Created }
+  /modules/suspension-player-eligibility-management/eligibility-checks/{id}:
+    get:
+      summary: Get eligibility-checks
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update eligibility-checks
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/internal-restrictions:
+    get:
+      summary: List internal-restrictions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create internal-restrictions
+      responses:
+        "201": { description: Created }
+  /modules/suspension-player-eligibility-management/internal-restrictions/{id}:
+    get:
+      summary: Get internal-restrictions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update internal-restrictions
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/internal-restrictions/:id/approve:
+    post:
+      summary: internal-restrictions action approve
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/internal-restrictions/:id/reject:
+    post:
+      summary: internal-restrictions action reject
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/squad-alerts:
+    get:
+      summary: List squad-alerts
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create squad-alerts
+      responses:
+        "201": { description: Created }
+  /modules/suspension-player-eligibility-management/squad-alerts/{id}:
+    get:
+      summary: Get squad-alerts
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update squad-alerts
+      responses:
+        "200": { description: OK }
+  /modules/suspension-player-eligibility-management/reports:
+    get:
+      summary: List reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create reports
+      responses:
+        "201": { description: Created }
+  /modules/suspension-player-eligibility-management/reports/{id}:
+    get:
+      summary: Get reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update reports
+      responses:
+        "200": { description: OK }
+components: {}

@@ -1,0 +1,152 @@
+openapi: 3.0.3
+info:
+  title: security-safety-risk-management API
+  version: "1.0.0"
+paths:
+  /modules/security-safety-risk-management/access-passes:
+    get:
+      summary: List access-passes
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create access-passes
+      responses:
+        "201": { description: Created }
+  /modules/security-safety-risk-management/access-passes/{id}:
+    get:
+      summary: Get access-passes
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update access-passes
+      responses:
+        "200": { description: OK }
+  /modules/security-safety-risk-management/access-passes/:id/approve:
+    post:
+      summary: access-passes action approve
+      responses:
+        "200": { description: OK }
+  /modules/security-safety-risk-management/visitors:
+    get:
+      summary: List visitors
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create visitors
+      responses:
+        "201": { description: Created }
+  /modules/security-safety-risk-management/visitors/{id}:
+    get:
+      summary: Get visitors
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update visitors
+      responses:
+        "200": { description: OK }
+  /modules/security-safety-risk-management/security-plans:
+    get:
+      summary: List security-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create security-plans
+      responses:
+        "201": { description: Created }
+  /modules/security-safety-risk-management/security-plans/{id}:
+    get:
+      summary: Get security-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update security-plans
+      responses:
+        "200": { description: OK }
+  /modules/security-safety-risk-management/security-plans/:id/approve:
+    post:
+      summary: security-plans action approve
+      responses:
+        "200": { description: OK }
+  /modules/security-safety-risk-management/incidents:
+    get:
+      summary: List incidents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create incidents
+      responses:
+        "201": { description: Created }
+  /modules/security-safety-risk-management/incidents/{id}:
+    get:
+      summary: Get incidents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update incidents
+      responses:
+        "200": { description: OK }
+  /modules/security-safety-risk-management/incidents/:id/resolve:
+    post:
+      summary: incidents action resolve
+      responses:
+        "200": { description: OK }
+  /modules/security-safety-risk-management/inspections:
+    get:
+      summary: List inspections
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create inspections
+      responses:
+        "201": { description: Created }
+  /modules/security-safety-risk-management/inspections/{id}:
+    get:
+      summary: Get inspections
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update inspections
+      responses:
+        "200": { description: OK }
+  /modules/security-safety-risk-management/procedures:
+    get:
+      summary: List procedures
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create procedures
+      responses:
+        "201": { description: Created }
+  /modules/security-safety-risk-management/procedures/{id}:
+    get:
+      summary: Get procedures
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update procedures
+      responses:
+        "200": { description: OK }
+  /modules/security-safety-risk-management/procedures/:id/approve:
+    post:
+      summary: procedures action approve
+      responses:
+        "200": { description: OK }
+  /modules/security-safety-risk-management/risks:
+    get:
+      summary: List risks
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create risks
+      responses:
+        "201": { description: Created }
+  /modules/security-safety-risk-management/risks/{id}:
+    get:
+      summary: Get risks
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update risks
+      responses:
+        "200": { description: OK }
+components: {}

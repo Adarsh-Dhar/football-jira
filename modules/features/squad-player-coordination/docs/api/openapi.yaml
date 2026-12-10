@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: squad-player-coordination API
+  version: "1.0.0"
+paths:
+  /modules/squad-player-coordination/players:
+    get:
+      summary: List players
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create players
+      responses:
+        "201": { description: Created }
+  /modules/squad-player-coordination/players/{id}:
+    get:
+      summary: Get players
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update players
+      responses:
+        "200": { description: OK }
+  /modules/squad-player-coordination/squads:
+    get:
+      summary: List squads
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create squads
+      responses:
+        "201": { description: Created }
+  /modules/squad-player-coordination/squads/{id}:
+    get:
+      summary: Get squads
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update squads
+      responses:
+        "200": { description: OK }
+  /modules/squad-player-coordination/memberships:
+    get:
+      summary: List memberships
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create memberships
+      responses:
+        "201": { description: Created }
+  /modules/squad-player-coordination/memberships/{id}:
+    get:
+      summary: Get memberships
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update memberships
+      responses:
+        "200": { description: OK }
+  /modules/squad-player-coordination/availability:
+    get:
+      summary: List availability
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create availability
+      responses:
+        "201": { description: Created }
+  /modules/squad-player-coordination/availability/{id}:
+    get:
+      summary: Get availability
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update availability
+      responses:
+        "200": { description: OK }
+  /modules/squad-player-coordination/selections:
+    get:
+      summary: List selections
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create selections
+      responses:
+        "201": { description: Created }
+  /modules/squad-player-coordination/selections/{id}:
+    get:
+      summary: Get selections
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update selections
+      responses:
+        "200": { description: OK }
+  /modules/squad-player-coordination/selections/:id/approve:
+    post:
+      summary: selections action approve
+      responses:
+        "200": { description: OK }
+  /modules/squad-player-coordination/selections/:id/reject:
+    post:
+      summary: selections action reject
+      responses:
+        "200": { description: OK }
+  /modules/squad-player-coordination/onboarding-tasks:
+    get:
+      summary: List onboarding-tasks
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create onboarding-tasks
+      responses:
+        "201": { description: Created }
+  /modules/squad-player-coordination/onboarding-tasks/{id}:
+    get:
+      summary: Get onboarding-tasks
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update onboarding-tasks
+      responses:
+        "200": { description: OK }
+  /modules/squad-player-coordination/calendars:
+    get:
+      summary: List calendars
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create calendars
+      responses:
+        "201": { description: Created }
+  /modules/squad-player-coordination/calendars/{id}:
+    get:
+      summary: Get calendars
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update calendars
+      responses:
+        "200": { description: OK }
+  /modules/squad-player-coordination/emergency-contacts:
+    get:
+      summary: List emergency-contacts
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create emergency-contacts
+      responses:
+        "201": { description: Created }
+  /modules/squad-player-coordination/emergency-contacts/{id}:
+    get:
+      summary: Get emergency-contacts
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update emergency-contacts
+      responses:
+        "200": { description: OK }
+components: {}

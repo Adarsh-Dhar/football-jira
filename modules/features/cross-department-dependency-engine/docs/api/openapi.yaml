@@ -1,0 +1,83 @@
+openapi: 3.0.3
+info:
+  title: cross-department-dependency-engine API
+  version: "1.0.0"
+paths:
+  /modules/cross-department-dependency-engine/event-types:
+    get:
+      summary: List event-types
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create event-types
+      responses:
+        "201": { description: Created }
+  /modules/cross-department-dependency-engine/event-types/{id}:
+    get:
+      summary: Get event-types
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update event-types
+      responses:
+        "200": { description: OK }
+  /modules/cross-department-dependency-engine/dependency-rules:
+    get:
+      summary: List dependency-rules
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create dependency-rules
+      responses:
+        "201": { description: Created }
+  /modules/cross-department-dependency-engine/dependency-rules/{id}:
+    get:
+      summary: Get dependency-rules
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update dependency-rules
+      responses:
+        "200": { description: OK }
+  /modules/cross-department-dependency-engine/dependencies:
+    get:
+      summary: List dependencies
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create dependencies
+      responses:
+        "201": { description: Created }
+  /modules/cross-department-dependency-engine/dependencies/{id}:
+    get:
+      summary: Get dependencies
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update dependencies
+      responses:
+        "200": { description: OK }
+  /modules/cross-department-dependency-engine/dependencies/:id/resolve:
+    post:
+      summary: dependencies action resolve
+      responses:
+        "200": { description: OK }
+  /modules/cross-department-dependency-engine/occurrences:
+    get:
+      summary: List occurrences
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create occurrences
+      responses:
+        "201": { description: Created }
+  /modules/cross-department-dependency-engine/occurrences/{id}:
+    get:
+      summary: Get occurrences
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update occurrences
+      responses:
+        "200": { description: OK }
+components: {}

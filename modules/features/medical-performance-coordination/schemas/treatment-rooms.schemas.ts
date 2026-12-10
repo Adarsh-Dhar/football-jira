@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   startsAt: z.iso.datetime({ offset: true }),
   endsAt: z.iso.datetime({ offset: true }),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["booked", "released"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["booked", "released"]).optional(),
   page: z.coerce.number().int().positive().default(1),

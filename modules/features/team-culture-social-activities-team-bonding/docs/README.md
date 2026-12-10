@@ -1,24 +1,58 @@
-# team-culture-social-activities-team-bonding
+# team culture social activities team bonding — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 6 - Team Culture, Social Activities & Team Bonding.
-Permission prefix: `culture.` (restricted resources use `culture.restricted.`).
+Backend module mounted at `/modules/team-culture-social-activities-team-bonding`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Team dinners, outings, lunches, recovery breakfasts, end-of-season events | `/events` | `culture_events` |  |
-| Team dinner planner | `/dinner-plans` | `culture_dinner_plans` |  |
-| Attendance and RSVPs | `/rsvps` | `culture_rsvps` |  |
-| Dietary and allergy requirements (restricted) | `/dietary-requirements` | `culture_dietary_requirements` | restricted |
-| Event transport | `/transport` | `culture_transport` |  |
-| Event expenditure and payment arrangements | `/expenses` | `culture_expenses` |  |
-| Birthday calendar | `/birthdays` | `culture_birthdays` |  |
-| Welcome, farewell and milestone events | `/celebrations` | `culture_celebrations` |  |
-| Event feedback | `/feedback` | `culture_feedback` |  |
-| Team traditions | `/traditions` | `culture_traditions` |  |
-| Recognition events | `/recognitions` | `culture_recognitions` |  |
-| Social budget | `/social-budgets` | `culture_social_budgets` |  |
+## Contents
 
-Also generated: `culture_audit_logs`, `culture_event_outbox`.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Events workflow](workflows/events.md)
+- [DinnerPlans workflow](workflows/dinner-plans.md)
+- [Rsvps workflow](workflows/rsvps.md)
+- [DietaryRequirements workflow](workflows/dietary-requirements.md)
+- [Transport workflow](workflows/transport.md)
+- [Expenses workflow](workflows/expenses.md)
+- [Birthdays workflow](workflows/birthdays.md)
+- [Celebrations workflow](workflows/celebrations.md)
+- [Feedback workflow](workflows/feedback.md)
+- [Traditions workflow](workflows/traditions.md)
+- [Recognitions workflow](workflows/recognitions.md)
+- [SocialBudgets workflow](workflows/social-budgets.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

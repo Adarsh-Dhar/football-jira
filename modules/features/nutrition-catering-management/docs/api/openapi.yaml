@@ -1,0 +1,170 @@
+openapi: 3.0.3
+info:
+  title: nutrition-catering-management API
+  version: "1.0.0"
+paths:
+  /modules/nutrition-catering-management/menus:
+    get:
+      summary: List menus
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create menus
+      responses:
+        "201": { description: Created }
+  /modules/nutrition-catering-management/menus/{id}:
+    get:
+      summary: Get menus
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update menus
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/menus/:id/approve:
+    post:
+      summary: menus action approve
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/menus/:id/reject:
+    post:
+      summary: menus action reject
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/meal-plans:
+    get:
+      summary: List meal-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create meal-plans
+      responses:
+        "201": { description: Created }
+  /modules/nutrition-catering-management/meal-plans/{id}:
+    get:
+      summary: Get meal-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update meal-plans
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/dietary-requirements:
+    get:
+      summary: List dietary-requirements
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create dietary-requirements
+      responses:
+        "201": { description: Created }
+  /modules/nutrition-catering-management/dietary-requirements/{id}:
+    get:
+      summary: Get dietary-requirements
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update dietary-requirements
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/catering-orders:
+    get:
+      summary: List catering-orders
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create catering-orders
+      responses:
+        "201": { description: Created }
+  /modules/nutrition-catering-management/catering-orders/{id}:
+    get:
+      summary: Get catering-orders
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update catering-orders
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/matchday-catering:
+    get:
+      summary: List matchday-catering
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create matchday-catering
+      responses:
+        "201": { description: Created }
+  /modules/nutrition-catering-management/matchday-catering/{id}:
+    get:
+      summary: Get matchday-catering
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update matchday-catering
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/stock-items:
+    get:
+      summary: List stock-items
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create stock-items
+      responses:
+        "201": { description: Created }
+  /modules/nutrition-catering-management/stock-items/{id}:
+    get:
+      summary: Get stock-items
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update stock-items
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/supplement-approvals:
+    get:
+      summary: List supplement-approvals
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create supplement-approvals
+      responses:
+        "201": { description: Created }
+  /modules/nutrition-catering-management/supplement-approvals/{id}:
+    get:
+      summary: Get supplement-approvals
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update supplement-approvals
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/supplement-approvals/:id/approve:
+    post:
+      summary: supplement-approvals action approve
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/supplement-approvals/:id/reject:
+    post:
+      summary: supplement-approvals action reject
+      responses:
+        "200": { description: OK }
+  /modules/nutrition-catering-management/feedback:
+    get:
+      summary: List feedback
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create feedback
+      responses:
+        "201": { description: Created }
+  /modules/nutrition-catering-management/feedback/{id}:
+    get:
+      summary: Get feedback
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update feedback
+      responses:
+        "200": { description: OK }
+components: {}

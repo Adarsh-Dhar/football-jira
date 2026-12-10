@@ -1,13 +1,50 @@
-# matchday-operations-incident-centre
+# matchday operations incident centre — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Navigation only (Matchday Operations, Incidents & Emergencies).
+Backend module mounted at `/modules/matchday-operations-incident-centre`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Matchday Operations | `/matchday-plans` | `mday_matchday_plans` | |
-| Matchday Operations | `/checklist-items` | `mday_checklist_items` | |
-| Incidents | `/incidents` | `mday_incidents` | restricted |
-| Emergencies | `/emergency-procedures` | `mday_emergency_procedures` | |
+## Contents
 
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [MatchdayPlans workflow](workflows/matchday-plans.md)
+- [ChecklistItems workflow](workflows/checklist-items.md)
+- [Incidents workflow](workflows/incidents.md)
+- [EmergencyProcedures workflow](workflows/emergency-procedures.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

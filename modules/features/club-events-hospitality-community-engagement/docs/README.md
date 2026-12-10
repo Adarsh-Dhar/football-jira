@@ -1,20 +1,54 @@
-# club-events-hospitality-community-engagement
+# club events hospitality community engagement — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 17 - Club Events, Hospitality & Community Engagement.
-Permission prefix: `cevent.` (restricted resources use `cevent.restricted.`).
+Backend module mounted at `/modules/club-events-hospitality-community-engagement`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Sponsor, charity, season-launch, press and award events | `/events` | `cevent_events` |  |
-| Event registrations | `/registrations` | `cevent_registrations` |  |
-| Guest management | `/guests` | `cevent_guests` |  |
-| Player school visits; Community appearances | `/appearances` | `cevent_appearances` |  + approval |
-| Corporate hospitality | `/hospitality-packages` | `cevent_hospitality_packages` |  |
-| Partner functions | `/partners` | `cevent_partners` |  |
-| Event expenditure | `/expenditure` | `cevent_expenditure` |  |
-| Event reporting | `/event-reports` | `cevent_event_reports` |  |
+## Contents
 
-Also generated: `cevent_audit_logs`, `cevent_event_outbox`.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Events workflow](workflows/events.md)
+- [Registrations workflow](workflows/registrations.md)
+- [Guests workflow](workflows/guests.md)
+- [Appearances workflow](workflows/appearances.md)
+- [HospitalityPackages workflow](workflows/hospitality-packages.md)
+- [Partners workflow](workflows/partners.md)
+- [Expenditure workflow](workflows/expenditure.md)
+- [EventReports workflow](workflows/event-reports.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

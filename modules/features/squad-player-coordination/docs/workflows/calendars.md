@@ -1,0 +1,18 @@
+# Calendars workflow — squad player coordination
+
+Route base: `/calendars` under `/modules/squad-player-coordination`.
+
+## Lifecycle
+
+No status state machine — the record is created, updated and read through the standard CRUD endpoints.
+
+## Actions
+
+- `calendars.create`
+- `calendars.update`
+
+## Events
+
+`squad.calendars.created` / `.updated` (and one event
+per status value where applicable) are emitted through the
+transactional outbox — see `docs/events/`.

@@ -1,0 +1,275 @@
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
+import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import {
+  InvoicesRepository,
+  toInvoices,
+} from "../repositories/invoices.repository.ts";
+import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
+import {
+  invoicesNotFound,
+  invoicesInvalidTransition,
+} from "../errors/index.ts";
+import { invalidInput } from "../errors/index.ts";
+import { createInvoicesEvent, invoicesEventNames } from "../events/index.ts";
+import {
+  INVOICES_STATUSES,
+  INVOICES_STATUS_TRANSITIONS,
+  domainEventMeta,
+  isValidTransition,
+  paginatedResult,
+} from "../utils/index.ts";
+
+export interface InvoicesListQuery {
+  status?: string;
+  page?: number;
+  pageSize?: number;
+  [key: string]: unknown;
+}
+
+export interface CreateInvoicesInput {
+  supplierId?: string;
+  invoiceRef: string;
+  amount: number;
+  dueOn?: string;
+}
+
+export interface UpdateInvoicesInput {
+  supplierId?: string;
+  invoiceRef?: string;
+  amount?: number;
+  dueOn?: string;
+  status?: string;
+}
+
+
+export class InvoicesService {
+  private readonly repo: InvoicesRepository;
+
+  constructor(private readonly db: SqlClient) {
+    this.repo = new InvoicesRepository(db);
+  }
+
+  async list(clubId: string, query: InvoicesListQuery) {
+    const page = query.page ?? 1;
+    const limit = query.pageSize ?? 25;
+
+    if (query.status && !INVOICES_STATUSES.includes(query.status as never)) {
+      throw invalidInput(`Unknown invoices status: ${query.status}`);
+    }
+
+    const { rows, total } = await this.repo.list(clubId, {
+      status: query.status,
+      page,
+      limit,
+    });
+
+    return paginatedResult(rows.map(toInvoices), total, page, limit);
+  }
+
+  async get(clubId: string, invoicesId: string) {
+    const row = await this.repo.findById(clubId, invoicesId);
+    if (!row) {
+      throw invoicesNotFound(invoicesId);
+    }
+    return toInvoices(row);
+  }
+
+  async create(
+    clubId: string,
+    actorId: string | undefined,
+    input: CreateInvoicesInput,
+    correlationId?: string,
+  ) {
+    const record = await withTransaction(this.db, async (tx) => {
+      const repo = new InvoicesRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const row = await repo.create({
+        clubId,
+        supplierId: input.supplierId,
+        invoiceRef: input.invoiceRef,
+        amount: input.amount,
+        dueOn: input.dueOn,
+      });
+
+      await outbox.append(
+        createInvoicesEvent(
+          "created",
+          toInvoices(row),
+          domainEventMeta(clubId, actorId, "invoices", row.id, correlationId),
+        ),
+      );
+      return row;
+    });
+
+    return toInvoices(record);
+  }
+
+  async update(
+    clubId: string,
+    actorId: string | undefined,
+    invoicesId: string,
+    fields: UpdateInvoicesInput,
+    correlationId?: string,
+  ) {
+    const existing = await this.repo.findById(clubId, invoicesId);
+    if (!existing) {
+      throw invoicesNotFound(invoicesId);
+    }
+
+    if (fields.status !== undefined) {
+      if (!INVOICES_STATUSES.includes(fields.status as never)) {
+        throw invalidInput(`Unknown invoices status: ${fields.status}`);
+      }
+      if (
+        !isValidTransition(
+          INVOICES_STATUS_TRANSITIONS,
+          existing.status,
+          fields.status,
+        )
+      ) {
+        throw invoicesInvalidTransition({
+          from: existing.status,
+          to: fields.status,
+        });
+      }
+    }
+
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new InvoicesRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, invoicesId, {
+        supplierId: fields.supplierId,
+        invoiceRef: fields.invoiceRef,
+        amount: fields.amount,
+        dueOn: fields.dueOn,
+        status: fields.status,
+      });
+      if (!row) {
+        throw invoicesNotFound(invoicesId);
+      }
+
+      const meta = domainEventMeta(
+        clubId,
+        actorId,
+        "invoices",
+        invoicesId,
+        correlationId,
+      );
+      const mapped = toInvoices(row);
+
+      if (fields.status && fields.status !== existing.status) {
+        await outbox.append(
+          createInvoicesEvent(
+            fields.status as keyof typeof invoicesEventNames,
+            mapped,
+            { ...meta, causationId: meta.correlationId },
+          ),
+        );
+        return row;
+      }
+
+
+      await outbox.append(
+        createInvoicesEvent(
+          "updated",
+          { invoicesId, changes: Object.keys(fields) },
+          meta,
+        ),
+      );
+
+      return row;
+    });
+
+    return toInvoices(updated);
+  }
+  /** approve -> approved */
+  async approve(
+    clubId: string,
+    actorId: string | undefined,
+    invoicesId: string,
+    correlationId?: string,
+  ) {
+    return this.transitionTo(
+      clubId,
+      actorId,
+      invoicesId,
+      "approved",
+      correlationId,
+    );
+  }
+  /** reject -> approved */
+  async reject(
+    clubId: string,
+    actorId: string | undefined,
+    invoicesId: string,
+    correlationId?: string,
+  ) {
+    return this.transitionTo(
+      clubId,
+      actorId,
+      invoicesId,
+      "approved",
+      correlationId,
+    );
+  }
+  private async transitionTo(
+    clubId: string,
+    actorId: string | undefined,
+    invoicesId: string,
+    targetStatus: string,
+    correlationId?: string,
+  ) {
+    const existing = await this.repo.findById(clubId, invoicesId);
+    if (!existing) {
+      throw invoicesNotFound(invoicesId);
+    }
+    if (
+      !isValidTransition(
+        INVOICES_STATUS_TRANSITIONS,
+        existing.status,
+        targetStatus,
+      )
+    ) {
+      throw invoicesInvalidTransition({
+        from: existing.status,
+        to: targetStatus,
+      });
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new InvoicesRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, invoicesId, {
+        status: targetStatus,
+      });
+      if (!row) {
+        throw invoicesNotFound(invoicesId);
+      }
+
+      await outbox.append(
+        createInvoicesEvent(
+          targetStatus as keyof typeof invoicesEventNames,
+          toInvoices(row),
+          domainEventMeta(
+            clubId,
+            actorId,
+            "invoices",
+            invoicesId,
+            correlationId,
+          ),
+        ),
+      );
+      return row;
+    });
+
+    return toInvoices(updated);
+  }
+
+}
+
+export async function getInvoicesService(): Promise<InvoicesService> {
+  return new InvoicesService(await getDatabaseClient());
+}

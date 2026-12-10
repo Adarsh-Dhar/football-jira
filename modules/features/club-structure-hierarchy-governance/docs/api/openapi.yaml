@@ -1,0 +1,206 @@
+openapi: 3.0.3
+info:
+  title: club-structure-hierarchy-governance API
+  version: "1.0.0"
+paths:
+  /modules/club-structure-hierarchy-governance/organisation-units:
+    get:
+      summary: List organisation-units
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create organisation-units
+      responses:
+        "201": { description: Created }
+  /modules/club-structure-hierarchy-governance/organisation-units/{id}:
+    get:
+      summary: Get organisation-units
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update organisation-units
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/roles:
+    get:
+      summary: List roles
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create roles
+      responses:
+        "201": { description: Created }
+  /modules/club-structure-hierarchy-governance/roles/{id}:
+    get:
+      summary: Get roles
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update roles
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/role-assignments:
+    get:
+      summary: List role-assignments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create role-assignments
+      responses:
+        "201": { description: Created }
+  /modules/club-structure-hierarchy-governance/role-assignments/{id}:
+    get:
+      summary: Get role-assignments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update role-assignments
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/raci-assignments:
+    get:
+      summary: List raci-assignments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create raci-assignments
+      responses:
+        "201": { description: Created }
+  /modules/club-structure-hierarchy-governance/raci-assignments/{id}:
+    get:
+      summary: Get raci-assignments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update raci-assignments
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/decision-rights:
+    get:
+      summary: List decision-rights
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create decision-rights
+      responses:
+        "201": { description: Created }
+  /modules/club-structure-hierarchy-governance/decision-rights/{id}:
+    get:
+      summary: Get decision-rights
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update decision-rights
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/delegations:
+    get:
+      summary: List delegations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create delegations
+      responses:
+        "201": { description: Created }
+  /modules/club-structure-hierarchy-governance/delegations/{id}:
+    get:
+      summary: Get delegations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update delegations
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/delegations/:id/approve:
+    post:
+      summary: delegations action approve
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/delegations/:id/reject:
+    post:
+      summary: delegations action reject
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/policies:
+    get:
+      summary: List policies
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create policies
+      responses:
+        "201": { description: Created }
+  /modules/club-structure-hierarchy-governance/policies/{id}:
+    get:
+      summary: Get policies
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update policies
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/policies/:id/approve:
+    post:
+      summary: policies action approve
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/policies/:id/reject:
+    post:
+      summary: policies action reject
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/governance-calendar:
+    get:
+      summary: List governance-calendar
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create governance-calendar
+      responses:
+        "201": { description: Created }
+  /modules/club-structure-hierarchy-governance/governance-calendar/{id}:
+    get:
+      summary: Get governance-calendar
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update governance-calendar
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/board-reports:
+    get:
+      summary: List board-reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create board-reports
+      responses:
+        "201": { description: Created }
+  /modules/club-structure-hierarchy-governance/board-reports/{id}:
+    get:
+      summary: Get board-reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update board-reports
+      responses:
+        "200": { description: OK }
+  /modules/club-structure-hierarchy-governance/org-changes:
+    get:
+      summary: List org-changes
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create org-changes
+      responses:
+        "201": { description: Created }
+  /modules/club-structure-hierarchy-governance/org-changes/{id}:
+    get:
+      summary: Get org-changes
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update org-changes
+      responses:
+        "200": { description: OK }
+components: {}

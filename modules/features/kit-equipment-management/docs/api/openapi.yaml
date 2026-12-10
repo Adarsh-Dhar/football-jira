@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: kit-equipment-management API
+  version: "1.0.0"
+paths:
+  /modules/kit-equipment-management/items:
+    get:
+      summary: List items
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create items
+      responses:
+        "201": { description: Created }
+  /modules/kit-equipment-management/items/{id}:
+    get:
+      summary: Get items
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update items
+      responses:
+        "200": { description: OK }
+  /modules/kit-equipment-management/stock-levels:
+    get:
+      summary: List stock-levels
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create stock-levels
+      responses:
+        "201": { description: Created }
+  /modules/kit-equipment-management/stock-levels/{id}:
+    get:
+      summary: Get stock-levels
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update stock-levels
+      responses:
+        "200": { description: OK }
+  /modules/kit-equipment-management/issues:
+    get:
+      summary: List issues
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create issues
+      responses:
+        "201": { description: Created }
+  /modules/kit-equipment-management/issues/{id}:
+    get:
+      summary: Get issues
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update issues
+      responses:
+        "200": { description: OK }
+  /modules/kit-equipment-management/matchday-kit-plans:
+    get:
+      summary: List matchday-kit-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create matchday-kit-plans
+      responses:
+        "201": { description: Created }
+  /modules/kit-equipment-management/matchday-kit-plans/{id}:
+    get:
+      summary: Get matchday-kit-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update matchday-kit-plans
+      responses:
+        "200": { description: OK }
+  /modules/kit-equipment-management/readiness-checklists:
+    get:
+      summary: List readiness-checklists
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create readiness-checklists
+      responses:
+        "201": { description: Created }
+  /modules/kit-equipment-management/readiness-checklists/{id}:
+    get:
+      summary: Get readiness-checklists
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update readiness-checklists
+      responses:
+        "200": { description: OK }
+  /modules/kit-equipment-management/laundry-batches:
+    get:
+      summary: List laundry-batches
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create laundry-batches
+      responses:
+        "201": { description: Created }
+  /modules/kit-equipment-management/laundry-batches/{id}:
+    get:
+      summary: Get laundry-batches
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update laundry-batches
+      responses:
+        "200": { description: OK }
+  /modules/kit-equipment-management/repairs:
+    get:
+      summary: List repairs
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create repairs
+      responses:
+        "201": { description: Created }
+  /modules/kit-equipment-management/repairs/{id}:
+    get:
+      summary: Get repairs
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update repairs
+      responses:
+        "200": { description: OK }
+  /modules/kit-equipment-management/orders:
+    get:
+      summary: List orders
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create orders
+      responses:
+        "201": { description: Created }
+  /modules/kit-equipment-management/orders/{id}:
+    get:
+      summary: Get orders
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update orders
+      responses:
+        "200": { description: OK }
+  /modules/kit-equipment-management/orders/:id/approve:
+    post:
+      summary: orders action approve
+      responses:
+        "200": { description: OK }
+  /modules/kit-equipment-management/orders/:id/reject:
+    post:
+      summary: orders action reject
+      responses:
+        "200": { description: OK }
+components: {}

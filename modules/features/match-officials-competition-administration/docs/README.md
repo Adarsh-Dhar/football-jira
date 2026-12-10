@@ -1,26 +1,56 @@
-# match-officials-competition-administration
+# match officials competition administration — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 19 - Match Officials & Competition Administration.
-Permission prefix: `comp.` (restricted resources use `comp.restricted.`).
+Backend module mounted at `/modules/match-officials-competition-administration`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Competition registration | `/competition-registrations` | `comp_competition_registrations` |  |
-| Match official information | `/match-officials` | `comp_match_officials` |  |
-| Official correspondence | `/correspondence` | `comp_correspondence` |  |
-| Match documentation | `/match-documents` | `comp_match_documents` |  |
-| Competition rule library (versioned, configurable) | `/competition-rules` | `comp_competition_rules` |  + approval |
-| Disciplinary notices | `/disciplinary-notices` | `comp_disciplinary_notices` | restricted |
-| Appeal deadlines | `/appeal-deadlines` | `comp_appeal_deadlines` | restricted |
-| Player eligibility checks | `/eligibility-checks` | `comp_eligibility_checks` |  |
-| Competition deadline calendar | `/deadlines` | `comp_deadlines` |  |
-| Match administration reporting | `/admin-reports` | `comp_admin_reports` |  |
+## Contents
 
-Also generated: `comp_audit_logs`, `comp_event_outbox`.
-
-## Notes
-
-Rules must be configurable and versioned per competition. Never hard-code one universal suspension calculation.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [CompetitionRegistrations workflow](workflows/competition-registrations.md)
+- [MatchOfficials workflow](workflows/match-officials.md)
+- [Correspondence workflow](workflows/correspondence.md)
+- [MatchDocuments workflow](workflows/match-documents.md)
+- [CompetitionRules workflow](workflows/competition-rules.md)
+- [DisciplinaryNotices workflow](workflows/disciplinary-notices.md)
+- [AppealDeadlines workflow](workflows/appeal-deadlines.md)
+- [EligibilityChecks workflow](workflows/eligibility-checks.md)
+- [Deadlines workflow](workflows/deadlines.md)
+- [AdminReports workflow](workflows/admin-reports.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

@@ -1,0 +1,142 @@
+openapi: 3.0.3
+info:
+  title: change-impact-engine API
+  version: "1.0.0"
+paths:
+  /modules/change-impact-engine/change-events:
+    get:
+      summary: List change-events
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create change-events
+      responses:
+        "201": { description: Created }
+  /modules/change-impact-engine/change-events/{id}:
+    get:
+      summary: Get change-events
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update change-events
+      responses:
+        "200": { description: OK }
+  /modules/change-impact-engine/impact-assessments:
+    get:
+      summary: List impact-assessments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create impact-assessments
+      responses:
+        "201": { description: Created }
+  /modules/change-impact-engine/impact-assessments/{id}:
+    get:
+      summary: Get impact-assessments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update impact-assessments
+      responses:
+        "200": { description: OK }
+  /modules/change-impact-engine/affected-modules:
+    get:
+      summary: List affected-modules
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create affected-modules
+      responses:
+        "201": { description: Created }
+  /modules/change-impact-engine/affected-modules/{id}:
+    get:
+      summary: Get affected-modules
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update affected-modules
+      responses:
+        "200": { description: OK }
+  /modules/change-impact-engine/action-plans:
+    get:
+      summary: List action-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create action-plans
+      responses:
+        "201": { description: Created }
+  /modules/change-impact-engine/action-plans/{id}:
+    get:
+      summary: Get action-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update action-plans
+      responses:
+        "200": { description: OK }
+  /modules/change-impact-engine/rules:
+    get:
+      summary: List rules
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create rules
+      responses:
+        "201": { description: Created }
+  /modules/change-impact-engine/rules/{id}:
+    get:
+      summary: Get rules
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update rules
+      responses:
+        "200": { description: OK }
+  /modules/change-impact-engine/rules/:id/approve:
+    post:
+      summary: rules action approve
+      responses:
+        "200": { description: OK }
+  /modules/change-impact-engine/rules/:id/reject:
+    post:
+      summary: rules action reject
+      responses:
+        "200": { description: OK }
+  /modules/change-impact-engine/workflow-templates:
+    get:
+      summary: List workflow-templates
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create workflow-templates
+      responses:
+        "201": { description: Created }
+  /modules/change-impact-engine/workflow-templates/{id}:
+    get:
+      summary: Get workflow-templates
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update workflow-templates
+      responses:
+        "200": { description: OK }
+  /modules/change-impact-engine/workflow-runs:
+    get:
+      summary: List workflow-runs
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create workflow-runs
+      responses:
+        "201": { description: Created }
+  /modules/change-impact-engine/workflow-runs/{id}:
+    get:
+      summary: Get workflow-runs
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update workflow-runs
+      responses:
+        "200": { description: OK }
+components: {}

@@ -30,36 +30,120 @@ interface ForeignOutboxRow {
  * failures retry on the next tick. Consumer-side idempotency
  * (processed_events) makes redelivery safe.
  */
+
+function matchesForeignPrefix(eventType: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((prefix) => eventType.startsWith(prefix));
+}
+
+/**
+ * Drains unpublished rows from sibling-module outboxes listed
+ * in FOREIGN_OUTBOXES, claiming each row in the shared processed_events
+ * table before dispatch so sibling consumers never see the same
+ * event twice. Rows are claimed with INSERT ... ON CONFLICT DO
+ * NOTHING and dispatched only on a fresh claim; dispatch
+ * failures mark the claim failed so the row can retry on a
+ * later tick. Producer-side published_at is never touched here,
+ * so the owning module's relay still publishes the row normally.
+ */
+
+/**
+ * Drains unpublished rows from sibling-module outboxes listed
+ * in FOREIGN_OUTBOXES, claiming each row in the shared processed_events
+ * table before dispatch so sibling consumers never see the same
+ * event twice. Rows are claimed with INSERT ... ON CONFLICT DO
+ * NOTHING and dispatched only on a fresh claim; dispatch
+ * failures mark the claim failed so the row can retry on a
+ * later tick. Producer-side published_at is never touched here,
+ * so the owning module's relay still publishes the row normally.
+ */
+
+
+/**
+ * Drains rows from sibling-module outboxes listed in FOREIGN_OUTBOXES,
+ * claiming each row in the shared processed_events table before
+ * dispatch so sibling consumers never see the same event twice
+ * and already-claimed rows never starve the scan window. A
+ * dispatch failure releases the claim so a later tick retries.
+ * Producer-side published_at is never touched here, so the
+ * owning module's relay still publishes the row normally.
+ */
+
+
+/**
+ * Drains rows from sibling-module outboxes listed in FOREIGN_OUTBOXES,
+ * claiming each row in the shared processed_events table before
+ * dispatch so sibling consumers never see the same event twice
+ * and already-claimed rows never starve the scan window. Rows
+ * whose event type does not match the source prefixes are
+ * claimed and ignored. A dispatch failure releases the claim so
+ * a later tick retries. Producer-side published_at is never
+ * touched here, so the owning module's relay still publishes
+ * the row normally.
+ */
 export async function drainForeignOutboxes(
   db: SqlClient,
   dispatch: (event: AcademyDomainEvent) => Promise<void>,
 ): Promise<{ processed: number; failed: number }> {
+  const consumer = "academy-youth-development:foreign-outbox";
   let processed = 0;
   let failed = 0;
 
   for (const source of FOREIGN_OUTBOXES) {
-    const rows = await db.query<ForeignOutboxRow>(
-      `SELECT id, club_id, payload FROM ${source.table}
-       WHERE published_at IS NULL
-       ORDER BY created_at
-       LIMIT 100
-       FOR UPDATE SKIP LOCKED`,
+    const rows = await db.query<Record<string, unknown>>(
+      `SELECT * FROM ${source.table} t
+       WHERE NOT EXISTS (
+         SELECT 1 FROM processed_events pe
+         WHERE pe.consumer = $1 AND pe.event_id = $2 || ':' || t.id::text
+       )
+       ORDER BY t.created_at ASC
+       LIMIT 50`,
+      [consumer, source.table],
     );
+    for (const row of rows.rows ?? rows) {
+      const eventId = `${source.table}:${String(row.id)}`;
+      const claimed = await db.query(
+        `INSERT INTO processed_events (consumer, event_id, club_id)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (consumer, event_id) DO NOTHING
+         RETURNING event_id`,
+        [consumer, eventId, row.club_id ?? null],
+      );
+      const claimedRows = claimed.rows ?? claimed;
+      if (!claimedRows || claimedRows.length === 0) {
+        continue; // already claimed by this consumer
+      }
 
-    for (const row of rows.rows) {
-      const event =
-        typeof row.payload === "string"
-          ? (JSON.parse(row.payload) as AcademyDomainEvent)
-          : row.payload;
+      let parsed: Record<string, unknown> = {};
+      const rawPayload = row.payload;
       try {
-        await dispatch(event);
-        await db.query(
-          `UPDATE ${source.table}
-           SET published_at = now() WHERE id = $1`,
-          [row.id],
-        );
+        const p = typeof rawPayload === "string" ? JSON.parse(rawPayload) : rawPayload;
+        if (p && typeof p === "object") {
+          parsed = p as Record<string, unknown>;
+        }
+      } catch {
+        /* unparsable payloads still count as claimed */
+      }
+      const eventType = String(
+        row.event_type ?? row.event_name ??
+        parsed.eventName ?? parsed.event_type ?? parsed.event_name ?? parsed.type ?? "",
+      );
+      if (eventType && !matchesForeignPrefix(eventType, source.prefixes)) {
+        continue; // claimed but not ours to dispatch
+      }
+
+      try {
+        await dispatch({
+          ...parsed,
+          eventName: eventType || parsed.eventName,
+          id: String(parsed.eventId ?? parsed.id ?? row.id),
+        } as unknown as AcademyDomainEvent);
         processed += 1;
       } catch {
+        // Release the claim so a later tick retries the row.
+        await db.query(
+          `DELETE FROM processed_events WHERE consumer = $1 AND event_id = $2`,
+          [consumer, eventId],
+        ).catch(() => {});
         failed += 1;
       }
     }

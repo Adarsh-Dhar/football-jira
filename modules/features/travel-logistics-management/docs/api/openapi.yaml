@@ -1,0 +1,178 @@
+openapi: 3.0.3
+info:
+  title: travel-logistics-management API
+  version: "1.0.0"
+paths:
+  /modules/travel-logistics-management/trips:
+    get:
+      summary: List trips
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create trips
+      responses:
+        "201": { description: Created }
+  /modules/travel-logistics-management/trips/{id}:
+    get:
+      summary: Get trips
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update trips
+      responses:
+        "200": { description: OK }
+  /modules/travel-logistics-management/itineraries:
+    get:
+      summary: List itineraries
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create itineraries
+      responses:
+        "201": { description: Created }
+  /modules/travel-logistics-management/itineraries/{id}:
+    get:
+      summary: Get itineraries
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update itineraries
+      responses:
+        "200": { description: OK }
+  /modules/travel-logistics-management/bookings:
+    get:
+      summary: List bookings
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create bookings
+      responses:
+        "201": { description: Created }
+  /modules/travel-logistics-management/bookings/{id}:
+    get:
+      summary: Get bookings
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update bookings
+      responses:
+        "200": { description: OK }
+  /modules/travel-logistics-management/traveller-manifest:
+    get:
+      summary: List traveller-manifest
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create traveller-manifest
+      responses:
+        "201": { description: Created }
+  /modules/travel-logistics-management/traveller-manifest/{id}:
+    get:
+      summary: Get traveller-manifest
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update traveller-manifest
+      responses:
+        "200": { description: OK }
+  /modules/travel-logistics-management/transfers:
+    get:
+      summary: List transfers
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create transfers
+      responses:
+        "201": { description: Created }
+  /modules/travel-logistics-management/transfers/{id}:
+    get:
+      summary: Get transfers
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update transfers
+      responses:
+        "200": { description: OK }
+  /modules/travel-logistics-management/equipment-shipments:
+    get:
+      summary: List equipment-shipments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create equipment-shipments
+      responses:
+        "201": { description: Created }
+  /modules/travel-logistics-management/equipment-shipments/{id}:
+    get:
+      summary: Get equipment-shipments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update equipment-shipments
+      responses:
+        "200": { description: OK }
+  /modules/travel-logistics-management/travel-documents:
+    get:
+      summary: List travel-documents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create travel-documents
+      responses:
+        "201": { description: Created }
+  /modules/travel-logistics-management/travel-documents/{id}:
+    get:
+      summary: Get travel-documents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update travel-documents
+      responses:
+        "200": { description: OK }
+  /modules/travel-logistics-management/disruptions:
+    get:
+      summary: List disruptions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create disruptions
+      responses:
+        "201": { description: Created }
+  /modules/travel-logistics-management/disruptions/{id}:
+    get:
+      summary: Get disruptions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update disruptions
+      responses:
+        "200": { description: OK }
+  /modules/travel-logistics-management/travel-safety-plans:
+    get:
+      summary: List travel-safety-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create travel-safety-plans
+      responses:
+        "201": { description: Created }
+  /modules/travel-logistics-management/travel-safety-plans/{id}:
+    get:
+      summary: Get travel-safety-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update travel-safety-plans
+      responses:
+        "200": { description: OK }
+  /modules/travel-logistics-management/travel-safety-plans/:id/approve:
+    post:
+      summary: travel-safety-plans action approve
+      responses:
+        "200": { description: OK }
+  /modules/travel-logistics-management/travel-safety-plans/:id/reject:
+    post:
+      summary: travel-safety-plans action reject
+      responses:
+        "200": { description: OK }
+components: {}

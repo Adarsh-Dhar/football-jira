@@ -1,0 +1,186 @@
+openapi: 3.0.3
+info:
+  title: player-performance-sports-science API
+  version: "1.0.0"
+paths:
+  /modules/player-performance-sports-science/gps-imports:
+    get:
+      summary: List gps-imports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create gps-imports
+      responses:
+        "201": { description: Created }
+  /modules/player-performance-sports-science/gps-imports/{id}:
+    get:
+      summary: Get gps-imports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update gps-imports
+      responses:
+        "200": { description: OK }
+  /modules/player-performance-sports-science/training-loads:
+    get:
+      summary: List training-loads
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create training-loads
+      responses:
+        "201": { description: Created }
+  /modules/player-performance-sports-science/training-loads/{id}:
+    get:
+      summary: Get training-loads
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update training-loads
+      responses:
+        "200": { description: OK }
+  /modules/player-performance-sports-science/workload-alerts:
+    get:
+      summary: List workload-alerts
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create workload-alerts
+      responses:
+        "201": { description: Created }
+  /modules/player-performance-sports-science/workload-alerts/{id}:
+    get:
+      summary: Get workload-alerts
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update workload-alerts
+      responses:
+        "200": { description: OK }
+  /modules/player-performance-sports-science/fitness-tests:
+    get:
+      summary: List fitness-tests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create fitness-tests
+      responses:
+        "201": { description: Created }
+  /modules/player-performance-sports-science/fitness-tests/{id}:
+    get:
+      summary: Get fitness-tests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update fitness-tests
+      responses:
+        "200": { description: OK }
+  /modules/player-performance-sports-science/fitness-results:
+    get:
+      summary: List fitness-results
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create fitness-results
+      responses:
+        "201": { description: Created }
+  /modules/player-performance-sports-science/fitness-results/{id}:
+    get:
+      summary: Get fitness-results
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update fitness-results
+      responses:
+        "200": { description: OK }
+  /modules/player-performance-sports-science/programmes:
+    get:
+      summary: List programmes
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create programmes
+      responses:
+        "201": { description: Created }
+  /modules/player-performance-sports-science/programmes/{id}:
+    get:
+      summary: Get programmes
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update programmes
+      responses:
+        "200": { description: OK }
+  /modules/player-performance-sports-science/objectives:
+    get:
+      summary: List objectives
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create objectives
+      responses:
+        "201": { description: Created }
+  /modules/player-performance-sports-science/objectives/{id}:
+    get:
+      summary: Get objectives
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update objectives
+      responses:
+        "200": { description: OK }
+  /modules/player-performance-sports-science/review-meetings:
+    get:
+      summary: List review-meetings
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create review-meetings
+      responses:
+        "201": { description: Created }
+  /modules/player-performance-sports-science/review-meetings/{id}:
+    get:
+      summary: Get review-meetings
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update review-meetings
+      responses:
+        "200": { description: OK }
+  /modules/player-performance-sports-science/recovery-activities:
+    get:
+      summary: List recovery-activities
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create recovery-activities
+      responses:
+        "201": { description: Created }
+  /modules/player-performance-sports-science/recovery-activities/{id}:
+    get:
+      summary: Get recovery-activities
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update recovery-activities
+      responses:
+        "200": { description: OK }
+  /modules/player-performance-sports-science/match-summaries:
+    get:
+      summary: List match-summaries
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create match-summaries
+      responses:
+        "201": { description: Created }
+  /modules/player-performance-sports-science/match-summaries/{id}:
+    get:
+      summary: Get match-summaries
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update match-summaries
+      responses:
+        "200": { description: OK }
+components: {}

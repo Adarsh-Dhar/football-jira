@@ -1,0 +1,279 @@
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
+import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import {
+  BudgetsRepository,
+  toBudgets,
+} from "../repositories/budgets.repository.ts";
+import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
+import {
+  budgetsNotFound,
+  budgetsInvalidTransition,
+} from "../errors/index.ts";
+import { invalidInput } from "../errors/index.ts";
+import { createBudgetsEvent, budgetsEventNames } from "../events/index.ts";
+import {
+  BUDGETS_STATUSES,
+  BUDGETS_STATUS_TRANSITIONS,
+  domainEventMeta,
+  isValidTransition,
+  paginatedResult,
+} from "../utils/index.ts";
+
+export interface BudgetsListQuery {
+  status?: string;
+  page?: number;
+  pageSize?: number;
+  [key: string]: unknown;
+}
+
+export interface CreateBudgetsInput {
+  departmentId?: string;
+  name: string;
+  fiscalYear: string;
+  amount: number;
+  currency?: string;
+}
+
+export interface UpdateBudgetsInput {
+  departmentId?: string;
+  name?: string;
+  fiscalYear?: string;
+  amount?: number;
+  currency?: string;
+  status?: string;
+}
+
+
+export class BudgetsService {
+  private readonly repo: BudgetsRepository;
+
+  constructor(private readonly db: SqlClient) {
+    this.repo = new BudgetsRepository(db);
+  }
+
+  async list(clubId: string, query: BudgetsListQuery) {
+    const page = query.page ?? 1;
+    const limit = query.pageSize ?? 25;
+
+    if (query.status && !BUDGETS_STATUSES.includes(query.status as never)) {
+      throw invalidInput(`Unknown budgets status: ${query.status}`);
+    }
+
+    const { rows, total } = await this.repo.list(clubId, {
+      status: query.status,
+      page,
+      limit,
+    });
+
+    return paginatedResult(rows.map(toBudgets), total, page, limit);
+  }
+
+  async get(clubId: string, budgetsId: string) {
+    const row = await this.repo.findById(clubId, budgetsId);
+    if (!row) {
+      throw budgetsNotFound(budgetsId);
+    }
+    return toBudgets(row);
+  }
+
+  async create(
+    clubId: string,
+    actorId: string | undefined,
+    input: CreateBudgetsInput,
+    correlationId?: string,
+  ) {
+    const record = await withTransaction(this.db, async (tx) => {
+      const repo = new BudgetsRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const row = await repo.create({
+        clubId,
+        departmentId: input.departmentId,
+        name: input.name,
+        fiscalYear: input.fiscalYear,
+        amount: input.amount,
+        currency: input.currency,
+      });
+
+      await outbox.append(
+        createBudgetsEvent(
+          "created",
+          toBudgets(row),
+          domainEventMeta(clubId, actorId, "budgets", row.id, correlationId),
+        ),
+      );
+      return row;
+    });
+
+    return toBudgets(record);
+  }
+
+  async update(
+    clubId: string,
+    actorId: string | undefined,
+    budgetsId: string,
+    fields: UpdateBudgetsInput,
+    correlationId?: string,
+  ) {
+    const existing = await this.repo.findById(clubId, budgetsId);
+    if (!existing) {
+      throw budgetsNotFound(budgetsId);
+    }
+
+    if (fields.status !== undefined) {
+      if (!BUDGETS_STATUSES.includes(fields.status as never)) {
+        throw invalidInput(`Unknown budgets status: ${fields.status}`);
+      }
+      if (
+        !isValidTransition(
+          BUDGETS_STATUS_TRANSITIONS,
+          existing.status,
+          fields.status,
+        )
+      ) {
+        throw budgetsInvalidTransition({
+          from: existing.status,
+          to: fields.status,
+        });
+      }
+    }
+
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new BudgetsRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, budgetsId, {
+        departmentId: fields.departmentId,
+        name: fields.name,
+        fiscalYear: fields.fiscalYear,
+        amount: fields.amount,
+        currency: fields.currency,
+        status: fields.status,
+      });
+      if (!row) {
+        throw budgetsNotFound(budgetsId);
+      }
+
+      const meta = domainEventMeta(
+        clubId,
+        actorId,
+        "budgets",
+        budgetsId,
+        correlationId,
+      );
+      const mapped = toBudgets(row);
+
+      if (fields.status && fields.status !== existing.status) {
+        await outbox.append(
+          createBudgetsEvent(
+            fields.status as keyof typeof budgetsEventNames,
+            mapped,
+            { ...meta, causationId: meta.correlationId },
+          ),
+        );
+        return row;
+      }
+
+
+      await outbox.append(
+        createBudgetsEvent(
+          "updated",
+          { budgetsId, changes: Object.keys(fields) },
+          meta,
+        ),
+      );
+
+      return row;
+    });
+
+    return toBudgets(updated);
+  }
+  /** approve -> approved */
+  async approve(
+    clubId: string,
+    actorId: string | undefined,
+    budgetsId: string,
+    correlationId?: string,
+  ) {
+    return this.transitionTo(
+      clubId,
+      actorId,
+      budgetsId,
+      "approved",
+      correlationId,
+    );
+  }
+  /** reject -> approved */
+  async reject(
+    clubId: string,
+    actorId: string | undefined,
+    budgetsId: string,
+    correlationId?: string,
+  ) {
+    return this.transitionTo(
+      clubId,
+      actorId,
+      budgetsId,
+      "approved",
+      correlationId,
+    );
+  }
+  private async transitionTo(
+    clubId: string,
+    actorId: string | undefined,
+    budgetsId: string,
+    targetStatus: string,
+    correlationId?: string,
+  ) {
+    const existing = await this.repo.findById(clubId, budgetsId);
+    if (!existing) {
+      throw budgetsNotFound(budgetsId);
+    }
+    if (
+      !isValidTransition(
+        BUDGETS_STATUS_TRANSITIONS,
+        existing.status,
+        targetStatus,
+      )
+    ) {
+      throw budgetsInvalidTransition({
+        from: existing.status,
+        to: targetStatus,
+      });
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new BudgetsRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, budgetsId, {
+        status: targetStatus,
+      });
+      if (!row) {
+        throw budgetsNotFound(budgetsId);
+      }
+
+      await outbox.append(
+        createBudgetsEvent(
+          targetStatus as keyof typeof budgetsEventNames,
+          toBudgets(row),
+          domainEventMeta(
+            clubId,
+            actorId,
+            "budgets",
+            budgetsId,
+            correlationId,
+          ),
+        ),
+      );
+      return row;
+    });
+
+    return toBudgets(updated);
+  }
+
+}
+
+export async function getBudgetsService(): Promise<BudgetsService> {
+  return new BudgetsService(await getDatabaseClient());
+}

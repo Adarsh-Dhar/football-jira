@@ -41,7 +41,7 @@ function requirePermissions(
   permissions: string[],
   mode: "all" | "any",
 ) {
-  return (
+  const guard = (
     req: Request,
     _res: Response,
     next: NextFunction,
@@ -76,6 +76,11 @@ function requirePermissions(
 
     next();
   };
+
+  (guard as unknown as Record<string, unknown>)[
+    "isMediaPermissionGuard"
+  ] = true;
+  return guard;
 }
 
 export function requirePermission(permission: string) {

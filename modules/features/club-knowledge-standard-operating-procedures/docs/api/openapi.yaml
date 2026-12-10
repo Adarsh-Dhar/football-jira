@@ -1,0 +1,134 @@
+openapi: 3.0.3
+info:
+  title: club-knowledge-standard-operating-procedures API
+  version: "1.0.0"
+paths:
+  /modules/club-knowledge-standard-operating-procedures/documents:
+    get:
+      summary: List documents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create documents
+      responses:
+        "201": { description: Created }
+  /modules/club-knowledge-standard-operating-procedures/documents/{id}:
+    get:
+      summary: Get documents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update documents
+      responses:
+        "200": { description: OK }
+  /modules/club-knowledge-standard-operating-procedures/documents/:id/approve:
+    post:
+      summary: documents action approve
+      responses:
+        "200": { description: OK }
+  /modules/club-knowledge-standard-operating-procedures/documents/:id/reject:
+    post:
+      summary: documents action reject
+      responses:
+        "200": { description: OK }
+  /modules/club-knowledge-standard-operating-procedures/document-versions:
+    get:
+      summary: List document-versions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create document-versions
+      responses:
+        "201": { description: Created }
+  /modules/club-knowledge-standard-operating-procedures/document-versions/{id}:
+    get:
+      summary: Get document-versions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update document-versions
+      responses:
+        "200": { description: OK }
+  /modules/club-knowledge-standard-operating-procedures/procedures:
+    get:
+      summary: List procedures
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create procedures
+      responses:
+        "201": { description: Created }
+  /modules/club-knowledge-standard-operating-procedures/procedures/{id}:
+    get:
+      summary: Get procedures
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update procedures
+      responses:
+        "200": { description: OK }
+  /modules/club-knowledge-standard-operating-procedures/procedures/:id/approve:
+    post:
+      summary: procedures action approve
+      responses:
+        "200": { description: OK }
+  /modules/club-knowledge-standard-operating-procedures/procedures/:id/reject:
+    post:
+      summary: procedures action reject
+      responses:
+        "200": { description: OK }
+  /modules/club-knowledge-standard-operating-procedures/checklists:
+    get:
+      summary: List checklists
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create checklists
+      responses:
+        "201": { description: Created }
+  /modules/club-knowledge-standard-operating-procedures/checklists/{id}:
+    get:
+      summary: Get checklists
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update checklists
+      responses:
+        "200": { description: OK }
+  /modules/club-knowledge-standard-operating-procedures/templates:
+    get:
+      summary: List templates
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create templates
+      responses:
+        "201": { description: Created }
+  /modules/club-knowledge-standard-operating-procedures/templates/{id}:
+    get:
+      summary: Get templates
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update templates
+      responses:
+        "200": { description: OK }
+  /modules/club-knowledge-standard-operating-procedures/acknowledgements:
+    get:
+      summary: List acknowledgements
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create acknowledgements
+      responses:
+        "201": { description: Created }
+  /modules/club-knowledge-standard-operating-procedures/acknowledgements/{id}:
+    get:
+      summary: Get acknowledgements
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update acknowledgements
+      responses:
+        "200": { description: OK }
+components: {}

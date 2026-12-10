@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   externalRef: z.string().trim().min(1).max(200),
   playerId: z.uuid().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["active", "revoked"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["active", "revoked"]).optional(),
   page: z.coerce.number().int().positive().default(1),

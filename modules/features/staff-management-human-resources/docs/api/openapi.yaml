@@ -1,0 +1,260 @@
+openapi: 3.0.3
+info:
+  title: staff-management-human-resources API
+  version: "1.0.0"
+paths:
+  /modules/staff-management-human-resources/staff:
+    get:
+      summary: List staff
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create staff
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/staff/{id}:
+    get:
+      summary: Get staff
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update staff
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/contracts:
+    get:
+      summary: List contracts
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create contracts
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/contracts/{id}:
+    get:
+      summary: Get contracts
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update contracts
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/leave-requests:
+    get:
+      summary: List leave-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create leave-requests
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/leave-requests/{id}:
+    get:
+      summary: Get leave-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update leave-requests
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/leave-requests/:id/approve:
+    post:
+      summary: leave-requests action approve
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/leave-requests/:id/reject:
+    post:
+      summary: leave-requests action reject
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/shifts:
+    get:
+      summary: List shifts
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create shifts
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/shifts/{id}:
+    get:
+      summary: Get shifts
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update shifts
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/training-records:
+    get:
+      summary: List training-records
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create training-records
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/training-records/{id}:
+    get:
+      summary: Get training-records
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update training-records
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/performance-reviews:
+    get:
+      summary: List performance-reviews
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create performance-reviews
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/performance-reviews/{id}:
+    get:
+      summary: Get performance-reviews
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update performance-reviews
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/feedback:
+    get:
+      summary: List feedback
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create feedback
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/feedback/{id}:
+    get:
+      summary: Get feedback
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update feedback
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/grievances:
+    get:
+      summary: List grievances
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create grievances
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/grievances/{id}:
+    get:
+      summary: Get grievances
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update grievances
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/disciplinary-cases:
+    get:
+      summary: List disciplinary-cases
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create disciplinary-cases
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/disciplinary-cases/{id}:
+    get:
+      summary: Get disciplinary-cases
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update disciplinary-cases
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/onboarding-tasks:
+    get:
+      summary: List onboarding-tasks
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create onboarding-tasks
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/onboarding-tasks/{id}:
+    get:
+      summary: Get onboarding-tasks
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update onboarding-tasks
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/offboarding-tasks:
+    get:
+      summary: List offboarding-tasks
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create offboarding-tasks
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/offboarding-tasks/{id}:
+    get:
+      summary: Get offboarding-tasks
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update offboarding-tasks
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/department-transfers:
+    get:
+      summary: List department-transfers
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create department-transfers
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/department-transfers/{id}:
+    get:
+      summary: Get department-transfers
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update department-transfers
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/department-transfers/:id/approve:
+    post:
+      summary: department-transfers action approve
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/department-transfers/:id/reject:
+    post:
+      summary: department-transfers action reject
+      responses:
+        "200": { description: OK }
+  /modules/staff-management-human-resources/documents:
+    get:
+      summary: List documents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create documents
+      responses:
+        "201": { description: Created }
+  /modules/staff-management-human-resources/documents/{id}:
+    get:
+      summary: Get documents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update documents
+      responses:
+        "200": { description: OK }
+components: {}

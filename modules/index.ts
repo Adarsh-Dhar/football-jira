@@ -25,45 +25,201 @@ import {
   createPgDatabase,
   pgConfigFromEnv,
 } from "./shared/database/index.ts";
-import aiFootballOperationsIntelligence from "./features/ai-football-operations-intelligence/index.ts";
-import aiManagerAutomation from "./features/ai-manager-automation/index.ts";
-import changeImpactEngine from "./features/change-impact-engine/index.ts";
-import clubCommandCentre from "./features/club-command-centre/index.ts";
-import clubEthicsConductCompliance from "./features/club-ethics-conduct-compliance/index.ts";
-import clubEventsHospitalityCommunityEngagement from "./features/club-events-hospitality-community-engagement/index.ts";
-import clubKnowledgeStandardOperatingProcedures from "./features/club-knowledge-standard-operating-procedures/index.ts";
-import clubStructureHierarchyGovernance from "./features/club-structure-hierarchy-governance/index.ts";
-import coachingTrainingManagement from "./features/coaching-training-management/index.ts";
-import communicationInternalCollaboration from "./features/communication-internal-collaboration/index.ts";
-import contractsTransfersRegistration from "./features/contracts-transfers-registration/index.ts";
-import crossDepartmentDependencyEngine from "./features/cross-department-dependency-engine/index.ts";
-import departmentManagement from "./features/department-management/index.ts";
-import facilitiesInfrastructureMaintenance from "./features/facilities-infrastructure-maintenance/index.ts";
-import financeBudgetsClubExpenditure from "./features/finance-budgets-club-expenditure/index.ts";
-import fixtureMatchweekManager from "./features/fixture-matchweek-manager/index.ts";
-import injuryManagementRehabilitation from "./features/injury-management-rehabilitation/index.ts";
-import kitEquipmentManagement from "./features/kit-equipment-management/index.ts";
-import matchOfficialsCompetitionAdministration from "./features/match-officials-competition-administration/index.ts";
-import matchdayOperationsIncidentCentre from "./features/matchday-operations-incident-centre/index.ts";
-import mediaCommunicationsManagement from "./features/media-communications-management/index.ts";
-import mediaMarketingClubCommunications from "./features/media-marketing-club-communications/index.ts";
-import medicalPerformanceCoordination from "./features/medical-performance-coordination/index.ts";
-import nutritionCateringManagement from "./features/nutrition-catering-management/index.ts";
-import playerDisciplineFinesBehaviourManagement from "./features/player-discipline-fines-behaviour-management/index.ts";
-import playerPerformanceSportsScience from "./features/player-performance-sports-science/index.ts";
-import playerPrPersonalBrandingReputation from "./features/player-pr-personal-branding-reputation/index.ts";
-import playerRelationsManagement from "./features/player-relations-management/index.ts";
-import playerWelfarePersonalSupport from "./features/player-welfare-personal-support/index.ts";
-import recruitmentScoutingTalentIdentification from "./features/recruitment-scouting-talent-identification/index.ts";
-import seasonPlanningLongTermStrategy from "./features/season-planning-long-term-strategy/index.ts";
-import securitySafetyRiskManagement from "./features/security-safety-risk-management/index.ts";
-import squadPlayerCoordination from "./features/squad-player-coordination/index.ts";
-import staffManagementHumanResources from "./features/staff-management-human-resources/index.ts";
-import suspensionPlayerEligibilityManagement from "./features/suspension-player-eligibility-management/index.ts";
-import tacticalStrategyDecisionManagement from "./features/tactical-strategy-decision-management/index.ts";
-import teamCultureSocialActivitiesTeamBonding from "./features/team-culture-social-activities-team-bonding/index.ts";
-import travelAccommodationRelocation from "./features/travel-accommodation-relocation/index.ts";
-import travelLogisticsManagement from "./features/travel-logistics-management/index.ts";
+import aiFootballOperationsIntelligence, {
+  configureAiopsAccess,
+  createAiopsJobSystem,
+  aiopsJobHandlers,
+} from "./features/ai-football-operations-intelligence/index.ts";
+import aiManagerAutomation, {
+  configureAutomAccess,
+  createAutomJobSystem,
+  automJobHandlers,
+} from "./features/ai-manager-automation/index.ts";
+import changeImpactEngine, {
+  configureChangeImpactAccess,
+  createChangeImpactEngineJobSystem,
+  impactJobHandlers,
+} from "./features/change-impact-engine/index.ts";
+import clubCommandCentre, {
+  configureClubCommandCentreAccess,
+  createClubCommandCentreJobSystem,
+  commandCentreJobHandlers,
+} from "./features/club-command-centre/index.ts";
+import clubEthicsConductCompliance, {
+  configureEthicsAccess,
+  createEthicsJobSystem,
+  ethicsJobHandlers,
+} from "./features/club-ethics-conduct-compliance/index.ts";
+import clubEventsHospitalityCommunityEngagement, {
+  configureCeventAccess,
+  createCeventJobSystem,
+  ceventJobHandlers,
+} from "./features/club-events-hospitality-community-engagement/index.ts";
+import clubKnowledgeStandardOperatingProcedures, {
+  configureSopAccess,
+  createSopJobSystem,
+  sopJobHandlers,
+} from "./features/club-knowledge-standard-operating-procedures/index.ts";
+import clubStructureHierarchyGovernance, {
+  configureGovAccess,
+  createGovJobSystem,
+  govJobHandlers,
+} from "./features/club-structure-hierarchy-governance/index.ts";
+import coachingTrainingManagement, {
+  configureCoachingTrainingAccess,
+  createCoachingTrainingJobSystem,
+  coachingTrainingJobHandlers,
+} from "./features/coaching-training-management/index.ts";
+import communicationInternalCollaboration, {
+  configureCommsAccess,
+  createCommsJobSystem,
+  commsJobHandlers,
+} from "./features/communication-internal-collaboration/index.ts";
+import contractsTransfersRegistration, {
+  configureCtrAccess,
+  createCtrJobSystem,
+  ctrJobHandlers,
+} from "./features/contracts-transfers-registration/index.ts";
+import crossDepartmentDependencyEngine, {
+  configureDependencyEngineAccess,
+  createDependencyEngineJobSystem,
+  dependencyEngineJobHandlers,
+} from "./features/cross-department-dependency-engine/index.ts";
+import departmentManagement, {
+  configureDepartmentManagementAccess,
+  createDepartmentManagementJobSystem,
+  departmentManagementJobHandlers,
+} from "./features/department-management/index.ts";
+import facilitiesInfrastructureMaintenance, {
+  configureFacAccess,
+  createFacJobSystem,
+  facJobHandlers,
+} from "./features/facilities-infrastructure-maintenance/index.ts";
+import financeBudgetsClubExpenditure, {
+  configureFinAccess,
+  createFinJobSystem,
+  finJobHandlers,
+} from "./features/finance-budgets-club-expenditure/index.ts";
+import fixtureMatchweekManager, {
+  configureFixtureMatchweekAccess,
+  createFixtureMatchweekJobSystem,
+  fixtureMatchweekJobHandlers,
+} from "./features/fixture-matchweek-manager/index.ts";
+import injuryManagementRehabilitation, {
+  configureInjuryManagementAccess,
+  createInjuryManagementJobSystem,
+  injuryManagementJobHandlers,
+} from "./features/injury-management-rehabilitation/index.ts";
+import kitEquipmentManagement, {
+  configureKitAccess,
+  createKitJobSystem,
+  kitJobHandlers,
+} from "./features/kit-equipment-management/index.ts";
+import matchOfficialsCompetitionAdministration, {
+  configureCompAccess,
+  createCompJobSystem,
+  compJobHandlers,
+} from "./features/match-officials-competition-administration/index.ts";
+import matchdayOperationsIncidentCentre, {
+  configureMdayAccess,
+  createMdayJobSystem,
+  mdayJobHandlers,
+} from "./features/matchday-operations-incident-centre/index.ts";
+import mediaCommunicationsManagement, {
+  configureMediaAccess,
+  createMediaJobSystem,
+  mediaJobHandlers,
+} from "./features/media-communications-management/index.ts";
+import mediaMarketingClubCommunications, {
+  configureMktgAccess,
+  createMktgJobSystem,
+  mktgJobHandlers,
+} from "./features/media-marketing-club-communications/index.ts";
+import medicalPerformanceCoordination, {
+  configureMedicalPerformanceCoordinationAccess,
+  createMedicalPerformanceJobSystem,
+  medicalPerformanceJobHandlers,
+} from "./features/medical-performance-coordination/index.ts";
+import nutritionCateringManagement, {
+  configureNutrAccess,
+  createNutrJobSystem,
+  nutrJobHandlers,
+} from "./features/nutrition-catering-management/index.ts";
+import playerDisciplineFinesBehaviourManagement, {
+  configureDiscAccess,
+  createDiscJobSystem,
+  discJobHandlers,
+} from "./features/player-discipline-fines-behaviour-management/index.ts";
+import playerPerformanceSportsScience, {
+  configurePerfSportsScienceAccess,
+  createPerfSportsScienceJobSystem,
+  perfSportsScienceJobHandlers,
+} from "./features/player-performance-sports-science/index.ts";
+import playerPrPersonalBrandingReputation, {
+  configurePprAccess,
+  createPprJobSystem,
+  pprJobHandlers,
+} from "./features/player-pr-personal-branding-reputation/index.ts";
+import playerRelationsManagement, {
+  configureRelAccess,
+  createRelJobSystem,
+  relJobHandlers,
+} from "./features/player-relations-management/index.ts";
+import playerWelfarePersonalSupport, {
+  configureWelfAccess,
+  createWelfJobSystem,
+  welfJobHandlers,
+} from "./features/player-welfare-personal-support/index.ts";
+import recruitmentScoutingTalentIdentification, {
+  configureRecruitAccess,
+  createRecruitJobSystem,
+  recruitJobHandlers,
+} from "./features/recruitment-scouting-talent-identification/index.ts";
+import seasonPlanningLongTermStrategy, {
+  configureSeasonAccess,
+  createSeasonJobSystem,
+  seasonJobHandlers,
+} from "./features/season-planning-long-term-strategy/index.ts";
+import securitySafetyRiskManagement, {
+  configureSecAccess,
+  createSecJobSystem,
+  secJobHandlers,
+} from "./features/security-safety-risk-management/index.ts";
+import squadPlayerCoordination, {
+  configureSquadPlayerCoordinationAccess,
+  createSquadJobSystem,
+  squadJobHandlers,
+} from "./features/squad-player-coordination/index.ts";
+import staffManagementHumanResources, {
+  configureHrAccess,
+  createHrJobSystem,
+  hrJobHandlers,
+} from "./features/staff-management-human-resources/index.ts";
+import suspensionPlayerEligibilityManagement, {
+  configureEligAccess,
+  createEligJobSystem,
+  eligJobHandlers,
+} from "./features/suspension-player-eligibility-management/index.ts";
+import tacticalStrategyDecisionManagement, {
+  configureTactAccess,
+  createTactJobSystem,
+  tactJobHandlers,
+} from "./features/tactical-strategy-decision-management/index.ts";
+import teamCultureSocialActivitiesTeamBonding, {
+  configureCultureAccess,
+  createCultureJobSystem,
+  cultureJobHandlers,
+} from "./features/team-culture-social-activities-team-bonding/index.ts";
+import travelAccommodationRelocation, {
+  configureAccomAccess,
+  createAccomJobSystem,
+  accomJobHandlers,
+} from "./features/travel-accommodation-relocation/index.ts";
+import travelLogisticsManagement, {
+  configureLogiAccess,
+  createLogiJobSystem,
+  logiJobHandlers,
+} from "./features/travel-logistics-management/index.ts";
 
 const app = express();
 
@@ -77,6 +233,45 @@ const database = process.env.DATABASE_URL
 if (database) {
   configureDatabase(database.factory);
   configureAcademyAccess();
+  configureAiopsAccess();
+  configureAutomAccess();
+  configureChangeImpactAccess();
+  configureClubCommandCentreAccess();
+  configureEthicsAccess();
+  configureCeventAccess();
+  configureSopAccess();
+  configureGovAccess();
+  configureCoachingTrainingAccess();
+  configureCommsAccess();
+  configureCtrAccess();
+  configureDependencyEngineAccess();
+  configureDepartmentManagementAccess();
+  configureFacAccess();
+  configureFinAccess();
+  configureFixtureMatchweekAccess();
+  configureInjuryManagementAccess();
+  configureKitAccess();
+  configureCompAccess();
+  configureMdayAccess();
+  configureMediaAccess();
+  configureMktgAccess();
+  configureMedicalPerformanceCoordinationAccess();
+  configureNutrAccess();
+  configureDiscAccess();
+  configurePerfSportsScienceAccess();
+  configurePprAccess();
+  configureRelAccess();
+  configureWelfAccess();
+  configureRecruitAccess();
+  configureSeasonAccess();
+  configureSecAccess();
+  configureSquadPlayerCoordinationAccess();
+  configureHrAccess();
+  configureEligAccess();
+  configureTactAccess();
+  configureCultureAccess();
+  configureAccomAccess();
+  configureLogiAccess();
 } else if (process.env.NODE_ENV === "production") {
   throw new Error("DATABASE_URL is required in production");
 } else {
@@ -178,6 +373,64 @@ if (academyJobs) {
   console.log("Academy job system started (incl. outbox relay)");
 }
 
+// Every other module's scheduled jobs (stale-record reviews,
+// outbox dispatch, audit-log reviews, ...) run the same way.
+// Each module's integrations.outbox-dispatch job drains its own
+// <prefix>_event_outbox every minute. Set MODULES_JOBS_ENABLED=false
+// to disable in tests or one-off scripts.
+const moduleJobSystems =
+  database && process.env.MODULES_JOBS_ENABLED !== "false"
+    ? [
+        createAiopsJobSystem(aiopsJobHandlers, { logger: console }),
+        createAutomJobSystem(automJobHandlers, { logger: console }),
+        createChangeImpactEngineJobSystem(impactJobHandlers, { logger: console }),
+        createClubCommandCentreJobSystem(commandCentreJobHandlers, { logger: console }),
+        createEthicsJobSystem(ethicsJobHandlers, { logger: console }),
+        createCeventJobSystem(ceventJobHandlers, { logger: console }),
+        createSopJobSystem(sopJobHandlers, { logger: console }),
+        createGovJobSystem(govJobHandlers, { logger: console }),
+        createCoachingTrainingJobSystem(coachingTrainingJobHandlers, { logger: console }),
+        createCommsJobSystem(commsJobHandlers, { logger: console }),
+        createCtrJobSystem(ctrJobHandlers, { logger: console }),
+        createDependencyEngineJobSystem(dependencyEngineJobHandlers, { logger: console }),
+        createDepartmentManagementJobSystem(departmentManagementJobHandlers, { logger: console }),
+        createFacJobSystem(facJobHandlers, { logger: console }),
+        createFinJobSystem(finJobHandlers, { logger: console }),
+        createFixtureMatchweekJobSystem(fixtureMatchweekJobHandlers, { logger: console }),
+        createInjuryManagementJobSystem(injuryManagementJobHandlers, { logger: console }),
+        createKitJobSystem(kitJobHandlers, { logger: console }),
+        createCompJobSystem(compJobHandlers, { logger: console }),
+        createMdayJobSystem(mdayJobHandlers, { logger: console }),
+        createMediaJobSystem(mediaJobHandlers, { logger: console }),
+        createMktgJobSystem(mktgJobHandlers, { logger: console }),
+        createMedicalPerformanceJobSystem(medicalPerformanceJobHandlers, { logger: console }),
+        createNutrJobSystem(nutrJobHandlers, { logger: console }),
+        createDiscJobSystem(discJobHandlers, { logger: console }),
+        createPerfSportsScienceJobSystem(perfSportsScienceJobHandlers, { logger: console }),
+        createPprJobSystem(pprJobHandlers, { logger: console }),
+        createRelJobSystem(relJobHandlers, { logger: console }),
+        createWelfJobSystem(welfJobHandlers, { logger: console }),
+        createRecruitJobSystem(recruitJobHandlers, { logger: console }),
+        createSeasonJobSystem(seasonJobHandlers, { logger: console }),
+        createSecJobSystem(secJobHandlers, { logger: console }),
+        createSquadJobSystem(squadJobHandlers, { logger: console }),
+        createHrJobSystem(hrJobHandlers, { logger: console }),
+        createEligJobSystem(eligJobHandlers, { logger: console }),
+        createTactJobSystem(tactJobHandlers, { logger: console }),
+        createCultureJobSystem(cultureJobHandlers, { logger: console }),
+        createAccomJobSystem(accomJobHandlers, { logger: console }),
+        createLogiJobSystem(logiJobHandlers, { logger: console }),
+      ]
+    : [];
+for (const jobs of moduleJobSystems) {
+  jobs.start();
+}
+if (moduleJobSystems.length > 0) {
+  console.log(
+    `Module job systems started (${moduleJobSystems.length} modules)`,
+  );
+}
+
 // Low-latency outbox drain: the integrations.outbox-dispatch job
 // runs every minute; this loop picks events up within seconds.
 // claimPending uses FOR UPDATE SKIP LOCKED, so running alongside
@@ -223,6 +476,7 @@ async function shutdown(signal: string): Promise<void> {
   console.log(`${signal} received, shutting down`);
   server.close(async () => {
     academyJobs?.stop();
+    for (const jobs of moduleJobSystems) jobs.stop();
     if (outboxRelayTimer) clearInterval(outboxRelayTimer);
     await closeDatabase();
     await database?.close();

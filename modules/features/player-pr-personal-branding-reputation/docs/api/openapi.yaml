@@ -1,0 +1,252 @@
+openapi: 3.0.3
+info:
+  title: player-pr-personal-branding-reputation API
+  version: "1.0.0"
+paths:
+  /modules/player-pr-personal-branding-reputation/brand-profiles:
+    get:
+      summary: List brand-profiles
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create brand-profiles
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/brand-profiles/{id}:
+    get:
+      summary: Get brand-profiles
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update brand-profiles
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/media-requests:
+    get:
+      summary: List media-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create media-requests
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/media-requests/{id}:
+    get:
+      summary: Get media-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update media-requests
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/media-requests/:id/approve:
+    post:
+      summary: media-requests action approve
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/media-requests/:id/reject:
+    post:
+      summary: media-requests action reject
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/media-appearances:
+    get:
+      summary: List media-appearances
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create media-appearances
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/media-appearances/{id}:
+    get:
+      summary: Get media-appearances
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update media-appearances
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/briefings:
+    get:
+      summary: List briefings
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create briefings
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/briefings/{id}:
+    get:
+      summary: Get briefings
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update briefings
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/media-training:
+    get:
+      summary: List media-training
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create media-training
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/media-training/{id}:
+    get:
+      summary: Get media-training
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update media-training
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/content-calendar:
+    get:
+      summary: List content-calendar
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create content-calendar
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/content-calendar/{id}:
+    get:
+      summary: Get content-calendar
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update content-calendar
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/content-calendar/:id/approve:
+    post:
+      summary: content-calendar action approve
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/content-calendar/:id/reject:
+    post:
+      summary: content-calendar action reject
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/reputation-incidents:
+    get:
+      summary: List reputation-incidents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create reputation-incidents
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/reputation-incidents/{id}:
+    get:
+      summary: Get reputation-incidents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update reputation-incidents
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/statements:
+    get:
+      summary: List statements
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create statements
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/statements/{id}:
+    get:
+      summary: Get statements
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update statements
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/statements/:id/approve:
+    post:
+      summary: statements action approve
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/statements/:id/reject:
+    post:
+      summary: statements action reject
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/sponsor-obligations:
+    get:
+      summary: List sponsor-obligations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create sponsor-obligations
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/sponsor-obligations/{id}:
+    get:
+      summary: Get sponsor-obligations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update sponsor-obligations
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/brand-partnerships:
+    get:
+      summary: List brand-partnerships
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create brand-partnerships
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/brand-partnerships/{id}:
+    get:
+      summary: Get brand-partnerships
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update brand-partnerships
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/asset-library:
+    get:
+      summary: List asset-library
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create asset-library
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/asset-library/{id}:
+    get:
+      summary: Get asset-library
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update asset-library
+      responses:
+        "200": { description: OK }
+  /modules/player-pr-personal-branding-reputation/image-rights-consents:
+    get:
+      summary: List image-rights-consents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create image-rights-consents
+      responses:
+        "201": { description: Created }
+  /modules/player-pr-personal-branding-reputation/image-rights-consents/{id}:
+    get:
+      summary: Get image-rights-consents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update image-rights-consents
+      responses:
+        "200": { description: OK }
+components: {}

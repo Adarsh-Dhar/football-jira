@@ -1,0 +1,208 @@
+openapi: 3.0.3
+info:
+  title: player-discipline-fines-behaviour-management API
+  version: "1.0.0"
+paths:
+  /modules/player-discipline-fines-behaviour-management/policies:
+    get:
+      summary: List policies
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create policies
+      responses:
+        "201": { description: Created }
+  /modules/player-discipline-fines-behaviour-management/policies/{id}:
+    get:
+      summary: Get policies
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update policies
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/policies/:id/approve:
+    post:
+      summary: policies action approve
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/policies/:id/reject:
+    post:
+      summary: policies action reject
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/categories:
+    get:
+      summary: List categories
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create categories
+      responses:
+        "201": { description: Created }
+  /modules/player-discipline-fines-behaviour-management/categories/{id}:
+    get:
+      summary: Get categories
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update categories
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/incidents:
+    get:
+      summary: List incidents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create incidents
+      responses:
+        "201": { description: Created }
+  /modules/player-discipline-fines-behaviour-management/incidents/{id}:
+    get:
+      summary: Get incidents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update incidents
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/sanctions:
+    get:
+      summary: List sanctions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create sanctions
+      responses:
+        "201": { description: Created }
+  /modules/player-discipline-fines-behaviour-management/sanctions/{id}:
+    get:
+      summary: Get sanctions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update sanctions
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/sanctions/:id/approve:
+    post:
+      summary: sanctions action approve
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/sanctions/:id/reject:
+    post:
+      summary: sanctions action reject
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/sanction-notifications:
+    get:
+      summary: List sanction-notifications
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create sanction-notifications
+      responses:
+        "201": { description: Created }
+  /modules/player-discipline-fines-behaviour-management/sanction-notifications/{id}:
+    get:
+      summary: Get sanction-notifications
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update sanction-notifications
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/appeals:
+    get:
+      summary: List appeals
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create appeals
+      responses:
+        "201": { description: Created }
+  /modules/player-discipline-fines-behaviour-management/appeals/{id}:
+    get:
+      summary: Get appeals
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update appeals
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/appeals/:id/approve:
+    post:
+      summary: appeals action approve
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/appeals/:id/reject:
+    post:
+      summary: appeals action reject
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/exemptions:
+    get:
+      summary: List exemptions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create exemptions
+      responses:
+        "201": { description: Created }
+  /modules/player-discipline-fines-behaviour-management/exemptions/{id}:
+    get:
+      summary: Get exemptions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update exemptions
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/exemptions/:id/approve:
+    post:
+      summary: exemptions action approve
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/exemptions/:id/reject:
+    post:
+      summary: exemptions action reject
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/fine-fund-entries:
+    get:
+      summary: List fine-fund-entries
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create fine-fund-entries
+      responses:
+        "201": { description: Created }
+  /modules/player-discipline-fines-behaviour-management/fine-fund-entries/{id}:
+    get:
+      summary: Get fine-fund-entries
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update fine-fund-entries
+      responses:
+        "200": { description: OK }
+  /modules/player-discipline-fines-behaviour-management/reports:
+    get:
+      summary: List reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create reports
+      responses:
+        "201": { description: Created }
+  /modules/player-discipline-fines-behaviour-management/reports/{id}:
+    get:
+      summary: Get reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update reports
+      responses:
+        "200": { description: OK }
+components: {}

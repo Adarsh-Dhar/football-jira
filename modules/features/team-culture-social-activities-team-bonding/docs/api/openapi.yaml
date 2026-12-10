@@ -1,0 +1,222 @@
+openapi: 3.0.3
+info:
+  title: team-culture-social-activities-team-bonding API
+  version: "1.0.0"
+paths:
+  /modules/team-culture-social-activities-team-bonding/events:
+    get:
+      summary: List events
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create events
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/events/{id}:
+    get:
+      summary: Get events
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update events
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/dinner-plans:
+    get:
+      summary: List dinner-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create dinner-plans
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/dinner-plans/{id}:
+    get:
+      summary: Get dinner-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update dinner-plans
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/rsvps:
+    get:
+      summary: List rsvps
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create rsvps
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/rsvps/{id}:
+    get:
+      summary: Get rsvps
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update rsvps
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/dietary-requirements:
+    get:
+      summary: List dietary-requirements
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create dietary-requirements
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/dietary-requirements/{id}:
+    get:
+      summary: Get dietary-requirements
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update dietary-requirements
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/transport:
+    get:
+      summary: List transport
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create transport
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/transport/{id}:
+    get:
+      summary: Get transport
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update transport
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/expenses:
+    get:
+      summary: List expenses
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create expenses
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/expenses/{id}:
+    get:
+      summary: Get expenses
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update expenses
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/birthdays:
+    get:
+      summary: List birthdays
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create birthdays
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/birthdays/{id}:
+    get:
+      summary: Get birthdays
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update birthdays
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/celebrations:
+    get:
+      summary: List celebrations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create celebrations
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/celebrations/{id}:
+    get:
+      summary: Get celebrations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update celebrations
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/feedback:
+    get:
+      summary: List feedback
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create feedback
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/feedback/{id}:
+    get:
+      summary: Get feedback
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update feedback
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/traditions:
+    get:
+      summary: List traditions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create traditions
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/traditions/{id}:
+    get:
+      summary: Get traditions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update traditions
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/recognitions:
+    get:
+      summary: List recognitions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create recognitions
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/recognitions/{id}:
+    get:
+      summary: Get recognitions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update recognitions
+      responses:
+        "200": { description: OK }
+  /modules/team-culture-social-activities-team-bonding/social-budgets:
+    get:
+      summary: List social-budgets
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create social-budgets
+      responses:
+        "201": { description: Created }
+  /modules/team-culture-social-activities-team-bonding/social-budgets/{id}:
+    get:
+      summary: Get social-budgets
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update social-budgets
+      responses:
+        "200": { description: OK }
+components: {}

@@ -1,0 +1,196 @@
+openapi: 3.0.3
+info:
+  title: facilities-infrastructure-maintenance API
+  version: "1.0.0"
+paths:
+  /modules/facilities-infrastructure-maintenance/facilities:
+    get:
+      summary: List facilities
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create facilities
+      responses:
+        "201": { description: Created }
+  /modules/facilities-infrastructure-maintenance/facilities/{id}:
+    get:
+      summary: Get facilities
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update facilities
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/bookings:
+    get:
+      summary: List bookings
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create bookings
+      responses:
+        "201": { description: Created }
+  /modules/facilities-infrastructure-maintenance/bookings/{id}:
+    get:
+      summary: Get bookings
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update bookings
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/bookings/:id/approve:
+    post:
+      summary: bookings action approve
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/bookings/:id/reject:
+    post:
+      summary: bookings action reject
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/repair-requests:
+    get:
+      summary: List repair-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create repair-requests
+      responses:
+        "201": { description: Created }
+  /modules/facilities-infrastructure-maintenance/repair-requests/{id}:
+    get:
+      summary: Get repair-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update repair-requests
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/maintenance-schedules:
+    get:
+      summary: List maintenance-schedules
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create maintenance-schedules
+      responses:
+        "201": { description: Created }
+  /modules/facilities-infrastructure-maintenance/maintenance-schedules/{id}:
+    get:
+      summary: Get maintenance-schedules
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update maintenance-schedules
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/inspections:
+    get:
+      summary: List inspections
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create inspections
+      responses:
+        "201": { description: Created }
+  /modules/facilities-infrastructure-maintenance/inspections/{id}:
+    get:
+      summary: Get inspections
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update inspections
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/assets:
+    get:
+      summary: List assets
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create assets
+      responses:
+        "201": { description: Created }
+  /modules/facilities-infrastructure-maintenance/assets/{id}:
+    get:
+      summary: Get assets
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update assets
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/contractors:
+    get:
+      summary: List contractors
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create contractors
+      responses:
+        "201": { description: Created }
+  /modules/facilities-infrastructure-maintenance/contractors/{id}:
+    get:
+      summary: Get contractors
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update contractors
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/incidents:
+    get:
+      summary: List incidents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create incidents
+      responses:
+        "201": { description: Created }
+  /modules/facilities-infrastructure-maintenance/incidents/{id}:
+    get:
+      summary: Get incidents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update incidents
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/cleaning-schedules:
+    get:
+      summary: List cleaning-schedules
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create cleaning-schedules
+      responses:
+        "201": { description: Created }
+  /modules/facilities-infrastructure-maintenance/cleaning-schedules/{id}:
+    get:
+      summary: Get cleaning-schedules
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update cleaning-schedules
+      responses:
+        "200": { description: OK }
+  /modules/facilities-infrastructure-maintenance/vehicles:
+    get:
+      summary: List vehicles
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create vehicles
+      responses:
+        "201": { description: Created }
+  /modules/facilities-infrastructure-maintenance/vehicles/{id}:
+    get:
+      summary: Get vehicles
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update vehicles
+      responses:
+        "200": { description: OK }
+components: {}

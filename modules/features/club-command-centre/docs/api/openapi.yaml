@@ -1,0 +1,114 @@
+openapi: 3.0.3
+info:
+  title: club-command-centre API
+  version: "1.0.0"
+paths:
+  /modules/club-command-centre/briefings:
+    get:
+      summary: List briefings
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create briefings
+      responses:
+        "201": { description: Created }
+  /modules/club-command-centre/briefings/{id}:
+    get:
+      summary: Get briefings
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update briefings
+      responses:
+        "200": { description: OK }
+  /modules/club-command-centre/calendar-events:
+    get:
+      summary: List calendar-events
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create calendar-events
+      responses:
+        "201": { description: Created }
+  /modules/club-command-centre/calendar-events/{id}:
+    get:
+      summary: Get calendar-events
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update calendar-events
+      responses:
+        "200": { description: OK }
+  /modules/club-command-centre/notifications:
+    get:
+      summary: List notifications
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create notifications
+      responses:
+        "201": { description: Created }
+  /modules/club-command-centre/notifications/{id}:
+    get:
+      summary: Get notifications
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update notifications
+      responses:
+        "200": { description: OK }
+  /modules/club-command-centre/kpis:
+    get:
+      summary: List kpis
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create kpis
+      responses:
+        "201": { description: Created }
+  /modules/club-command-centre/kpis/{id}:
+    get:
+      summary: Get kpis
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update kpis
+      responses:
+        "200": { description: OK }
+  /modules/club-command-centre/widgets:
+    get:
+      summary: List widgets
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create widgets
+      responses:
+        "201": { description: Created }
+  /modules/club-command-centre/widgets/{id}:
+    get:
+      summary: Get widgets
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update widgets
+      responses:
+        "200": { description: OK }
+  /modules/club-command-centre/reports:
+    get:
+      summary: List reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create reports
+      responses:
+        "201": { description: Created }
+  /modules/club-command-centre/reports/{id}:
+    get:
+      summary: Get reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update reports
+      responses:
+        "200": { description: OK }
+components: {}

@@ -9,7 +9,7 @@ const CONSUMER = "change-impact-engine";
  * mapped onto an impact change_type so rules and workflow
  * templates can trigger on it.
  */
-const FOREIGN_EVENT_MAP: Record<string, string> = {
+export const FOREIGN_EVENT_MAP: Record<string, string> = {
   "academy.player.promoted": "player.promoted",
   "academy.player.status_changed": "player.status_changed",
   "academy.guardian.verification_failed":

@@ -1,8 +1,67 @@
-import { pending } from "./pending.ts";
+import type { Request, Response } from "express";
+
+import { HttpError } from "../errors/app-error.ts";
+import { getVehiclesService } from "../services/index.ts";
+import type {
+  CreateVehiclesInput,
+  VehiclesListQuery,
+  UpdateVehiclesInput,
+} from "../services/index.ts";
+
+function context(req: Request): {
+  clubId: string;
+  actorId?: string;
+} {
+  if (!req.clubId) {
+    throw new HttpError(500, "Club context missing");
+  }
+  return { clubId: req.clubId, actorId: req.auth?.userId };
+}
 
 export const controller = {
-  list: pending("GET /vehicles"),
-  create: pending("POST /vehicles"),
-  get: pending("GET /vehicles/:id"),
-  update: pending("PATCH /vehicles/:id"),
+
+  async list(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getVehiclesService();
+        const result = await service.list(
+          clubId,
+          req.query as unknown as VehiclesListQuery,
+        );
+        res.json(result);
+  },
+
+  async create(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getVehiclesService();
+        const record = await service.create(
+          clubId,
+          actorId,
+          req.body as CreateVehiclesInput,
+          req.requestId,
+        );
+        res.status(201).json({ data: record });
+  },
+
+  async get(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getVehiclesService();
+        const record = await service.get(
+          clubId,
+          req.params.id as string,
+        );
+        res.json({ data: record });
+  },
+
+  async update(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getVehiclesService();
+        const record = await service.update(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.body as UpdateVehiclesInput,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
 };

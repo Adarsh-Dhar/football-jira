@@ -1,0 +1,196 @@
+openapi: 3.0.3
+info:
+  title: medical-performance-coordination API
+  version: "1.0.0"
+paths:
+  /modules/medical-performance-coordination/appointments:
+    get:
+      summary: List appointments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create appointments
+      responses:
+        "201": { description: Created }
+  /modules/medical-performance-coordination/appointments/{id}:
+    get:
+      summary: Get appointments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update appointments
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/staff-rosters:
+    get:
+      summary: List staff-rosters
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create staff-rosters
+      responses:
+        "201": { description: Created }
+  /modules/medical-performance-coordination/staff-rosters/{id}:
+    get:
+      summary: Get staff-rosters
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update staff-rosters
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/availability-feed:
+    get:
+      summary: List availability-feed
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create availability-feed
+      responses:
+        "201": { description: Created }
+  /modules/medical-performance-coordination/availability-feed/{id}:
+    get:
+      summary: Get availability-feed
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update availability-feed
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/clearance-requests:
+    get:
+      summary: List clearance-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create clearance-requests
+      responses:
+        "201": { description: Created }
+  /modules/medical-performance-coordination/clearance-requests/{id}:
+    get:
+      summary: Get clearance-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update clearance-requests
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/clearance-requests/:id/approve:
+    post:
+      summary: clearance-requests action approve
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/clearance-requests/:id/reject:
+    post:
+      summary: clearance-requests action reject
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/screening-schedules:
+    get:
+      summary: List screening-schedules
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create screening-schedules
+      responses:
+        "201": { description: Created }
+  /modules/medical-performance-coordination/screening-schedules/{id}:
+    get:
+      summary: Get screening-schedules
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update screening-schedules
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/matchday-cover:
+    get:
+      summary: List matchday-cover
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create matchday-cover
+      responses:
+        "201": { description: Created }
+  /modules/medical-performance-coordination/matchday-cover/{id}:
+    get:
+      summary: Get matchday-cover
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update matchday-cover
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/treatment-rooms:
+    get:
+      summary: List treatment-rooms
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create treatment-rooms
+      responses:
+        "201": { description: Created }
+  /modules/medical-performance-coordination/treatment-rooms/{id}:
+    get:
+      summary: Get treatment-rooms
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update treatment-rooms
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/supplies:
+    get:
+      summary: List supplies
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create supplies
+      responses:
+        "201": { description: Created }
+  /modules/medical-performance-coordination/supplies/{id}:
+    get:
+      summary: Get supplies
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update supplies
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/system-links:
+    get:
+      summary: List system-links
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create system-links
+      responses:
+        "201": { description: Created }
+  /modules/medical-performance-coordination/system-links/{id}:
+    get:
+      summary: Get system-links
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update system-links
+      responses:
+        "200": { description: OK }
+  /modules/medical-performance-coordination/coordination-tasks:
+    get:
+      summary: List coordination-tasks
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create coordination-tasks
+      responses:
+        "201": { description: Created }
+  /modules/medical-performance-coordination/coordination-tasks/{id}:
+    get:
+      summary: Get coordination-tasks
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update coordination-tasks
+      responses:
+        "200": { description: OK }
+components: {}

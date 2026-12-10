@@ -1,8 +1,67 @@
-import { pending } from "./pending.ts";
+import type { Request, Response } from "express";
+
+import { HttpError } from "../errors/app-error.ts";
+import { getDisruptionsService } from "../services/index.ts";
+import type {
+  CreateDisruptionsInput,
+  DisruptionsListQuery,
+  UpdateDisruptionsInput,
+} from "../services/index.ts";
+
+function context(req: Request): {
+  clubId: string;
+  actorId?: string;
+} {
+  if (!req.clubId) {
+    throw new HttpError(500, "Club context missing");
+  }
+  return { clubId: req.clubId, actorId: req.auth?.userId };
+}
 
 export const controller = {
-  list: pending("GET /disruptions"),
-  create: pending("POST /disruptions"),
-  get: pending("GET /disruptions/:id"),
-  update: pending("PATCH /disruptions/:id"),
+
+  async list(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getDisruptionsService();
+        const result = await service.list(
+          clubId,
+          req.query as unknown as DisruptionsListQuery,
+        );
+        res.json(result);
+  },
+
+  async create(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getDisruptionsService();
+        const record = await service.create(
+          clubId,
+          actorId,
+          req.body as CreateDisruptionsInput,
+          req.requestId,
+        );
+        res.status(201).json({ data: record });
+  },
+
+  async get(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getDisruptionsService();
+        const record = await service.get(
+          clubId,
+          req.params.id as string,
+        );
+        res.json({ data: record });
+  },
+
+  async update(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getDisruptionsService();
+        const record = await service.update(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.body as UpdateDisruptionsInput,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
 };

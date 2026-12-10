@@ -1,12 +1,50 @@
-# cross-department-dependency-engine
+# cross department dependency engine — documentation
 
-Status: implemented (services, repositories, events, jobs, seeds, unit tests).
-Guide source: Navigation and section 3 (Dependencies).
+Backend module mounted at `/modules/cross-department-dependency-engine`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Shared workflow events | `/event-types` | `dep_event_types` | |
-| Departments affected by an event | `/dependency-rules` | `dep_dependency_rules` | |
-| Cross-department dependencies | `/dependencies` | `dep_dependencies` | |
-| Event dispatch | `/occurrences` | `dep_occurrences` | |
+## Contents
 
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [EventTypes workflow](workflows/event-types.md)
+- [DependencyRules workflow](workflows/dependency-rules.md)
+- [Dependencies workflow](workflows/dependencies.md)
+- [Occurrences workflow](workflows/occurrences.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

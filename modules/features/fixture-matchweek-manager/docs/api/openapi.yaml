@@ -1,0 +1,142 @@
+openapi: 3.0.3
+info:
+  title: fixture-matchweek-manager API
+  version: "1.0.0"
+paths:
+  /modules/fixture-matchweek-manager/competitions:
+    get:
+      summary: List competitions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create competitions
+      responses:
+        "201": { description: Created }
+  /modules/fixture-matchweek-manager/competitions/{id}:
+    get:
+      summary: Get competitions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update competitions
+      responses:
+        "200": { description: OK }
+  /modules/fixture-matchweek-manager/fixtures:
+    get:
+      summary: List fixtures
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create fixtures
+      responses:
+        "201": { description: Created }
+  /modules/fixture-matchweek-manager/fixtures/{id}:
+    get:
+      summary: Get fixtures
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update fixtures
+      responses:
+        "200": { description: OK }
+  /modules/fixture-matchweek-manager/matchweeks:
+    get:
+      summary: List matchweeks
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create matchweeks
+      responses:
+        "201": { description: Created }
+  /modules/fixture-matchweek-manager/matchweeks/{id}:
+    get:
+      summary: Get matchweeks
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update matchweeks
+      responses:
+        "200": { description: OK }
+  /modules/fixture-matchweek-manager/matchweek-tasks:
+    get:
+      summary: List matchweek-tasks
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create matchweek-tasks
+      responses:
+        "201": { description: Created }
+  /modules/fixture-matchweek-manager/matchweek-tasks/{id}:
+    get:
+      summary: Get matchweek-tasks
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update matchweek-tasks
+      responses:
+        "200": { description: OK }
+  /modules/fixture-matchweek-manager/kickoff-changes:
+    get:
+      summary: List kickoff-changes
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create kickoff-changes
+      responses:
+        "201": { description: Created }
+  /modules/fixture-matchweek-manager/kickoff-changes/{id}:
+    get:
+      summary: Get kickoff-changes
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update kickoff-changes
+      responses:
+        "200": { description: OK }
+  /modules/fixture-matchweek-manager/matchday-squads:
+    get:
+      summary: List matchday-squads
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create matchday-squads
+      responses:
+        "201": { description: Created }
+  /modules/fixture-matchweek-manager/matchday-squads/{id}:
+    get:
+      summary: Get matchday-squads
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update matchday-squads
+      responses:
+        "200": { description: OK }
+  /modules/fixture-matchweek-manager/matchday-squads/:id/approve:
+    post:
+      summary: matchday-squads action approve
+      responses:
+        "200": { description: OK }
+  /modules/fixture-matchweek-manager/matchday-squads/:id/reject:
+    post:
+      summary: matchday-squads action reject
+      responses:
+        "200": { description: OK }
+  /modules/fixture-matchweek-manager/match-reports:
+    get:
+      summary: List match-reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create match-reports
+      responses:
+        "201": { description: Created }
+  /modules/fixture-matchweek-manager/match-reports/{id}:
+    get:
+      summary: Get match-reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update match-reports
+      responses:
+        "200": { description: OK }
+components: {}

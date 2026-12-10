@@ -335,6 +335,17 @@ const outboxDispatch: DepartmentManagementJobTaskHandler =
       "events.outbox-dispatch:failed",
       result.failed,
     );
+    const foreign = await runtime.drainForeign();
+    reportCount(
+      ctx,
+      "events.outbox-dispatch:foreign_processed",
+      foreign.processed,
+    );
+    reportCount(
+      ctx,
+      "events.outbox-dispatch:foreign_failed",
+      foreign.failed,
+    );
   };
 
 // ---------------------------------------------------------------------------

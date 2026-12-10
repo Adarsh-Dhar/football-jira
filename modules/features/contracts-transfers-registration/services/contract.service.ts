@@ -1,0 +1,274 @@
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
+import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import {
+  ContractRepository,
+  toContract,
+} from "../repositories/contract.repository.ts";
+import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
+import {
+  contractNotFound,
+  contractInvalidTransition,
+} from "../errors/index.ts";
+import { invalidInput } from "../errors/index.ts";
+import { createContractEvent } from "../events/index.ts";
+import {
+  CONTRACT_STATUSES,
+  CONTRACT_STATUS_TRANSITIONS,
+  domainEventMeta,
+  isValidTransition,
+  paginatedResult,
+} from "../utils/index.ts";
+
+export interface ContractListQuery {
+  status?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CreateContractInput {
+  title: string;
+  playerId?: string;
+  startsOn?: string;
+  expiresOn?: string;
+  documentKey?: string;
+}
+
+export interface UpdateContractInput {
+  title?: string;
+  playerId?: string;
+  startsOn?: string;
+  expiresOn?: string;
+  documentKey?: string;
+  status?: string;
+}
+
+const EVENT_KEY_FOR: Record<
+  string,
+  "approved" | "activated" | "expired" | undefined
+> = {
+  approved: "approved",
+  active: "activated",
+  expired: "expired",
+};
+
+export class ContractService {
+  private readonly contracts: ContractRepository;
+
+  constructor(private readonly db: SqlClient) {
+    this.contracts = new ContractRepository(db);
+  }
+
+  async list(clubId: string, query: ContractListQuery) {
+    const page = query.page ?? 1;
+    const limit = query.pageSize ?? 25;
+
+    if (query.status && !CONTRACT_STATUSES.includes(query.status as never)) {
+      throw invalidInput(`Unknown contract status: ${query.status}`);
+    }
+
+    const { rows, total } = await this.contracts.list(clubId, {
+      status: query.status,
+      page,
+      limit,
+    });
+
+    return paginatedResult(rows.map(toContract), total, page, limit);
+  }
+
+  async get(clubId: string, contractId: string) {
+    const row = await this.contracts.findById(clubId, contractId);
+    if (!row) {
+      throw contractNotFound(contractId);
+    }
+    return toContract(row);
+  }
+
+  async create(
+    clubId: string,
+    actorId: string | undefined,
+    input: CreateContractInput,
+    correlationId?: string,
+  ) {
+    const contract = await withTransaction(this.db, async (tx) => {
+      const repo = new ContractRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const row = await repo.create({
+        clubId,
+        title: input.title,
+        playerId: input.playerId,
+        startsOn: input.startsOn,
+        expiresOn: input.expiresOn,
+        documentKey: input.documentKey,
+      });
+
+      await outbox.append(
+        createContractEvent(
+          "created",
+          toContract(row),
+          domainEventMeta(clubId, actorId, "contract", row.id, correlationId),
+        ),
+      );
+      return row;
+    });
+
+    return toContract(contract);
+  }
+
+  async update(
+    clubId: string,
+    actorId: string | undefined,
+    contractId: string,
+    fields: UpdateContractInput,
+    correlationId?: string,
+  ) {
+    const existing = await this.contracts.findById(clubId, contractId);
+    if (!existing) {
+      throw contractNotFound(contractId);
+    }
+
+    if (fields.status !== undefined) {
+      if (!CONTRACT_STATUSES.includes(fields.status as never)) {
+        throw invalidInput(`Unknown contract status: ${fields.status}`);
+      }
+      if (
+        !isValidTransition(
+          CONTRACT_STATUS_TRANSITIONS,
+          existing.status,
+          fields.status,
+        )
+      ) {
+        throw contractInvalidTransition({
+          from: existing.status,
+          to: fields.status,
+        });
+      }
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new ContractRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, contractId, {
+        title: fields.title,
+        playerId: fields.playerId,
+        startsOn: fields.startsOn,
+        expiresOn: fields.expiresOn,
+        documentKey: fields.documentKey,
+        status: fields.status,
+      });
+      if (!row) {
+        throw contractNotFound(contractId);
+      }
+
+      const meta = domainEventMeta(
+        clubId,
+        actorId,
+        "contract",
+        contractId,
+        correlationId,
+      );
+      const mapped = toContract(row);
+
+      if (fields.status && fields.status !== existing.status) {
+        const eventKey = EVENT_KEY_FOR[fields.status];
+        if (eventKey) {
+          await outbox.append(
+            createContractEvent(eventKey, mapped, {
+              ...meta,
+              causationId: meta.correlationId,
+            }),
+          );
+          return row;
+        }
+      }
+
+      await outbox.append(
+        createContractEvent(
+          "updated",
+          { contractId, changes: Object.keys(fields) },
+          meta,
+        ),
+      );
+
+      return row;
+    });
+
+    return toContract(updated);
+  }
+
+  /** Approve a draft contract (draft -> approved). */
+  async approve(
+    clubId: string,
+    actorId: string | undefined,
+    contractId: string,
+    correlationId?: string,
+  ) {
+    return this.transition(
+      clubId,
+      actorId,
+      contractId,
+      "approved",
+      "approved",
+      correlationId,
+    );
+  }
+
+  private async transition(
+    clubId: string,
+    actorId: string | undefined,
+    contractId: string,
+    targetStatus: string,
+    eventKey: "approved",
+    correlationId?: string,
+  ) {
+    const existing = await this.contracts.findById(clubId, contractId);
+    if (!existing) {
+      throw contractNotFound(contractId);
+    }
+    if (
+      !isValidTransition(
+        CONTRACT_STATUS_TRANSITIONS,
+        existing.status,
+        targetStatus,
+      )
+    ) {
+      throw contractInvalidTransition({
+        from: existing.status,
+        to: targetStatus,
+      });
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new ContractRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, contractId, {
+        status: targetStatus,
+      });
+      if (!row) {
+        throw contractNotFound(contractId);
+      }
+
+      await outbox.append(
+        createContractEvent(
+          eventKey,
+          toContract(row),
+          domainEventMeta(
+            clubId,
+            actorId,
+            "contract",
+            contractId,
+            correlationId,
+          ),
+        ),
+      );
+      return row;
+    });
+
+    return toContract(updated);
+  }
+}
+
+export async function getContractService(): Promise<ContractService> {
+  return new ContractService(await getDatabaseClient());
+}

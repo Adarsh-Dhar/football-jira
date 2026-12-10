@@ -6,6 +6,7 @@ import { EventOutboxRelay } from "./event-outbox.ts";
 import { PostgresEventOutboxRepository } from "../repositories/event-outbox.repository.ts";
 import { registerAuditHandler } from "./handlers/audit.handler.ts";
 import type { DepartmentDomainEvent } from "./event.types.ts";
+import { drainForeignOutboxes } from "./foreign-outbox.ts";
 
 /**
  * Builds the in-process event runtime used by the outbox
@@ -20,6 +21,10 @@ export function createDepartmentEventRuntime(db: SqlClient): {
   dispatchEvent: (
     event: DepartmentDomainEvent,
   ) => Promise<void>;
+  drainForeign: () => Promise<{
+    processed: number;
+    failed: number;
+  }>;
 } {
   const registry = new EventRegistry();
 
@@ -58,5 +63,6 @@ export function createDepartmentEventRuntime(db: SqlClient): {
     bus,
     relay,
     dispatchEvent: (event) => dispatcher.dispatch(event),
+    drainForeign: () => drainForeignOutboxes(db),
   };
 }

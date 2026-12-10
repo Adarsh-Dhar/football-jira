@@ -1,28 +1,58 @@
-# injury-management-rehabilitation
+# injury management rehabilitation — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 1 - Injury Management & Rehabilitation.
-Permission prefix: `injury.` (restricted resources use `injury.restricted.`).
+Backend module mounted at `/modules/injury-management-rehabilitation`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Injury registry; Injury reporting; Re-injury tracking | `/injuries` | `injury_injuries` | restricted |
-| Initial assessment coordination | `/assessments` | `injury_assessments` | restricted |
-| Treatment planning (link to medical platform) | `/treatment-plans` | `injury_treatment_plans` | restricted |
-| Rehabilitation plans | `/rehab-plans` | `injury_rehab_plans` | restricted |
-| Rehab schedules and attendance | `/rehab-sessions` | `injury_rehab_sessions` | restricted |
-| Recovery milestones | `/milestones` | `injury_milestones` | restricted |
-| Training restrictions | `/training-restrictions` | `injury_training_restrictions` |  |
-| Injury status / authorised availability | `/availability` | `injury_availability` |  |
-| Return-to-training stages | `/return-to-training` | `injury_return_to_training` |  |
-| Return-to-match medical clearance | `/clearances` | `injury_clearances` | restricted + approval |
-| Medical staff assignments | `/staff-assignments` | `injury_staff_assignments` | restricted |
-| Departmental injury reports | `/reports` | `injury_reports` |  |
+## Contents
 
-Also generated: `injury_audit_logs`, `injury_event_outbox`.
-
-## Notes
-
-Clinical diagnoses, confidential notes and treatment records live in the secured medical platform. This module stores references and workflow state only; only availability and training restrictions are visible to non-medical staff.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Injuries workflow](workflows/injuries.md)
+- [Assessments workflow](workflows/assessments.md)
+- [TreatmentPlans workflow](workflows/treatment-plans.md)
+- [RehabPlans workflow](workflows/rehab-plans.md)
+- [RehabSessions workflow](workflows/rehab-sessions.md)
+- [Milestones workflow](workflows/milestones.md)
+- [TrainingRestrictions workflow](workflows/training-restrictions.md)
+- [Availability workflow](workflows/availability.md)
+- [ReturnToTraining workflow](workflows/return-to-training.md)
+- [Clearances workflow](workflows/clearances.md)
+- [StaffAssignments workflow](workflows/staff-assignments.md)
+- [Reports workflow](workflows/reports.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

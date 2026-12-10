@@ -9,4 +9,6 @@ import { migration as m7 } from "./008_create_mktg_performance_reports.ts";
 import { migration as m8 } from "./009_create_mktg_audit_logs.ts";
 import { migration as m9 } from "./010_create_mktg_event_outbox.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9];
+import { migration as m11 } from "./011_extend_mktg_event_outbox.ts";
+
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m11];

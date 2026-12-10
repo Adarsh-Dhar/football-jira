@@ -1,29 +1,59 @@
-# player-relations-management
+# player relations management — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 9 - Player Relations & Management.
-Permission prefix: `rel.` (restricted resources use `rel.restricted.`).
+Backend module mounted at `/modules/player-relations-management`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| One-to-one manager meetings | `/meetings` | `rel_meetings` | restricted |
-| Performance feedback meetings | `/feedback-sessions` | `rel_feedback_sessions` | restricted |
-| Player concerns and requests | `/concerns-requests` | `rel_concerns_requests` | restricted |
-| Player grievances | `/grievances` | `rel_grievances` | restricted |
-| Captain and leadership group | `/leadership-group` | `rel_leadership_group` |  |
-| Development objectives | `/development-objectives` | `rel_development_objectives` |  |
-| Mentoring relationships | `/mentoring` | `rel_mentoring` |  |
-| Agent communication coordination | `/agent-communications` | `rel_agent_communications` | restricted |
-| Contract discussion scheduling | `/contract-discussions` | `rel_contract_discussions` | restricted |
-| Player satisfaction surveys (voluntary) | `/surveys` | `rel_surveys` |  |
-| Voluntary squad morale feedback | `/survey-responses` | `rel_survey_responses` | restricted |
-| Player recognition and rewards | `/recognitions` | `rel_recognitions` |  |
-| Exit interviews | `/exit-interviews` | `rel_exit_interviews` | restricted |
+## Contents
 
-Also generated: `rel_audit_logs`, `rel_event_outbox`.
-
-## Notes
-
-Access to personal discussions and grievances must be restricted to named individuals.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Meetings workflow](workflows/meetings.md)
+- [FeedbackSessions workflow](workflows/feedback-sessions.md)
+- [ConcernsRequests workflow](workflows/concerns-requests.md)
+- [Grievances workflow](workflows/grievances.md)
+- [LeadershipGroup workflow](workflows/leadership-group.md)
+- [DevelopmentObjectives workflow](workflows/development-objectives.md)
+- [Mentoring workflow](workflows/mentoring.md)
+- [AgentCommunications workflow](workflows/agent-communications.md)
+- [ContractDiscussions workflow](workflows/contract-discussions.md)
+- [Surveys workflow](workflows/surveys.md)
+- [SurveyResponses workflow](workflows/survey-responses.md)
+- [Recognitions workflow](workflows/recognitions.md)
+- [ExitInterviews workflow](workflows/exit-interviews.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

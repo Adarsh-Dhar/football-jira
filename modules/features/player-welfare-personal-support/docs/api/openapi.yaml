@@ -1,0 +1,222 @@
+openapi: 3.0.3
+info:
+  title: player-welfare-personal-support API
+  version: "1.0.0"
+paths:
+  /modules/player-welfare-personal-support/profiles:
+    get:
+      summary: List profiles
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create profiles
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/profiles/{id}:
+    get:
+      summary: Get profiles
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update profiles
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/check-ins:
+    get:
+      summary: List check-ins
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create check-ins
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/check-ins/{id}:
+    get:
+      summary: Get check-ins
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update check-ins
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/support-requests:
+    get:
+      summary: List support-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create support-requests
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/support-requests/{id}:
+    get:
+      summary: Get support-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update support-requests
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/counselling-appointments:
+    get:
+      summary: List counselling-appointments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create counselling-appointments
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/counselling-appointments/{id}:
+    get:
+      summary: Get counselling-appointments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update counselling-appointments
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/workload-concerns:
+    get:
+      summary: List workload-concerns
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create workload-concerns
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/workload-concerns/{id}:
+    get:
+      summary: Get workload-concerns
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update workload-concerns
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/family-support:
+    get:
+      summary: List family-support
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create family-support
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/family-support/{id}:
+    get:
+      summary: Get family-support
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update family-support
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/relocation-assistance:
+    get:
+      summary: List relocation-assistance
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create relocation-assistance
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/relocation-assistance/{id}:
+    get:
+      summary: Get relocation-assistance
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update relocation-assistance
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/language-support:
+    get:
+      summary: List language-support
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create language-support
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/language-support/{id}:
+    get:
+      summary: Get language-support
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update language-support
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/financial-education:
+    get:
+      summary: List financial-education
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create financial-education
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/financial-education/{id}:
+    get:
+      summary: Get financial-education
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update financial-education
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/career-development:
+    get:
+      summary: List career-development
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create career-development
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/career-development/{id}:
+    get:
+      summary: Get career-development
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update career-development
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/retirement-transition:
+    get:
+      summary: List retirement-transition
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create retirement-transition
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/retirement-transition/{id}:
+    get:
+      summary: Get retirement-transition
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update retirement-transition
+      responses:
+        "200": { description: OK }
+  /modules/player-welfare-personal-support/grievances:
+    get:
+      summary: List grievances
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create grievances
+      responses:
+        "201": { description: Created }
+  /modules/player-welfare-personal-support/grievances/{id}:
+    get:
+      summary: Get grievances
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update grievances
+      responses:
+        "200": { description: OK }
+components: {}

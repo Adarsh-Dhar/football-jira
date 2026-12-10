@@ -1,20 +1,54 @@
-# coaching-training-management
+# coaching training management — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Navigation 02 - Football (Coaching & Training).
-Permission prefix: `coach.` (restricted resources use `coach.restricted.`).
+Backend module mounted at `/modules/coaching-training-management`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Training sessions; Training cancelled | `/sessions` | `coach_sessions` |  |
-| Session preparation | `/session-plans` | `coach_session_plans` |  + approval |
-| Drill library | `/drills` | `coach_drills` |  |
-| Training attendance | `/attendance` | `coach_attendance` |  |
-| Training groups | `/training-groups` | `coach_training_groups` |  |
-| Coaching assignments | `/coach-assignments` | `coach_coach_assignments` |  |
-| Individual development | `/development-objectives` | `coach_development_objectives` |  |
-| Training programme planning | `/training-programmes` | `coach_training_programmes` |  |
+## Contents
 
-Also generated: `coach_audit_logs`, `coach_event_outbox`.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Sessions workflow](workflows/sessions.md)
+- [SessionPlans workflow](workflows/session-plans.md)
+- [Drills workflow](workflows/drills.md)
+- [Attendance workflow](workflows/attendance.md)
+- [TrainingGroups workflow](workflows/training-groups.md)
+- [CoachAssignments workflow](workflows/coach-assignments.md)
+- [DevelopmentObjectives workflow](workflows/development-objectives.md)
+- [TrainingProgrammes workflow](workflows/training-programmes.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

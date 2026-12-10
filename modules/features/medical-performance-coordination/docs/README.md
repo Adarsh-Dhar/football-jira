@@ -1,26 +1,56 @@
-# medical-performance-coordination
+# medical performance coordination — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Navigation 04 - Club Operations (Medical Operations).
-Permission prefix: `medp.` (restricted resources use `medp.restricted.`).
+Backend module mounted at `/modules/medical-performance-coordination`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Medical appointment scheduling (no clinical content) | `/appointments` | `medp_appointments` | restricted |
-| Medical staff rota | `/staff-rosters` | `medp_staff_rosters` |  |
-| Authorised availability received from medical system | `/availability-feed` | `medp_availability_feed` |  |
-| Medical assessment for signings / returns | `/clearance-requests` | `medp_clearance_requests` | restricted + approval |
-| Pre-season screening and fitness-test coordination | `/screening-schedules` | `medp_screening_schedules` |  |
-| Matchday medical cover | `/matchday-cover` | `medp_matchday_cover` |  |
-| Medical facility bookings | `/treatment-rooms` | `medp_treatment_rooms` |  |
-| Medical supplies inventory | `/supplies` | `medp_supplies` |  |
-| Links to the external medical platform | `/system-links` | `medp_system_links` | restricted |
-| Cross-department medical tasks | `/coordination-tasks` | `medp_coordination_tasks` |  |
+## Contents
 
-Also generated: `medp_audit_logs`, `medp_event_outbox`.
-
-## Notes
-
-No diagnoses or clinical notes are stored here. All clinical data stays in the secured medical platform.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Appointments workflow](workflows/appointments.md)
+- [StaffRosters workflow](workflows/staff-rosters.md)
+- [AvailabilityFeed workflow](workflows/availability-feed.md)
+- [ClearanceRequests workflow](workflows/clearance-requests.md)
+- [ScreeningSchedules workflow](workflows/screening-schedules.md)
+- [MatchdayCover workflow](workflows/matchday-cover.md)
+- [TreatmentRooms workflow](workflows/treatment-rooms.md)
+- [Supplies workflow](workflows/supplies.md)
+- [SystemLinks workflow](workflows/system-links.md)
+- [CoordinationTasks workflow](workflows/coordination-tasks.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

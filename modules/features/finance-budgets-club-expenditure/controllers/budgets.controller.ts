@@ -1,10 +1,91 @@
-import { pending } from "./pending.ts";
+import type { Request, Response } from "express";
+
+import { HttpError } from "../errors/app-error.ts";
+import { getBudgetsService } from "../services/index.ts";
+import type {
+  CreateBudgetsInput,
+  BudgetsListQuery,
+  UpdateBudgetsInput,
+} from "../services/index.ts";
+
+function context(req: Request): {
+  clubId: string;
+  actorId?: string;
+} {
+  if (!req.clubId) {
+    throw new HttpError(500, "Club context missing");
+  }
+  return { clubId: req.clubId, actorId: req.auth?.userId };
+}
 
 export const controller = {
-  list: pending("GET /budgets"),
-  create: pending("POST /budgets"),
-  get: pending("GET /budgets/:id"),
-  update: pending("PATCH /budgets/:id"),
-  approve: pending("POST /budgets/:id/approve"),
-  reject: pending("POST /budgets/:id/reject"),
+
+  async list(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getBudgetsService();
+        const result = await service.list(
+          clubId,
+          req.query as unknown as BudgetsListQuery,
+        );
+        res.json(result);
+  },
+
+  async create(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getBudgetsService();
+        const record = await service.create(
+          clubId,
+          actorId,
+          req.body as CreateBudgetsInput,
+          req.requestId,
+        );
+        res.status(201).json({ data: record });
+  },
+
+  async get(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getBudgetsService();
+        const record = await service.get(
+          clubId,
+          req.params.id as string,
+        );
+        res.json({ data: record });
+  },
+
+  async update(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getBudgetsService();
+        const record = await service.update(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.body as UpdateBudgetsInput,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
+
+  async approve(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getBudgetsService();
+        const record = await service.approve(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
+
+  async reject(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getBudgetsService();
+        const record = await service.reject(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
 };

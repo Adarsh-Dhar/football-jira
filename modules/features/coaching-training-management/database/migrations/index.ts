@@ -8,5 +8,7 @@ import { migration as m6 } from "./007_create_coach_development_objectives.ts";
 import { migration as m7 } from "./008_create_coach_training_programmes.ts";
 import { migration as m8 } from "./009_create_coach_audit_logs.ts";
 import { migration as m9 } from "./010_create_coach_event_outbox.ts";
+import { migration as m10 } from "./011_create_coach_reference_data.ts";
+import { migration as m11 } from "./012_extend_coach_event_outbox.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11];

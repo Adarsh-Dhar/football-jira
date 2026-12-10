@@ -12,6 +12,7 @@ import {
 } from "./job-helpers.ts";
 import { PostgresEventOutboxRepository } from "../repositories/event-outbox.repository.ts";
 import { EventOutboxRelay } from "../events/event-outbox.ts";
+import { drainForeignOutboxes } from "../events/foreign-outbox.ts";
 import type { ImpactDomainEvent } from "../events/event.types.ts";
 
 /**
@@ -172,6 +173,13 @@ const dispatchPending: ImpactJobTaskHandler = async (ctx) => {
     "outbox.dispatch-pending",
     result.processed,
   );
+  const foreign = await drainForeignOutboxes(db);
+  reportCount(ctx, "outbox.dispatch-pending:foreign_processed", foreign.processed);
+  if (foreign.failed > 0) {
+    ctx.logger.warn("outbox.dispatch-pending:foreign_failed", {
+      failed: foreign.failed,
+    });
+  }
   if (result.failed > 0) {
     ctx.logger.warn("outbox.dispatch-pending:failures", {
       failed: result.failed,

@@ -1,8 +1,67 @@
-import { pending } from "./pending.ts";
+import type { Request, Response } from "express";
+
+import { HttpError } from "../errors/app-error.ts";
+import { getPerformanceReviewsService } from "../services/index.ts";
+import type {
+  CreatePerformanceReviewsInput,
+  PerformanceReviewsListQuery,
+  UpdatePerformanceReviewsInput,
+} from "../services/index.ts";
+
+function context(req: Request): {
+  clubId: string;
+  actorId?: string;
+} {
+  if (!req.clubId) {
+    throw new HttpError(500, "Club context missing");
+  }
+  return { clubId: req.clubId, actorId: req.auth?.userId };
+}
 
 export const controller = {
-  list: pending("GET /performance-reviews"),
-  create: pending("POST /performance-reviews"),
-  get: pending("GET /performance-reviews/:id"),
-  update: pending("PATCH /performance-reviews/:id"),
+
+  async list(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getPerformanceReviewsService();
+        const result = await service.list(
+          clubId,
+          req.query as unknown as PerformanceReviewsListQuery,
+        );
+        res.json(result);
+  },
+
+  async create(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getPerformanceReviewsService();
+        const record = await service.create(
+          clubId,
+          actorId,
+          req.body as CreatePerformanceReviewsInput,
+          req.requestId,
+        );
+        res.status(201).json({ data: record });
+  },
+
+  async get(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getPerformanceReviewsService();
+        const record = await service.get(
+          clubId,
+          req.params.id as string,
+        );
+        res.json({ data: record });
+  },
+
+  async update(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getPerformanceReviewsService();
+        const record = await service.update(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.body as UpdatePerformanceReviewsInput,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
 };

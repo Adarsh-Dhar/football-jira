@@ -1,0 +1,93 @@
+openapi: 3.0.3
+info:
+  title: media-communications-management API
+  version: "1.0.0"
+paths:
+  /modules/media-communications-management/media-requests:
+    get:
+      summary: List media-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create media-requests
+      responses:
+        "201": { description: Created }
+  /modules/media-communications-management/media-requests/{id}:
+    get:
+      summary: Get media-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update media-requests
+      responses:
+        "200": { description: OK }
+  /modules/media-communications-management/media-requests/:id/approve:
+    post:
+      summary: media-requests action approve
+      responses:
+        "200": { description: OK }
+  /modules/media-communications-management/press-conferences:
+    get:
+      summary: List press-conferences
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create press-conferences
+      responses:
+        "201": { description: Created }
+  /modules/media-communications-management/press-conferences/{id}:
+    get:
+      summary: Get press-conferences
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update press-conferences
+      responses:
+        "200": { description: OK }
+  /modules/media-communications-management/accreditations:
+    get:
+      summary: List accreditations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create accreditations
+      responses:
+        "201": { description: Created }
+  /modules/media-communications-management/accreditations/{id}:
+    get:
+      summary: Get accreditations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update accreditations
+      responses:
+        "200": { description: OK }
+  /modules/media-communications-management/accreditations/:id/approve:
+    post:
+      summary: accreditations action approve
+      responses:
+        "200": { description: OK }
+  /modules/media-communications-management/statements:
+    get:
+      summary: List statements
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create statements
+      responses:
+        "201": { description: Created }
+  /modules/media-communications-management/statements/{id}:
+    get:
+      summary: Get statements
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update statements
+      responses:
+        "200": { description: OK }
+  /modules/media-communications-management/statements/:id/approve:
+    post:
+      summary: statements action approve
+      responses:
+        "200": { description: OK }
+components: {}

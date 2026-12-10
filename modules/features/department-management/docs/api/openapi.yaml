@@ -1,0 +1,96 @@
+openapi: 3.0.3
+info:
+  title: department-management API
+  version: "1.0.0"
+paths:
+  /modules/department-management/departments:
+    get:
+      summary: List departments
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create departments
+      responses:
+        "201": { description: Created }
+  /modules/department-management/departments/{id}:
+    get:
+      summary: Get departments
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update departments
+      responses:
+        "200": { description: OK }
+  /modules/department-management/members:
+    get:
+      summary: List members
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create members
+      responses:
+        "201": { description: Created }
+  /modules/department-management/members/{id}:
+    get:
+      summary: Get members
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update members
+      responses:
+        "200": { description: OK }
+  /modules/department-management/responsibilities:
+    get:
+      summary: List responsibilities
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create responsibilities
+      responses:
+        "201": { description: Created }
+  /modules/department-management/responsibilities/{id}:
+    get:
+      summary: Get responsibilities
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update responsibilities
+      responses:
+        "200": { description: OK }
+  /modules/department-management/objectives:
+    get:
+      summary: List objectives
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create objectives
+      responses:
+        "201": { description: Created }
+  /modules/department-management/objectives/{id}:
+    get:
+      summary: Get objectives
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update objectives
+      responses:
+        "200": { description: OK }
+  /modules/department-management/cross-department-requests:
+    get:
+      summary: List cross-department-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create cross-department-requests
+      responses:
+        "201": { description: Created }
+  /modules/department-management/cross-department-requests/{id}:
+    get:
+      summary: Get cross-department-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update cross-department-requests
+      responses:
+        "200": { description: OK }
+components: {}

@@ -1,0 +1,198 @@
+openapi: 3.0.3
+info:
+  title: tactical-strategy-decision-management API
+  version: "1.0.0"
+paths:
+  /modules/tactical-strategy-decision-management/game-plans:
+    get:
+      summary: List game-plans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create game-plans
+      responses:
+        "201": { description: Created }
+  /modules/tactical-strategy-decision-management/game-plans/{id}:
+    get:
+      summary: Get game-plans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update game-plans
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/game-plans/:id/approve:
+    post:
+      summary: game-plans action approve
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/game-plans/:id/reject:
+    post:
+      summary: game-plans action reject
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/formations:
+    get:
+      summary: List formations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create formations
+      responses:
+        "201": { description: Created }
+  /modules/tactical-strategy-decision-management/formations/{id}:
+    get:
+      summary: Get formations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update formations
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/set-pieces:
+    get:
+      summary: List set-pieces
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create set-pieces
+      responses:
+        "201": { description: Created }
+  /modules/tactical-strategy-decision-management/set-pieces/{id}:
+    get:
+      summary: Get set-pieces
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update set-pieces
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/opposition-analyses:
+    get:
+      summary: List opposition-analyses
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create opposition-analyses
+      responses:
+        "201": { description: Created }
+  /modules/tactical-strategy-decision-management/opposition-analyses/{id}:
+    get:
+      summary: Get opposition-analyses
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update opposition-analyses
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/player-roles:
+    get:
+      summary: List player-roles
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create player-roles
+      responses:
+        "201": { description: Created }
+  /modules/tactical-strategy-decision-management/player-roles/{id}:
+    get:
+      summary: Get player-roles
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update player-roles
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/lineups:
+    get:
+      summary: List lineups
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create lineups
+      responses:
+        "201": { description: Created }
+  /modules/tactical-strategy-decision-management/lineups/{id}:
+    get:
+      summary: Get lineups
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update lineups
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/lineups/:id/approve:
+    post:
+      summary: lineups action approve
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/lineups/:id/reject:
+    post:
+      summary: lineups action reject
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/video-sessions:
+    get:
+      summary: List video-sessions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create video-sessions
+      responses:
+        "201": { description: Created }
+  /modules/tactical-strategy-decision-management/video-sessions/{id}:
+    get:
+      summary: Get video-sessions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update video-sessions
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/decisions:
+    get:
+      summary: List decisions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create decisions
+      responses:
+        "201": { description: Created }
+  /modules/tactical-strategy-decision-management/decisions/{id}:
+    get:
+      summary: Get decisions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update decisions
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/decisions/:id/approve:
+    post:
+      summary: decisions action approve
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/decisions/:id/reject:
+    post:
+      summary: decisions action reject
+      responses:
+        "200": { description: OK }
+  /modules/tactical-strategy-decision-management/decision-options:
+    get:
+      summary: List decision-options
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create decision-options
+      responses:
+        "201": { description: Created }
+  /modules/tactical-strategy-decision-management/decision-options/{id}:
+    get:
+      summary: Get decision-options
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update decision-options
+      responses:
+        "200": { description: OK }
+components: {}

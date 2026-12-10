@@ -1,0 +1,180 @@
+openapi: 3.0.3
+info:
+  title: media-marketing-club-communications API
+  version: "1.0.0"
+paths:
+  /modules/media-marketing-club-communications/content-items:
+    get:
+      summary: List content-items
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create content-items
+      responses:
+        "201": { description: Created }
+  /modules/media-marketing-club-communications/content-items/{id}:
+    get:
+      summary: Get content-items
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update content-items
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/content-items/:id/approve:
+    post:
+      summary: content-items action approve
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/content-items/:id/publish:
+    post:
+      summary: content-items action publish
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/calendar-entries:
+    get:
+      summary: List calendar-entries
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create calendar-entries
+      responses:
+        "201": { description: Created }
+  /modules/media-marketing-club-communications/calendar-entries/{id}:
+    get:
+      summary: Get calendar-entries
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update calendar-entries
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/campaigns:
+    get:
+      summary: List campaigns
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create campaigns
+      responses:
+        "201": { description: Created }
+  /modules/media-marketing-club-communications/campaigns/{id}:
+    get:
+      summary: Get campaigns
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update campaigns
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/campaigns/:id/approve:
+    post:
+      summary: campaigns action approve
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/interviews:
+    get:
+      summary: List interviews
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create interviews
+      responses:
+        "201": { description: Created }
+  /modules/media-marketing-club-communications/interviews/{id}:
+    get:
+      summary: Get interviews
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update interviews
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/production-requests:
+    get:
+      summary: List production-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create production-requests
+      responses:
+        "201": { description: Created }
+  /modules/media-marketing-club-communications/production-requests/{id}:
+    get:
+      summary: Get production-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update production-requests
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/approvals:
+    get:
+      summary: List approvals
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create approvals
+      responses:
+        "201": { description: Created }
+  /modules/media-marketing-club-communications/approvals/{id}:
+    get:
+      summary: Get approvals
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update approvals
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/approvals/:id/approve:
+    post:
+      summary: approvals action approve
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/approvals/:id/reject:
+    post:
+      summary: approvals action reject
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/crisis-cases:
+    get:
+      summary: List crisis-cases
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create crisis-cases
+      responses:
+        "201": { description: Created }
+  /modules/media-marketing-club-communications/crisis-cases/{id}:
+    get:
+      summary: Get crisis-cases
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update crisis-cases
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/crisis-cases/:id/resolve:
+    post:
+      summary: crisis-cases action resolve
+      responses:
+        "200": { description: OK }
+  /modules/media-marketing-club-communications/performance-reports:
+    get:
+      summary: List performance-reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create performance-reports
+      responses:
+        "201": { description: Created }
+  /modules/media-marketing-club-communications/performance-reports/{id}:
+    get:
+      summary: Get performance-reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update performance-reports
+      responses:
+        "200": { description: OK }
+components: {}

@@ -1,0 +1,240 @@
+openapi: 3.0.3
+info:
+  title: player-relations-management API
+  version: "1.0.0"
+paths:
+  /modules/player-relations-management/meetings:
+    get:
+      summary: List meetings
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create meetings
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/meetings/{id}:
+    get:
+      summary: Get meetings
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update meetings
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/feedback-sessions:
+    get:
+      summary: List feedback-sessions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create feedback-sessions
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/feedback-sessions/{id}:
+    get:
+      summary: Get feedback-sessions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update feedback-sessions
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/concerns-requests:
+    get:
+      summary: List concerns-requests
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create concerns-requests
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/concerns-requests/{id}:
+    get:
+      summary: Get concerns-requests
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update concerns-requests
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/grievances:
+    get:
+      summary: List grievances
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create grievances
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/grievances/{id}:
+    get:
+      summary: Get grievances
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update grievances
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/leadership-group:
+    get:
+      summary: List leadership-group
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create leadership-group
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/leadership-group/{id}:
+    get:
+      summary: Get leadership-group
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update leadership-group
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/development-objectives:
+    get:
+      summary: List development-objectives
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create development-objectives
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/development-objectives/{id}:
+    get:
+      summary: Get development-objectives
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update development-objectives
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/mentoring:
+    get:
+      summary: List mentoring
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create mentoring
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/mentoring/{id}:
+    get:
+      summary: Get mentoring
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update mentoring
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/agent-communications:
+    get:
+      summary: List agent-communications
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create agent-communications
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/agent-communications/{id}:
+    get:
+      summary: Get agent-communications
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update agent-communications
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/contract-discussions:
+    get:
+      summary: List contract-discussions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create contract-discussions
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/contract-discussions/{id}:
+    get:
+      summary: Get contract-discussions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update contract-discussions
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/surveys:
+    get:
+      summary: List surveys
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create surveys
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/surveys/{id}:
+    get:
+      summary: Get surveys
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update surveys
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/survey-responses:
+    get:
+      summary: List survey-responses
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create survey-responses
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/survey-responses/{id}:
+    get:
+      summary: Get survey-responses
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update survey-responses
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/recognitions:
+    get:
+      summary: List recognitions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create recognitions
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/recognitions/{id}:
+    get:
+      summary: Get recognitions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update recognitions
+      responses:
+        "200": { description: OK }
+  /modules/player-relations-management/exit-interviews:
+    get:
+      summary: List exit-interviews
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create exit-interviews
+      responses:
+        "201": { description: Created }
+  /modules/player-relations-management/exit-interviews/{id}:
+    get:
+      summary: Get exit-interviews
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update exit-interviews
+      responses:
+        "200": { description: OK }
+components: {}

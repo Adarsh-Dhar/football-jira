@@ -1,8 +1,67 @@
-import { pending } from "./pending.ts";
+import type { Request, Response } from "express";
+
+import { HttpError } from "../errors/app-error.ts";
+import { getRoomAllocationsService } from "../services/index.ts";
+import type {
+  CreateRoomAllocationsInput,
+  RoomAllocationsListQuery,
+  UpdateRoomAllocationsInput,
+} from "../services/index.ts";
+
+function context(req: Request): {
+  clubId: string;
+  actorId?: string;
+} {
+  if (!req.clubId) {
+    throw new HttpError(500, "Club context missing");
+  }
+  return { clubId: req.clubId, actorId: req.auth?.userId };
+}
 
 export const controller = {
-  list: pending("GET /room-allocations"),
-  create: pending("POST /room-allocations"),
-  get: pending("GET /room-allocations/:id"),
-  update: pending("PATCH /room-allocations/:id"),
+
+  async list(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getRoomAllocationsService();
+        const result = await service.list(
+          clubId,
+          req.query as unknown as RoomAllocationsListQuery,
+        );
+        res.json(result);
+  },
+
+  async create(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getRoomAllocationsService();
+        const record = await service.create(
+          clubId,
+          actorId,
+          req.body as CreateRoomAllocationsInput,
+          req.requestId,
+        );
+        res.status(201).json({ data: record });
+  },
+
+  async get(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getRoomAllocationsService();
+        const record = await service.get(
+          clubId,
+          req.params.id as string,
+        );
+        res.json({ data: record });
+  },
+
+  async update(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getRoomAllocationsService();
+        const record = await service.update(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.body as UpdateRoomAllocationsInput,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
 };

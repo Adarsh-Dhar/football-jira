@@ -1,0 +1,196 @@
+openapi: 3.0.3
+info:
+  title: match-officials-competition-administration API
+  version: "1.0.0"
+paths:
+  /modules/match-officials-competition-administration/competition-registrations:
+    get:
+      summary: List competition-registrations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create competition-registrations
+      responses:
+        "201": { description: Created }
+  /modules/match-officials-competition-administration/competition-registrations/{id}:
+    get:
+      summary: Get competition-registrations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update competition-registrations
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/match-officials:
+    get:
+      summary: List match-officials
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create match-officials
+      responses:
+        "201": { description: Created }
+  /modules/match-officials-competition-administration/match-officials/{id}:
+    get:
+      summary: Get match-officials
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update match-officials
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/correspondence:
+    get:
+      summary: List correspondence
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create correspondence
+      responses:
+        "201": { description: Created }
+  /modules/match-officials-competition-administration/correspondence/{id}:
+    get:
+      summary: Get correspondence
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update correspondence
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/match-documents:
+    get:
+      summary: List match-documents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create match-documents
+      responses:
+        "201": { description: Created }
+  /modules/match-officials-competition-administration/match-documents/{id}:
+    get:
+      summary: Get match-documents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update match-documents
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/competition-rules:
+    get:
+      summary: List competition-rules
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create competition-rules
+      responses:
+        "201": { description: Created }
+  /modules/match-officials-competition-administration/competition-rules/{id}:
+    get:
+      summary: Get competition-rules
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update competition-rules
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/competition-rules/:id/approve:
+    post:
+      summary: competition-rules action approve
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/competition-rules/:id/reject:
+    post:
+      summary: competition-rules action reject
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/disciplinary-notices:
+    get:
+      summary: List disciplinary-notices
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create disciplinary-notices
+      responses:
+        "201": { description: Created }
+  /modules/match-officials-competition-administration/disciplinary-notices/{id}:
+    get:
+      summary: Get disciplinary-notices
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update disciplinary-notices
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/appeal-deadlines:
+    get:
+      summary: List appeal-deadlines
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create appeal-deadlines
+      responses:
+        "201": { description: Created }
+  /modules/match-officials-competition-administration/appeal-deadlines/{id}:
+    get:
+      summary: Get appeal-deadlines
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update appeal-deadlines
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/eligibility-checks:
+    get:
+      summary: List eligibility-checks
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create eligibility-checks
+      responses:
+        "201": { description: Created }
+  /modules/match-officials-competition-administration/eligibility-checks/{id}:
+    get:
+      summary: Get eligibility-checks
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update eligibility-checks
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/deadlines:
+    get:
+      summary: List deadlines
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create deadlines
+      responses:
+        "201": { description: Created }
+  /modules/match-officials-competition-administration/deadlines/{id}:
+    get:
+      summary: Get deadlines
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update deadlines
+      responses:
+        "200": { description: OK }
+  /modules/match-officials-competition-administration/admin-reports:
+    get:
+      summary: List admin-reports
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create admin-reports
+      responses:
+        "201": { description: Created }
+  /modules/match-officials-competition-administration/admin-reports/{id}:
+    get:
+      summary: Get admin-reports
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update admin-reports
+      responses:
+        "200": { description: OK }
+components: {}

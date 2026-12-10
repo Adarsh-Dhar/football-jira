@@ -1,0 +1,183 @@
+openapi: 3.0.3
+info:
+  title: contracts-transfers-registration API
+  version: "1.0.0"
+paths:
+  /modules/contracts-transfers-registration/contracts:
+    get:
+      summary: List contracts
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create contracts
+      responses:
+        "201": { description: Created }
+  /modules/contracts-transfers-registration/contracts/{id}:
+    get:
+      summary: Get contracts
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update contracts
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/contracts/:id/approve:
+    post:
+      summary: contracts action approve
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/renewals:
+    get:
+      summary: List renewals
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create renewals
+      responses:
+        "201": { description: Created }
+  /modules/contracts-transfers-registration/renewals/{id}:
+    get:
+      summary: Get renewals
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update renewals
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/loans:
+    get:
+      summary: List loans
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create loans
+      responses:
+        "201": { description: Created }
+  /modules/contracts-transfers-registration/loans/{id}:
+    get:
+      summary: Get loans
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update loans
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/transfers:
+    get:
+      summary: List transfers
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create transfers
+      responses:
+        "201": { description: Created }
+  /modules/contracts-transfers-registration/transfers/{id}:
+    get:
+      summary: Get transfers
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update transfers
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/transfers/:id/approve:
+    post:
+      summary: transfers action approve
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/registrations:
+    get:
+      summary: List registrations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create registrations
+      responses:
+        "201": { description: Created }
+  /modules/contracts-transfers-registration/registrations/{id}:
+    get:
+      summary: Get registrations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update registrations
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/registrations/:id/submit:
+    post:
+      summary: registrations action submit
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/transfer-windows:
+    get:
+      summary: List transfer-windows
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create transfer-windows
+      responses:
+        "201": { description: Created }
+  /modules/contracts-transfers-registration/transfer-windows/{id}:
+    get:
+      summary: Get transfer-windows
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update transfer-windows
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/agents:
+    get:
+      summary: List agents
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create agents
+      responses:
+        "201": { description: Created }
+  /modules/contracts-transfers-registration/agents/{id}:
+    get:
+      summary: Get agents
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update agents
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/obligations:
+    get:
+      summary: List obligations
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create obligations
+      responses:
+        "201": { description: Created }
+  /modules/contracts-transfers-registration/obligations/{id}:
+    get:
+      summary: Get obligations
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update obligations
+      responses:
+        "200": { description: OK }
+  /modules/contracts-transfers-registration/work-permits:
+    get:
+      summary: List work-permits
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create work-permits
+      responses:
+        "201": { description: Created }
+  /modules/contracts-transfers-registration/work-permits/{id}:
+    get:
+      summary: Get work-permits
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update work-permits
+      responses:
+        "200": { description: OK }
+components: {}

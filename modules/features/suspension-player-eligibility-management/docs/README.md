@@ -1,25 +1,55 @@
-# suspension-player-eligibility-management
+# suspension player eligibility management — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 2 - Suspension & Player Eligibility.
-Permission prefix: `elig.` (restricted resources use `elig.restricted.`).
+Backend module mounted at `/modules/suspension-player-eligibility-management`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Yellow and red card tracking | `/card-events` | `elig_card_events` |  |
-| Configurable, versioned accumulation rules | `/threshold-rules` | `elig_threshold_rules` |  + approval |
-| Suspension calculation, history and served | `/suspensions` | `elig_suspensions` |  |
-| Suspension calendar | `/suspension-matches` | `elig_suspension_matches` |  |
-| Appeal management | `/appeals` | `elig_appeals` |  |
-| Competition eligibility before a fixture | `/eligibility-checks` | `elig_eligibility_checks` |  |
-| Club-imposed restrictions (separate from official) | `/internal-restrictions` | `elig_internal_restrictions` | restricted + approval |
-| Warn when an ineligible player is selected | `/squad-alerts` | `elig_squad_alerts` |  |
-| Squad eligibility reports | `/reports` | `elig_reports` |  |
+## Contents
 
-Also generated: `elig_audit_logs`, `elig_event_outbox`.
-
-## Notes
-
-Competition regulations differ, so thresholds and ban lengths come from versioned rule records, not hard-coded logic.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [CardEvents workflow](workflows/card-events.md)
+- [ThresholdRules workflow](workflows/threshold-rules.md)
+- [Suspensions workflow](workflows/suspensions.md)
+- [SuspensionMatches workflow](workflows/suspension-matches.md)
+- [Appeals workflow](workflows/appeals.md)
+- [EligibilityChecks workflow](workflows/eligibility-checks.md)
+- [InternalRestrictions workflow](workflows/internal-restrictions.md)
+- [SquadAlerts workflow](workflows/squad-alerts.md)
+- [Reports workflow](workflows/reports.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

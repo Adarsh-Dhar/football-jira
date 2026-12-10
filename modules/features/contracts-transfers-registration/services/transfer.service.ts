@@ -1,0 +1,302 @@
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
+import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import {
+  TransferRepository,
+  toTransfer,
+} from "../repositories/transfer.repository.ts";
+import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
+import {
+  transferNotFound,
+  transferInvalidTransition,
+} from "../errors/index.ts";
+import { invalidInput } from "../errors/index.ts";
+import { createTransferEvent } from "../events/index.ts";
+import { createDomainEvent } from "../events/event.types.ts";
+import { CTR_EVENT_NAMES } from "../events/event-names.ts";
+import {
+  TRANSFER_STATUSES,
+  TRANSFER_STATUS_TRANSITIONS,
+  domainEventMeta,
+  isValidTransition,
+  paginatedResult,
+} from "../utils/index.ts";
+
+export interface TransferListQuery {
+  status?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CreateTransferInput {
+  title: string;
+  playerId?: string;
+  otherClub?: string;
+  direction?: string;
+  windowId?: string;
+}
+
+export interface UpdateTransferInput {
+  title?: string;
+  playerId?: string;
+  otherClub?: string;
+  direction?: string;
+  windowId?: string;
+  status?: string;
+}
+
+const EVENT_KEY_FOR: Record<
+  string,
+  "approved" | "completed" | "cancelled" | undefined
+> = {
+  approved: "approved",
+  completed: "completed",
+  cancelled: "cancelled",
+};
+
+/**
+ * Squad availability contract: a completed transfer in which
+ * the player leaves the club marks them unavailable to squad
+ * selection. `direction` is free text; outgoing transfers are
+ * recognised by out/sale/release wording.
+ */
+function isOutgoing(direction: string | null | undefined): boolean {
+  return /out|sale|release/i.test(direction ?? "");
+}
+
+export class TransferService {
+  private readonly transfers: TransferRepository;
+
+  constructor(private readonly db: SqlClient) {
+    this.transfers = new TransferRepository(db);
+  }
+
+  async list(clubId: string, query: TransferListQuery) {
+    const page = query.page ?? 1;
+    const limit = query.pageSize ?? 25;
+
+    if (query.status && !TRANSFER_STATUSES.includes(query.status as never)) {
+      throw invalidInput(`Unknown transfer status: ${query.status}`);
+    }
+
+    const { rows, total } = await this.transfers.list(clubId, {
+      status: query.status,
+      page,
+      limit,
+    });
+
+    return paginatedResult(rows.map(toTransfer), total, page, limit);
+  }
+
+  async get(clubId: string, transferId: string) {
+    const row = await this.transfers.findById(clubId, transferId);
+    if (!row) {
+      throw transferNotFound(transferId);
+    }
+    return toTransfer(row);
+  }
+
+  async create(
+    clubId: string,
+    actorId: string | undefined,
+    input: CreateTransferInput,
+    correlationId?: string,
+  ) {
+    const transfer = await withTransaction(this.db, async (tx) => {
+      const repo = new TransferRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const row = await repo.create({
+        clubId,
+        title: input.title,
+        playerId: input.playerId,
+        otherClub: input.otherClub,
+        direction: input.direction,
+        windowId: input.windowId,
+      });
+
+      await outbox.append(
+        createTransferEvent(
+          "created",
+          toTransfer(row),
+          domainEventMeta(clubId, actorId, "transfer", row.id, correlationId),
+        ),
+      );
+      return row;
+    });
+
+    return toTransfer(transfer);
+  }
+
+  async update(
+    clubId: string,
+    actorId: string | undefined,
+    transferId: string,
+    fields: UpdateTransferInput,
+    correlationId?: string,
+  ) {
+    const existing = await this.transfers.findById(clubId, transferId);
+    if (!existing) {
+      throw transferNotFound(transferId);
+    }
+
+    if (fields.status !== undefined) {
+      if (!TRANSFER_STATUSES.includes(fields.status as never)) {
+        throw invalidInput(`Unknown transfer status: ${fields.status}`);
+      }
+      if (
+        !isValidTransition(
+          TRANSFER_STATUS_TRANSITIONS,
+          existing.status,
+          fields.status,
+        )
+      ) {
+        throw transferInvalidTransition({
+          from: existing.status,
+          to: fields.status,
+        });
+      }
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new TransferRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, transferId, {
+        title: fields.title,
+        playerId: fields.playerId,
+        otherClub: fields.otherClub,
+        direction: fields.direction,
+        windowId: fields.windowId,
+        status: fields.status,
+      });
+      if (!row) {
+        throw transferNotFound(transferId);
+      }
+
+      const meta = domainEventMeta(
+        clubId,
+        actorId,
+        "transfer",
+        transferId,
+        correlationId,
+      );
+      const mapped = toTransfer(row);
+      const statusChanged =
+        fields.status !== undefined &&
+        fields.status !== existing.status;
+
+      if (statusChanged) {
+        const eventKey = EVENT_KEY_FOR[fields.status!];
+        if (eventKey) {
+          await outbox.append(
+            createTransferEvent(eventKey, mapped, {
+              ...meta,
+              causationId: meta.correlationId,
+            }),
+          );
+        }
+
+        // Squad availability contract: an outgoing completed
+        // transfer releases the player from the squad.
+        const direction = fields.direction ?? existing.direction;
+        const playerId = mapped.playerId ?? row.player_id ?? undefined;
+        if (
+          fields.status === "completed" &&
+          isOutgoing(direction) &&
+          playerId
+        ) {
+          await outbox.append(
+            createDomainEvent(
+              CTR_EVENT_NAMES.squadSignals.playerReleased,
+              {
+                transferId: row.id,
+                playerId,
+                direction: direction ?? null,
+                otherClub: mapped.otherClub,
+              },
+              {
+                ...meta,
+                aggregateType: "player",
+                aggregateId: playerId,
+                causationId: meta.correlationId,
+              },
+            ),
+          );
+        }
+
+        if (eventKey) {
+          return row;
+        }
+      }
+
+      await outbox.append(
+        createTransferEvent(
+          "updated",
+          { transferId, changes: Object.keys(fields) },
+          meta,
+        ),
+      );
+
+      return row;
+    });
+
+    return toTransfer(updated);
+  }
+
+  /** Approve a negotiating transfer (negotiating -> approved). */
+  async approve(
+    clubId: string,
+    actorId: string | undefined,
+    transferId: string,
+    correlationId?: string,
+  ) {
+    const existing = await this.transfers.findById(clubId, transferId);
+    if (!existing) {
+      throw transferNotFound(transferId);
+    }
+    if (
+      !isValidTransition(
+        TRANSFER_STATUS_TRANSITIONS,
+        existing.status,
+        "approved",
+      )
+    ) {
+      throw transferInvalidTransition({
+        from: existing.status,
+        to: "approved",
+      });
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new TransferRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, transferId, {
+        status: "approved",
+      });
+      if (!row) {
+        throw transferNotFound(transferId);
+      }
+
+      await outbox.append(
+        createTransferEvent(
+          "approved",
+          toTransfer(row),
+          domainEventMeta(
+            clubId,
+            actorId,
+            "transfer",
+            transferId,
+            correlationId,
+          ),
+        ),
+      );
+      return row;
+    });
+
+    return toTransfer(updated);
+  }
+}
+
+export async function getTransferService(): Promise<TransferService> {
+  return new TransferService(await getDatabaseClient());
+}

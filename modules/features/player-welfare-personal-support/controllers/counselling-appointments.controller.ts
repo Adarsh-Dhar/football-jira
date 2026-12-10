@@ -1,8 +1,67 @@
-import { pending } from "./pending.ts";
+import type { Request, Response } from "express";
+
+import { HttpError } from "../errors/app-error.ts";
+import { getCounsellingAppointmentsService } from "../services/index.ts";
+import type {
+  CreateCounsellingAppointmentsInput,
+  CounsellingAppointmentsListQuery,
+  UpdateCounsellingAppointmentsInput,
+} from "../services/index.ts";
+
+function context(req: Request): {
+  clubId: string;
+  actorId?: string;
+} {
+  if (!req.clubId) {
+    throw new HttpError(500, "Club context missing");
+  }
+  return { clubId: req.clubId, actorId: req.auth?.userId };
+}
 
 export const controller = {
-  list: pending("GET /counselling-appointments"),
-  create: pending("POST /counselling-appointments"),
-  get: pending("GET /counselling-appointments/:id"),
-  update: pending("PATCH /counselling-appointments/:id"),
+
+  async list(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getCounsellingAppointmentsService();
+        const result = await service.list(
+          clubId,
+          req.query as unknown as CounsellingAppointmentsListQuery,
+        );
+        res.json(result);
+  },
+
+  async create(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getCounsellingAppointmentsService();
+        const record = await service.create(
+          clubId,
+          actorId,
+          req.body as CreateCounsellingAppointmentsInput,
+          req.requestId,
+        );
+        res.status(201).json({ data: record });
+  },
+
+  async get(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getCounsellingAppointmentsService();
+        const record = await service.get(
+          clubId,
+          req.params.id as string,
+        );
+        res.json({ data: record });
+  },
+
+  async update(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getCounsellingAppointmentsService();
+        const record = await service.update(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.body as UpdateCounsellingAppointmentsInput,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
 };

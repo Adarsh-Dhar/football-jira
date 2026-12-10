@@ -9,5 +9,7 @@ import { migration as m7 } from "./008_create_tact_decisions.ts";
 import { migration as m8 } from "./009_create_tact_decision_options.ts";
 import { migration as m9 } from "./010_create_tact_audit_logs.ts";
 import { migration as m10 } from "./011_create_tact_event_outbox.ts";
+import { migration as m11 } from "./012_extend_tact_event_outbox.ts";
+import { migration as m12 } from "./013_create_tact_reference_data.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12];

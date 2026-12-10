@@ -1,0 +1,75 @@
+openapi: 3.0.3
+info:
+  title: ai-manager-automation API
+  version: "1.0.0"
+paths:
+  /modules/ai-manager-automation/automation-rules:
+    get:
+      summary: List automation-rules
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create automation-rules
+      responses:
+        "201": { description: Created }
+  /modules/ai-manager-automation/automation-rules/{id}:
+    get:
+      summary: Get automation-rules
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update automation-rules
+      responses:
+        "200": { description: OK }
+  /modules/ai-manager-automation/automation-rules/:id/approve:
+    post:
+      summary: automation-rules action approve
+      responses:
+        "200": { description: OK }
+  /modules/ai-manager-automation/workflow-runs:
+    get:
+      summary: List workflow-runs
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create workflow-runs
+      responses:
+        "201": { description: Created }
+  /modules/ai-manager-automation/workflow-runs/{id}:
+    get:
+      summary: Get workflow-runs
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update workflow-runs
+      responses:
+        "200": { description: OK }
+  /modules/ai-manager-automation/proposed-actions:
+    get:
+      summary: List proposed-actions
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create proposed-actions
+      responses:
+        "201": { description: Created }
+  /modules/ai-manager-automation/proposed-actions/{id}:
+    get:
+      summary: Get proposed-actions
+      responses:
+        "200": { description: OK }
+    patch:
+      summary: Update proposed-actions
+      responses:
+        "200": { description: OK }
+  /modules/ai-manager-automation/proposed-actions/:id/approve:
+    post:
+      summary: proposed-actions action approve
+      responses:
+        "200": { description: OK }
+  /modules/ai-manager-automation/proposed-actions/:id/reject:
+    post:
+      summary: proposed-actions action reject
+      responses:
+        "200": { description: OK }
+components: {}

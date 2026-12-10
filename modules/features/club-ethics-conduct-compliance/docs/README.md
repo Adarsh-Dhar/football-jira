@@ -1,28 +1,58 @@
-# club-ethics-conduct-compliance
+# club ethics conduct compliance — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 7 - Club Ethics, Conduct & Compliance.
-Permission prefix: `ethics.` (restricted resources use `ethics.restricted.`).
+Backend module mounted at `/modules/club-ethics-conduct-compliance`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Code of conduct; Player/Staff ethics; Anti-discrimination; Betting; Confidentiality | `/policies` | `ethics_policies` |  + approval |
-| Policy acknowledgement | `/acknowledgements` | `ethics_acknowledgements` |  |
-| Conflicts of interest | `/declarations` | `ethics_declarations` | restricted |
-| Gifts and hospitality | `/gifts-hospitality` | `ethics_gifts_hospitality` |  + approval |
-| Whistleblowing - protected channel | `/whistleblowing-reports` | `ethics_whistleblowing_reports` | restricted |
-| Investigations - restricted case management | `/investigations` | `ethics_investigations` | restricted |
-| Safeguarding; Anti-harassment | `/safeguarding-cases` | `ethics_safeguarding_cases` | restricted |
-| Match integrity; Anti-bribery; Anti-doping workflow | `/integrity-reports` | `ethics_integrity_reports` | restricted |
-| Ethics training; Anti-doping education | `/training-courses` | `ethics_training_courses` |  |
-| Mandatory education completion | `/training-completions` | `ethics_training_completions` |  |
-| Compliance audits | `/audits` | `ethics_audits` |  |
-| Outstanding audit actions | `/audit-actions` | `ethics_audit_actions` |  |
+## Contents
 
-Also generated: `ethics_audit_logs`, `ethics_event_outbox`.
-
-## Notes
-
-Whistleblowing, safeguarding, investigations and integrity cases are restricted and must have independent reporting routes. The manager must NOT automatically hold these permissions.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Policies workflow](workflows/policies.md)
+- [Acknowledgements workflow](workflows/acknowledgements.md)
+- [Declarations workflow](workflows/declarations.md)
+- [GiftsHospitality workflow](workflows/gifts-hospitality.md)
+- [WhistleblowingReports workflow](workflows/whistleblowing-reports.md)
+- [Investigations workflow](workflows/investigations.md)
+- [SafeguardingCases workflow](workflows/safeguarding-cases.md)
+- [IntegrityReports workflow](workflows/integrity-reports.md)
+- [TrainingCourses workflow](workflows/training-courses.md)
+- [TrainingCompletions workflow](workflows/training-completions.md)
+- [Audits workflow](workflows/audits.md)
+- [AuditActions workflow](workflows/audit-actions.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)

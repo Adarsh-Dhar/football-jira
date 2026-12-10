@@ -1,0 +1,185 @@
+import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import { databaseError } from "../errors/index.ts";
+
+export interface ScoutingAssignmentsRow {
+  id: string;
+  club_id: string;
+  title: string;
+  scout_id: string | null;
+  target_id: string | null;
+  fixture_id: string | null;
+  due_on: string | null;
+  status: string;
+  created_at: string | Date;
+  updated_at: string | Date;
+}
+
+export interface ScoutingAssignmentsListOptions {
+  status?: string;
+  page: number;
+  limit: number;
+}
+
+function iso(value: string | Date | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  return value instanceof Date
+    ? value.toISOString()
+    : String(value);
+}
+
+export function toScoutingAssignments(row: ScoutingAssignmentsRow) {
+  return {
+    id: row.id,
+    clubId: row.club_id,
+    title: row.title ?? undefined,
+    scoutId: row.scout_id ?? undefined,
+    targetId: row.target_id ?? undefined,
+    fixtureId: row.fixture_id ?? undefined,
+    dueOn: row.due_on ?? undefined,
+    status: row.status,
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+export type ScoutingAssignments = ReturnType<typeof toScoutingAssignments>;
+
+export class ScoutingAssignmentsRepository {
+  constructor(private readonly db: SqlClient) {}
+
+  async create(input: {
+    clubId: string;
+    title: string;
+    scoutId?: string;
+    targetId?: string;
+    fixtureId?: string;
+    dueOn?: string;
+  }): Promise<ScoutingAssignmentsRow> {
+    const result = await this.db.query<ScoutingAssignmentsRow>(
+      `INSERT INTO recruit_scouting_assignments
+         (club_id, title, scout_id, target_id, fixture_id, due_on)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [
+        input.clubId,
+        input.title,
+        input.scoutId,
+        input.targetId,
+        input.fixtureId,
+        input.dueOn,
+      ],
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      throw databaseError("Failed to create scouting-assignments record");
+    }
+    return row;
+  }
+
+  async findById(
+    clubId: string,
+    scouting_assignmentsId: string,
+  ): Promise<ScoutingAssignmentsRow | null> {
+    const result = await this.db.query<ScoutingAssignmentsRow>(
+      `SELECT * FROM recruit_scouting_assignments
+       WHERE club_id = $1 AND id = $2`,
+      [clubId, scouting_assignmentsId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async list(
+    clubId: string,
+    options: ScoutingAssignmentsListOptions,
+  ): Promise<{ rows: ScoutingAssignmentsRow[]; total: number }> {
+    const limit = options.limit;
+    const offset = (options.page - 1) * options.limit;
+
+    const conditions = ["r.club_id = $1"];
+    const params: unknown[] = [clubId];
+    if (options.status !== undefined) {
+      conditions.push(`r.status = $${params.length + 1}`);
+      params.push(options.status);
+    }
+    const where = conditions.join(" AND ");
+
+    const [rowsResult, countResult] = await Promise.all([
+      this.db.query<ScoutingAssignmentsRow>(
+        `SELECT r.* FROM recruit_scouting_assignments r
+         WHERE ${where}
+         ORDER BY r.created_at DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset],
+      ),
+      this.db.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM recruit_scouting_assignments r
+         WHERE ${where}`,
+        params,
+      ),
+    ]);
+
+    return {
+      rows: rowsResult.rows,
+      total: Number(countResult.rows[0]?.count ?? 0),
+    };
+  }
+
+  async update(
+    clubId: string,
+    scouting_assignmentsId: string,
+    fields: {
+      title?: string;
+      scoutId?: string;
+      targetId?: string;
+      fixtureId?: string;
+      dueOn?: string;
+      status?: string;
+    },
+  ): Promise<ScoutingAssignmentsRow | null> {
+    const sets: string[] = [];
+    const params: unknown[] = [clubId, scouting_assignmentsId];
+
+    const push = (column: string, value: unknown) => {
+      params.push(value);
+      sets.push(`${column} = $${params.length}`);
+    };
+
+    if (fields.title !== undefined) {
+      push("title", fields.title);
+    }
+    if (fields.scoutId !== undefined) {
+      push("scout_id", fields.scoutId);
+    }
+    if (fields.targetId !== undefined) {
+      push("target_id", fields.targetId);
+    }
+    if (fields.fixtureId !== undefined) {
+      push("fixture_id", fields.fixtureId);
+    }
+    if (fields.dueOn !== undefined) {
+      push("due_on", fields.dueOn);
+    }
+    if (fields.status !== undefined) {
+      push("status", fields.status);
+    }
+
+    if (sets.length === 0) {
+      return this.findById(clubId, scouting_assignmentsId);
+    }
+
+    push("updated_at", new Date().toISOString());
+
+    const result = await this.db.query<ScoutingAssignmentsRow>(
+      `UPDATE recruit_scouting_assignments
+       SET ${sets.join(", ")}
+       WHERE club_id = $1 AND id = $2
+       RETURNING *`,
+      params,
+    );
+
+    return result.rows[0] ?? null;
+  }
+}

@@ -6,9 +6,12 @@ export const createSchema = z.strictObject({
   effectiveFrom: z.iso.date().optional(),
   expectedReturnOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["current", "superseded"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["current", "superseded"]).optional(),
+  playerId: z.uuid().optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

@@ -1,28 +1,58 @@
-# player-welfare-personal-support
+# player welfare personal support — documentation
 
-Status: scaffold (all endpoints return 501).
-Guide source: Section 4 - Player Welfare & Personal Support.
-Permission prefix: `welf.` (restricted resources use `welf.restricted.`).
+Backend module mounted at `/modules/player-welfare-personal-support`.
 
-| Guide item | Route | Table | Access |
-|---|---|---|---|
-| Player welfare profiles (authorised support information) | `/profiles` | `welf_profiles` | restricted |
-| Regular welfare check-ins | `/check-ins` | `welf_check_ins` | restricted |
-| Confidential support requests | `/support-requests` | `welf_support_requests` | restricted |
-| Counselling appointment coordination (booking only) | `/counselling-appointments` | `welf_counselling_appointments` | restricted |
-| Flag concerns for authorised professionals | `/workload-concerns` | `welf_workload_concerns` | restricted |
-| Family-related assistance | `/family-support` | `welf_family_support` | restricted |
-| Relocation for new players | `/relocation-assistance` | `welf_relocation_assistance` |  |
-| Language assistance | `/language-support` | `welf_language_support` |  |
-| Financial education sessions | `/financial-education` | `welf_financial_education` |  |
-| Career and personal development planning | `/career-development` | `welf_career_development` |  |
-| Retirement transition support | `/retirement-transition` | `welf_retirement_transition` | restricted |
-| Confidential player complaints | `/grievances` | `welf_grievances` | restricted |
+## Contents
 
-Also generated: `welf_audit_logs`, `welf_event_outbox`.
-
-## Notes
-
-Sensitive welfare and counselling records live in restricted specialist systems; this module coordinates access and scheduling only.
-
-Not built: services, repositories, jobs, events, integrations, tests.
+- [Module overview](module-overview.md)
+- [Architecture](architecture.md)
+- [Authentication](api/authentication.md)
+- [Error responses](api/error-responses.md)
+- [Pagination](api/pagination.md)
+- [Response format](api/response-format.md)
+- [OpenAPI specification](api/openapi.yaml)
+- [Data dictionary](database/data-dictionary.md)
+- [Database schema](database/database-schema.md)
+- [Entity relationships](database/entity-relationships.md)
+- [Migrations](database/migrations.md)
+- [Event catalogue](events/event-catalogue.md)
+- [Event envelope](events/event-envelope.md)
+- [Event handlers](events/event-handlers.md)
+- [Outbox pattern](events/outbox-pattern.md)
+- [Job catalogue](jobs/job-catalogue.md)
+- [Scheduling](jobs/scheduling.md)
+- [Retry policy](jobs/retry-policy.md)
+- [Failure handling](jobs/failure-handling.md)
+- [Integration setup](integrations/integration-setup.md)
+- [Environment setup](operations/environment-setup.md)
+- [Deployment](operations/deployment.md)
+- [Monitoring](operations/monitoring.md)
+- [Troubleshooting](operations/troubleshooting.md)
+- [Backup & recovery](operations/backup-recovery.md)
+- [Data retention](operations/data-retention.md)
+- [Authentication & authorization](security/authentication.md)
+- [Authorization model](security/authorization.md)
+- [Audit logging](security/audit-logging.md)
+- [Data protection](security/data-protection.md)
+- [Permissions matrix](security/permissions-matrix.md)
+- [Testing strategy](testing/testing-strategy.md)
+- [Unit testing](testing/unit-testing.md)
+- [Integration testing](testing/integration-testing.md)
+- [API testing](testing/api-testing.md)
+- [Security testing](testing/security-testing.md)
+- [Profiles workflow](workflows/profiles.md)
+- [CheckIns workflow](workflows/check-ins.md)
+- [SupportRequests workflow](workflows/support-requests.md)
+- [CounsellingAppointments workflow](workflows/counselling-appointments.md)
+- [WorkloadConcerns workflow](workflows/workload-concerns.md)
+- [FamilySupport workflow](workflows/family-support.md)
+- [RelocationAssistance workflow](workflows/relocation-assistance.md)
+- [LanguageSupport workflow](workflows/language-support.md)
+- [FinancialEducation workflow](workflows/financial-education.md)
+- [CareerDevelopment workflow](workflows/career-development.md)
+- [RetirementTransition workflow](workflows/retirement-transition.md)
+- [Grievances workflow](workflows/grievances.md)
+- [database choice](decisions/001-database-choice.md)
+- [authentication architecture](decisions/002-authentication-architecture.md)
+- [event architecture](decisions/003-event-architecture.md)
+- [integration architecture](decisions/004-integration-architecture.md)
