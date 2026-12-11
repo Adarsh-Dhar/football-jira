@@ -9,6 +9,15 @@
 // events, migrations, tests and docs all live inside it.
 import express from "express";
 import "./dev-auth.ts";
+import {
+  devJobLogger,
+  registerDevJobs,
+  type DevJobSystem,
+} from "./dev-jobs.ts";
+import {
+  ClubJobScheduler,
+  scheduledClubIds,
+} from "./club-job-scheduler.ts";
 import academyYouthDevelopment, {
   configureAcademyAccess,
 } from "./features/academy-youth-development/index.ts";
@@ -366,70 +375,90 @@ const server = app.listen(PORT, () => {
 const academyJobs =
   database && process.env.ACADEMY_JOBS_ENABLED !== "false"
     ? createAcademyJobSystem(academyJobHandlers, {
-        logger: console,
+        logger: devJobLogger,
       })
     : null;
-academyJobs?.start();
-if (academyJobs) {
-  console.log("Academy job system started (incl. outbox relay)");
-}
+// Per-module schedulers are not started directly: they run jobs
+// without a tenant context and see zero rows under RLS. The central
+// ClubJobScheduler below runs every job once per configured club.
 
 // Every other module's scheduled jobs (stale-record reviews,
 // outbox dispatch, audit-log reviews, ...) run the same way.
 // Each module's integrations.outbox-dispatch job drains its own
 // <prefix>_event_outbox every minute. Set MODULES_JOBS_ENABLED=false
 // to disable in tests or one-off scripts.
-const moduleJobSystems =
+const moduleJobSystems: Array<[string, DevJobSystem]> =
   database && process.env.MODULES_JOBS_ENABLED !== "false"
     ? [
-        createAiopsJobSystem(aiopsJobHandlers, { logger: console }),
-        createAutomJobSystem(automJobHandlers, { logger: console }),
-        createChangeImpactEngineJobSystem(impactJobHandlers, { logger: console }),
-        createClubCommandCentreJobSystem(commandCentreJobHandlers, { logger: console }),
-        createEthicsJobSystem(ethicsJobHandlers, { logger: console }),
-        createCeventJobSystem(ceventJobHandlers, { logger: console }),
-        createSopJobSystem(sopJobHandlers, { logger: console }),
-        createGovJobSystem(govJobHandlers, { logger: console }),
-        createCoachingTrainingJobSystem(coachingTrainingJobHandlers, { logger: console }),
-        createCommsJobSystem(commsJobHandlers, { logger: console }),
-        createCtrJobSystem(ctrJobHandlers, { logger: console }),
-        createDependencyEngineJobSystem(dependencyEngineJobHandlers, { logger: console }),
-        createDepartmentManagementJobSystem(departmentManagementJobHandlers, { logger: console }),
-        createFacJobSystem(facJobHandlers, { logger: console }),
-        createFinJobSystem(finJobHandlers, { logger: console }),
-        createFixtureMatchweekJobSystem(fixtureMatchweekJobHandlers, { logger: console }),
-        createInjuryManagementJobSystem(injuryManagementJobHandlers, { logger: console }),
-        createKitJobSystem(kitJobHandlers, { logger: console }),
-        createCompJobSystem(compJobHandlers, { logger: console }),
-        createMdayJobSystem(mdayJobHandlers, { logger: console }),
-        createMediaJobSystem(mediaJobHandlers, { logger: console }),
-        createMktgJobSystem(mktgJobHandlers, { logger: console }),
-        createMedicalPerformanceJobSystem(medicalPerformanceJobHandlers, { logger: console }),
-        createNutrJobSystem(nutrJobHandlers, { logger: console }),
-        createDiscJobSystem(discJobHandlers, { logger: console }),
-        createPerfSportsScienceJobSystem(perfSportsScienceJobHandlers, { logger: console }),
-        createPprJobSystem(pprJobHandlers, { logger: console }),
-        createRelJobSystem(relJobHandlers, { logger: console }),
-        createWelfJobSystem(welfJobHandlers, { logger: console }),
-        createRecruitJobSystem(recruitJobHandlers, { logger: console }),
-        createSeasonJobSystem(seasonJobHandlers, { logger: console }),
-        createSecJobSystem(secJobHandlers, { logger: console }),
-        createSquadJobSystem(squadJobHandlers, { logger: console }),
-        createHrJobSystem(hrJobHandlers, { logger: console }),
-        createEligJobSystem(eligJobHandlers, { logger: console }),
-        createTactJobSystem(tactJobHandlers, { logger: console }),
-        createCultureJobSystem(cultureJobHandlers, { logger: console }),
-        createAccomJobSystem(accomJobHandlers, { logger: console }),
-        createLogiJobSystem(logiJobHandlers, { logger: console }),
+        ["ai-football-operations-intelligence", createAiopsJobSystem(aiopsJobHandlers, { logger: devJobLogger })],
+        ["ai-manager-automation", createAutomJobSystem(automJobHandlers, { logger: devJobLogger })],
+        ["change-impact-engine", createChangeImpactEngineJobSystem(impactJobHandlers, { logger: devJobLogger })],
+        ["club-command-centre", createClubCommandCentreJobSystem(commandCentreJobHandlers, { logger: devJobLogger })],
+        ["club-ethics-conduct-compliance", createEthicsJobSystem(ethicsJobHandlers, { logger: devJobLogger })],
+        ["club-events-hospitality-community-engagement", createCeventJobSystem(ceventJobHandlers, { logger: devJobLogger })],
+        ["club-knowledge-standard-operating-procedures", createSopJobSystem(sopJobHandlers, { logger: devJobLogger })],
+        ["club-structure-hierarchy-governance", createGovJobSystem(govJobHandlers, { logger: devJobLogger })],
+        ["coaching-training-management", createCoachingTrainingJobSystem(coachingTrainingJobHandlers, { logger: devJobLogger })],
+        ["communication-internal-collaboration", createCommsJobSystem(commsJobHandlers, { logger: devJobLogger })],
+        ["contracts-transfers-registration", createCtrJobSystem(ctrJobHandlers, { logger: devJobLogger })],
+        ["cross-department-dependency-engine", createDependencyEngineJobSystem(dependencyEngineJobHandlers, { logger: devJobLogger })],
+        ["department-management", createDepartmentManagementJobSystem(departmentManagementJobHandlers, { logger: devJobLogger })],
+        ["facilities-infrastructure-maintenance", createFacJobSystem(facJobHandlers, { logger: devJobLogger })],
+        ["finance-budgets-club-expenditure", createFinJobSystem(finJobHandlers, { logger: devJobLogger })],
+        ["fixture-matchweek-manager", createFixtureMatchweekJobSystem(fixtureMatchweekJobHandlers, { logger: devJobLogger })],
+        ["injury-management-rehabilitation", createInjuryManagementJobSystem(injuryManagementJobHandlers, { logger: devJobLogger })],
+        ["kit-equipment-management", createKitJobSystem(kitJobHandlers, { logger: devJobLogger })],
+        ["match-officials-competition-administration", createCompJobSystem(compJobHandlers, { logger: devJobLogger })],
+        ["matchday-operations-incident-centre", createMdayJobSystem(mdayJobHandlers, { logger: devJobLogger })],
+        ["media-communications-management", createMediaJobSystem(mediaJobHandlers, { logger: devJobLogger })],
+        ["media-marketing-club-communications", createMktgJobSystem(mktgJobHandlers, { logger: devJobLogger })],
+        ["medical-performance-coordination", createMedicalPerformanceJobSystem(medicalPerformanceJobHandlers, { logger: devJobLogger })],
+        ["nutrition-catering-management", createNutrJobSystem(nutrJobHandlers, { logger: devJobLogger })],
+        ["player-discipline-fines-behaviour-management", createDiscJobSystem(discJobHandlers, { logger: devJobLogger })],
+        ["player-performance-sports-science", createPerfSportsScienceJobSystem(perfSportsScienceJobHandlers, { logger: devJobLogger })],
+        ["player-pr-personal-branding-reputation", createPprJobSystem(pprJobHandlers, { logger: devJobLogger })],
+        ["player-relations-management", createRelJobSystem(relJobHandlers, { logger: devJobLogger })],
+        ["player-welfare-personal-support", createWelfJobSystem(welfJobHandlers, { logger: devJobLogger })],
+        ["recruitment-scouting-talent-identification", createRecruitJobSystem(recruitJobHandlers, { logger: devJobLogger })],
+        ["season-planning-long-term-strategy", createSeasonJobSystem(seasonJobHandlers, { logger: devJobLogger })],
+        ["security-safety-risk-management", createSecJobSystem(secJobHandlers, { logger: devJobLogger })],
+        ["squad-player-coordination", createSquadJobSystem(squadJobHandlers, { logger: devJobLogger })],
+        ["staff-management-human-resources", createHrJobSystem(hrJobHandlers, { logger: devJobLogger })],
+        ["suspension-player-eligibility-management", createEligJobSystem(eligJobHandlers, { logger: devJobLogger })],
+        ["tactical-strategy-decision-management", createTactJobSystem(tactJobHandlers, { logger: devJobLogger })],
+        ["team-culture-social-activities-team-bonding", createCultureJobSystem(cultureJobHandlers, { logger: devJobLogger })],
+        ["travel-accommodation-relocation", createAccomJobSystem(accomJobHandlers, { logger: devJobLogger })],
+        ["travel-logistics-management", createLogiJobSystem(logiJobHandlers, { logger: devJobLogger })],
       ]
     : [];
-for (const jobs of moduleJobSystems) {
-  jobs.start();
+
+// Module name -> job system, for the dev-only /dev/jobs endpoints.
+const devJobSystems = new Map<string, DevJobSystem>();
+if (academyJobs) {
+  devJobSystems.set("academy-youth-development", academyJobs);
+}
+for (const [name, jobs] of moduleJobSystems) {
+  devJobSystems.set(name, jobs);
 }
 if (moduleJobSystems.length > 0) {
   console.log(
-    `Module job systems started (${moduleJobSystems.length} modules)`,
+    `Module job systems registered (${moduleJobSystems.length} modules)`,
   );
+}
+
+// Scheduled jobs run once for the club inside runWithClubContext so
+// RLS sees app.club_id. The club id comes from CLUB_ID (see
+// club-job-scheduler.ts); the per-module JobScheduler classes are
+// left for tests and single-tenant use.
+const clubJobScheduler =
+  database && devJobSystems.size > 0
+    ? new ClubJobScheduler(devJobSystems, scheduledClubIds(), {
+        logger: devJobLogger,
+      })
+    : null;
+clubJobScheduler?.start();
+if (process.env.NODE_ENV !== "production" && devJobSystems.size > 0) {
+  registerDevJobs(app, devJobSystems);
 }
 
 // Low-latency outbox drain: the integrations.outbox-dispatch job
@@ -477,7 +506,7 @@ async function shutdown(signal: string): Promise<void> {
   console.log(`${signal} received, shutting down`);
   server.close(async () => {
     academyJobs?.stop();
-    for (const jobs of moduleJobSystems) jobs.stop();
+    clubJobScheduler?.stop();
     if (outboxRelayTimer) clearInterval(outboxRelayTimer);
     await closeDatabase();
     await database?.close();

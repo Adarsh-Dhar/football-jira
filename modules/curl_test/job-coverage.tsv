@@ -1,0 +1,609 @@
+module	job	status	findings_seeded	findings_aged	verdict
+academy-youth-development	players.player-status-sync	success	1	1	fires (seeded)
+academy-youth-development	players.age-group-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	players.player-record-review	success	1	1	fires (seeded)
+academy-youth-development	players.inactive-player-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	players.player-history-archive	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	guardians.guardian-consent-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	guardians.consent-expiry-check	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	guardians.pending-guardian-verification	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	guardians.guardian-contact-review	success	1	1	fires (seeded)
+academy-youth-development	teams.age-group-transition	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	teams.team-roster-reconciliation	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	teams.team-assignment-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	teams.season-rollover	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	coaches.qualification-expiry-check	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	coaches.safeguarding-training-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	coaches.dbs-renewal-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	coaches.coach-assignment-review	success	1	1	fires (seeded)
+academy-youth-development	training.upcoming-training-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	training.training-session-preparation	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	training.training-session-cancellation	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	training.missing-training-plan	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	training.incomplete-session-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	attendance.attendance-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	attendance.missing-attendance-detection	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	attendance.repeated-absence-alert	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	attendance.attendance-summary	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	attendance.attendance-reconciliation	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	development.development-review-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	development.overdue-development-goals	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	development.development-plan-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	development.player-progression-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	development.assessment-due-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	trials.upcoming-trial-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	trials.trial-feedback-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	trials.incomplete-trial-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	trials.trial-outcome-followup	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	registrations.registration-expiry-check	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	registrations.registration-renewal-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	registrations.incomplete-registration-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	registrations.external-registration-sync	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	registrations.registration-reconciliation	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	contracts.contract-expiry-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	contracts.contract-renewal-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	contracts.pending-signature-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	contracts.contract-status-reconciliation	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	pathways.progression-eligibility-check	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	pathways.transition-review-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	pathways.pathway-milestone-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	safeguarding.safeguarding-review-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	safeguarding.safeguarding-escalation	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	safeguarding.safeguarding-deadline-monitor	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	documents.document-expiry-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	documents.document-expiry-check	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	documents.document-processing	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	documents.document-verification-sync	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	documents.temporary-file-cleanup	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	events.upcoming-event-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	events.event-participant-reminder	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	events.event-calendar-sync	success	5	5	fires (seeded)
+academy-youth-development	notifications.notification-dispatch	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	notifications.notification-retry	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	notifications.notification-digest	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	integrations.integration-sync	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	integrations.integration-health-check	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	integrations.webhook-retry	success	3	3	fires (seeded)
+academy-youth-development	integrations.failed-integration-recovery	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	integrations.stale-token-check	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	integrations.outbox-dispatch	success	41	3	fires (seeded)
+academy-youth-development	reports.academy-report-generation	success	1	1	fires (seeded)
+academy-youth-development	reports.scheduled-report-delivery	success	1	1	fires (seeded)
+academy-youth-development	reports.player-report-generation	success	1	1	fires (seeded)
+academy-youth-development	reports.team-report-generation	success	1	1	fires (seeded)
+academy-youth-development	education.commitment-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	education.enrollment-status-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	scholarships.expiry-check	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	scholarships.application-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	placements.end-date-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	placements.pending-approval-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	fixtures.upcoming-fixture-reminder	success	1	1	fires (seeded)
+academy-youth-development	fixtures.stale-fixture-review	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	maintenance.audit-retention	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	maintenance.data-retention	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	maintenance.expired-idempotency-cleanup	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	maintenance.failed-job-cleanup	success	0	0	NOT TRIGGERED - needs specific data
+academy-youth-development	maintenance.integration-log-cleanup	success	0	0	NOT TRIGGERED - needs specific data
+ai-manager-automation	automation-rules.stale-record-review	success	0	1	fires only after aging
+ai-manager-automation	proposed-actions.stale-record-review	success	0	1	fires only after aging
+ai-manager-automation	workflow-runs.stale-record-review	success	0	1	fires only after aging
+ai-manager-automation	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+ai-manager-automation	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+ai-manager-automation	maintenance.audit-log-review	success	9	0	fires (seeded)
+club-command-centre	briefings.upcoming-briefing-reminder	success	0	0	NOT TRIGGERED - needs specific data
+club-command-centre	briefings.stale-draft-review	success	0	1	fires only after aging
+club-command-centre	calendar.upcoming-event-reminder	success	0	0	NOT TRIGGERED - needs specific data
+club-command-centre	calendar.stale-event-review	success	0	0	NOT TRIGGERED - needs specific data
+club-command-centre	notifications.unread-digest	success	1	1	fires (seeded)
+club-command-centre	notifications.dismissed-cleanup	success	0	0	NOT TRIGGERED - needs specific data
+club-command-centre	kpis.target-review	success	0	0	NOT TRIGGERED - needs specific data
+club-command-centre	kpis.stale-kpi-review	success	0	1	fires only after aging
+club-command-centre	widgets.disabled-widget-review	success	0	0	NOT TRIGGERED - needs specific data
+club-command-centre	reports.requested-report-processing	success	0	0	NOT TRIGGERED - needs specific data
+club-command-centre	reports.failed-report-review	success	1	1	fires (seeded)
+club-command-centre	maintenance.outbox-dispatch	success	120	53	fires (seeded)
+club-command-centre	maintenance.audit-retention	success	0	0	NOT TRIGGERED - needs specific data
+club-command-centre	maintenance.event-outbox-cleanup	success	0	0	outbox - empty is correct
+club-events-hospitality-community-engagement	appearances.stale-record-review	success	0	1	fires only after aging
+club-events-hospitality-community-engagement	event-reports.stale-record-review	success	0	1	fires only after aging
+club-events-hospitality-community-engagement	events.stale-record-review	success	0	1	fires only after aging
+club-events-hospitality-community-engagement	expenditure.record-count	success	1	1	fires (seeded)
+club-events-hospitality-community-engagement	guests.stale-record-review	success	0	1	fires only after aging
+club-events-hospitality-community-engagement	hospitality-packages.stale-record-review	success	0	1	fires only after aging
+club-events-hospitality-community-engagement	partners.stale-record-review	success	0	1	fires only after aging
+club-events-hospitality-community-engagement	registrations.stale-record-review	success	0	1	fires only after aging
+club-events-hospitality-community-engagement	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+club-events-hospitality-community-engagement	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+club-events-hospitality-community-engagement	maintenance.audit-log-review	success	24	0	fires (seeded)
+club-structure-hierarchy-governance	board-reports.stale-record-review	success	0	1	fires only after aging
+club-structure-hierarchy-governance	decision-rights.record-count	success	1	1	fires (seeded)
+club-structure-hierarchy-governance	delegations.stale-record-review	success	0	1	fires only after aging
+club-structure-hierarchy-governance	governance-calendar.stale-record-review	success	0	1	fires only after aging
+club-structure-hierarchy-governance	org-changes.record-count	success	1	1	fires (seeded)
+club-structure-hierarchy-governance	organisation-units.stale-record-review	success	0	1	fires only after aging
+club-structure-hierarchy-governance	policies.stale-record-review	success	0	1	fires only after aging
+club-structure-hierarchy-governance	raci-assignments.record-count	success	1	1	fires (seeded)
+club-structure-hierarchy-governance	role-assignments.stale-record-review	success	0	1	fires only after aging
+club-structure-hierarchy-governance	roles.stale-record-review	success	0	1	fires only after aging
+club-structure-hierarchy-governance	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+club-structure-hierarchy-governance	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+club-structure-hierarchy-governance	maintenance.audit-log-review	success	30	0	fires (seeded)
+communication-internal-collaboration	acknowledgements.stale-record-review	success	0	1	fires only after aging
+communication-internal-collaboration	action-items.stale-record-review	success	0	1	fires only after aging
+communication-internal-collaboration	announcements.stale-record-review	success	0	1	fires only after aging
+communication-internal-collaboration	escalations.stale-record-review	success	0	1	fires only after aging
+communication-internal-collaboration	meetings.stale-record-review	success	0	1	fires only after aging
+communication-internal-collaboration	message-threads.stale-record-review	success	0	1	fires only after aging
+communication-internal-collaboration	shared-documents.stale-record-review	success	0	1	fires only after aging
+communication-internal-collaboration	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+communication-internal-collaboration	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+communication-internal-collaboration	maintenance.audit-log-review	success	21	0	fires (seeded)
+cross-department-dependency-engine	event-types.catalog-review	success	0	0	NOT TRIGGERED - needs specific data
+cross-department-dependency-engine	event-types.duplicate-event-key	success	0	0	NOT TRIGGERED - needs specific data
+cross-department-dependency-engine	dependency-rules.draft-review	success	0	1	fires only after aging
+cross-department-dependency-engine	dependency-rules.orphaned-event-type	success	0	0	NOT TRIGGERED - needs specific data
+cross-department-dependency-engine	dependencies.stale-waiting-review	success	0	1	fires only after aging
+cross-department-dependency-engine	dependencies.blocked-escalation	success	0	0	NOT TRIGGERED - needs specific data
+cross-department-dependency-engine	dependencies.status-reconciliation	success	1	1	fires (seeded)
+cross-department-dependency-engine	occurrences.pending-dispatch	success	0	0	NOT TRIGGERED - needs specific data
+cross-department-dependency-engine	occurrences.failed-retry	success	0	0	NOT TRIGGERED - needs specific data
+cross-department-dependency-engine	occurrences.backlog-monitor	success	0	0	NOT TRIGGERED - needs specific data
+cross-department-dependency-engine	integrations.outbox-dispatch	success	0	0	outbox - empty is correct
+cross-department-dependency-engine	integrations.outbox-health	success	0	0	outbox - empty is correct
+cross-department-dependency-engine	maintenance.audit-retention	success	0	0	NOT TRIGGERED - needs specific data
+cross-department-dependency-engine	maintenance.stale-occurrence-review	success	0	0	NOT TRIGGERED - needs specific data
+facilities-infrastructure-maintenance	assets.stale-record-review	success	0	1	fires only after aging
+facilities-infrastructure-maintenance	bookings.stale-record-review	success	0	1	fires only after aging
+facilities-infrastructure-maintenance	cleaning-schedules.stale-record-review	success	0	1	fires only after aging
+facilities-infrastructure-maintenance	contractors.stale-record-review	success	0	1	fires only after aging
+facilities-infrastructure-maintenance	facilities.stale-record-review	success	0	1	fires only after aging
+facilities-infrastructure-maintenance	incidents.stale-record-review	success	0	1	fires only after aging
+facilities-infrastructure-maintenance	inspections.stale-record-review	success	0	1	fires only after aging
+facilities-infrastructure-maintenance	maintenance-schedules.stale-record-review	success	0	1	fires only after aging
+facilities-infrastructure-maintenance	repair-requests.stale-record-review	success	0	1	fires only after aging
+facilities-infrastructure-maintenance	vehicles.stale-record-review	success	0	1	fires only after aging
+facilities-infrastructure-maintenance	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+facilities-infrastructure-maintenance	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+facilities-infrastructure-maintenance	maintenance.audit-log-review	success	30	0	fires (seeded)
+fixture-matchweek-manager	competitions.calendar-review	success	10	10	fires (seeded)
+fixture-matchweek-manager	competitions.season-rollover-review	success	0	0	NOT TRIGGERED - needs specific data
+fixture-matchweek-manager	fixtures.upcoming-fixture-reminder	success	1	1	fires (seeded)
+fixture-matchweek-manager	fixtures.stale-fixture-review	success	0	0	NOT TRIGGERED - needs specific data
+fixture-matchweek-manager	fixtures.postponed-fixture-review	success	0	0	NOT TRIGGERED - needs specific data
+fixture-matchweek-manager	matchweeks.upcoming-matchweek	success	10	10	fires (seeded)
+fixture-matchweek-manager	matchweeks.unclosed-matchweek	success	0	0	NOT TRIGGERED - needs specific data
+fixture-matchweek-manager	matchweek-tasks.due-soon	success	0	0	NOT TRIGGERED - needs specific data
+fixture-matchweek-manager	matchweek-tasks.overdue	success	0	0	NOT TRIGGERED - needs specific data
+fixture-matchweek-manager	kickoff-changes.pending-review	success	9	9	fires (seeded)
+fixture-matchweek-manager	kickoff-changes.stale-proposal	success	0	9	fires only after aging
+fixture-matchweek-manager	matchday-squads.pending-approval	success	0	0	NOT TRIGGERED - needs specific data
+fixture-matchweek-manager	matchday-squads.unsubmitted-selection	success	1	1	fires (seeded)
+fixture-matchweek-manager	match-reports.missing-final	success	0	0	NOT TRIGGERED - needs specific data
+fixture-matchweek-manager	match-reports.draft-review	success	0	0	NOT TRIGGERED - needs specific data
+fixture-matchweek-manager	maintenance.outbox-backlog	success	6	0	fires (seeded)
+fixture-matchweek-manager	maintenance.outbox-dispatch	success	33	0	fires (seeded)
+fixture-matchweek-manager	maintenance.audit-log-review	success	122	0	fires (seeded)
+kit-equipment-management	issues.stale-record-review	success	0	1	fires only after aging
+kit-equipment-management	items.stale-record-review	success	0	1	fires only after aging
+kit-equipment-management	laundry-batches.stale-record-review	success	0	1	fires only after aging
+kit-equipment-management	matchday-kit-plans.stale-record-review	success	0	1	fires only after aging
+kit-equipment-management	orders.stale-record-review	success	0	1	fires only after aging
+kit-equipment-management	readiness-checklists.stale-record-review	success	0	1	fires only after aging
+kit-equipment-management	repairs.stale-record-review	success	0	1	fires only after aging
+kit-equipment-management	stock-levels.record-count	success	1	1	fires (seeded)
+kit-equipment-management	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+kit-equipment-management	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+kit-equipment-management	maintenance.audit-log-review	success	24	0	fires (seeded)
+matchday-operations-incident-centre	checklist-items.stale-record-review	success	0	1	fires only after aging
+matchday-operations-incident-centre	emergency-procedures.stale-record-review	success	0	1	fires only after aging
+matchday-operations-incident-centre	incidents.stale-record-review	success	0	1	fires only after aging
+matchday-operations-incident-centre	matchday-plans.stale-record-review	success	0	1	fires only after aging
+matchday-operations-incident-centre	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+matchday-operations-incident-centre	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+matchday-operations-incident-centre	maintenance.audit-log-review	success	12	0	fires (seeded)
+media-marketing-club-communications	approvals.stale-record-review	success	0	1	fires only after aging
+media-marketing-club-communications	calendar-entries.stale-record-review	success	0	1	fires only after aging
+media-marketing-club-communications	campaigns.stale-record-review	success	0	1	fires only after aging
+media-marketing-club-communications	content-items.stale-record-review	success	0	1	fires only after aging
+media-marketing-club-communications	crisis-cases.stale-record-review	success	0	1	fires only after aging
+media-marketing-club-communications	interviews.stale-record-review	success	0	1	fires only after aging
+media-marketing-club-communications	performance-reports.stale-record-review	success	0	1	fires only after aging
+media-marketing-club-communications	production-requests.stale-record-review	success	0	1	fires only after aging
+media-marketing-club-communications	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+media-marketing-club-communications	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+media-marketing-club-communications	maintenance.audit-log-review	success	24	0	fires (seeded)
+nutrition-catering-management	catering-orders.stale-record-review	success	0	1	fires only after aging
+nutrition-catering-management	dietary-requirements.record-count	success	1	1	fires (seeded)
+nutrition-catering-management	feedback.record-count	success	1	1	fires (seeded)
+nutrition-catering-management	matchday-catering.stale-record-review	success	0	1	fires only after aging
+nutrition-catering-management	meal-plans.stale-record-review	success	0	1	fires only after aging
+nutrition-catering-management	menus.stale-record-review	success	0	1	fires only after aging
+nutrition-catering-management	stock-items.record-count	success	1	1	fires (seeded)
+nutrition-catering-management	supplement-approvals.stale-record-review	success	0	1	fires only after aging
+nutrition-catering-management	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+nutrition-catering-management	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+nutrition-catering-management	maintenance.audit-log-review	success	24	0	fires (seeded)
+player-performance-sports-science	gps-imports.pending-review	success	1	1	fires (seeded)
+player-performance-sports-science	gps-imports.failed-review	success	0	0	NOT TRIGGERED - needs specific data
+player-performance-sports-science	training-loads.recent-ingestion	success	1	0	fires (seeded)
+player-performance-sports-science	training-loads.weekly-coverage	success	1	1	fires (seeded)
+player-performance-sports-science	workload-alerts.open-review	success	1	1	fires (seeded)
+player-performance-sports-science	workload-alerts.stale-open	success	0	1	fires only after aging
+player-performance-sports-science	fitness-tests.upcoming-tests	success	0	0	NOT TRIGGERED - needs specific data
+player-performance-sports-science	fitness-tests.uncompleted	success	0	0	NOT TRIGGERED - needs specific data
+player-performance-sports-science	fitness-results.missing-for-completed-tests	success	0	0	NOT TRIGGERED - needs specific data
+player-performance-sports-science	programmes.active-review	success	0	0	NOT TRIGGERED - needs specific data
+player-performance-sports-science	objectives.review-due	success	0	0	NOT TRIGGERED - needs specific data
+player-performance-sports-science	objectives.overdue-review	success	0	0	NOT TRIGGERED - needs specific data
+player-performance-sports-science	review-meetings.upcoming	success	1	1	fires (seeded)
+player-performance-sports-science	review-meetings.unheld	success	0	0	NOT TRIGGERED - needs specific data
+player-performance-sports-science	recovery-activities.upcoming	success	0	0	NOT TRIGGERED - needs specific data
+player-performance-sports-science	recovery-activities.stale-scheduled	success	0	0	NOT TRIGGERED - needs specific data
+player-performance-sports-science	match-summaries.pending-ref	success	1	1	fires (seeded)
+player-performance-sports-science	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+player-performance-sports-science	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+player-performance-sports-science	maintenance.audit-log-review	success	30	0	fires (seeded)
+player-relations-management	agent-communications.record-count	success	1	1	fires (seeded)
+player-relations-management	concerns-requests.stale-record-review	success	0	1	fires only after aging
+player-relations-management	contract-discussions.stale-record-review	success	0	1	fires only after aging
+player-relations-management	development-objectives.stale-record-review	success	0	1	fires only after aging
+player-relations-management	exit-interviews.stale-record-review	success	0	1	fires only after aging
+player-relations-management	feedback-sessions.stale-record-review	success	0	1	fires only after aging
+player-relations-management	grievances.stale-record-review	success	0	1	fires only after aging
+player-relations-management	leadership-group.stale-record-review	success	0	1	fires only after aging
+player-relations-management	meetings.stale-record-review	success	0	1	fires only after aging
+player-relations-management	mentoring.stale-record-review	success	0	1	fires only after aging
+player-relations-management	recognitions.record-count	success	1	1	fires (seeded)
+player-relations-management	survey-responses.record-count	success	1	1	fires (seeded)
+player-relations-management	surveys.stale-record-review	success	0	1	fires only after aging
+player-relations-management	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+player-relations-management	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+player-relations-management	maintenance.audit-log-review	success	39	0	fires (seeded)
+recruitment-scouting-talent-identification	approvals.stale-record-review	success	0	1	fires only after aging
+recruitment-scouting-talent-identification	due-diligence.stale-record-review	success	0	1	fires only after aging
+recruitment-scouting-talent-identification	medical-requests.stale-record-review	success	0	1	fires only after aging
+recruitment-scouting-talent-identification	meetings.stale-record-review	success	0	1	fires only after aging
+recruitment-scouting-talent-identification	reports.stale-record-review	success	0	1	fires only after aging
+recruitment-scouting-talent-identification	scouting-assignments.stale-record-review	success	0	1	fires only after aging
+recruitment-scouting-talent-identification	scouting-reports.stale-record-review	success	0	1	fires only after aging
+recruitment-scouting-talent-identification	shortlists.stale-record-review	success	0	1	fires only after aging
+recruitment-scouting-talent-identification	targets.stale-record-review	success	0	1	fires only after aging
+recruitment-scouting-talent-identification	trials.stale-record-review	success	0	1	fires only after aging
+recruitment-scouting-talent-identification	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+recruitment-scouting-talent-identification	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+recruitment-scouting-talent-identification	maintenance.audit-log-review	success	30	0	fires (seeded)
+security-safety-risk-management	access-passes.stale-record-review	success	0	1	fires only after aging
+security-safety-risk-management	incidents.stale-record-review	success	0	1	fires only after aging
+security-safety-risk-management	inspections.stale-record-review	success	0	1	fires only after aging
+security-safety-risk-management	procedures.stale-record-review	success	0	1	fires only after aging
+security-safety-risk-management	risks.stale-record-review	success	0	1	fires only after aging
+security-safety-risk-management	security-plans.stale-record-review	success	0	1	fires only after aging
+security-safety-risk-management	visitors.stale-record-review	success	0	1	fires only after aging
+security-safety-risk-management	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+security-safety-risk-management	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+security-safety-risk-management	maintenance.audit-log-review	success	21	0	fires (seeded)
+staff-management-human-resources	contracts.stale-record-review	success	0	1	fires only after aging
+staff-management-human-resources	department-transfers.stale-record-review	success	0	1	fires only after aging
+staff-management-human-resources	disciplinary-cases.stale-record-review	success	0	1	fires only after aging
+staff-management-human-resources	documents.record-count	success	1	1	fires (seeded)
+staff-management-human-resources	feedback.record-count	success	1	1	fires (seeded)
+staff-management-human-resources	grievances.stale-record-review	success	0	1	fires only after aging
+staff-management-human-resources	leave-requests.stale-record-review	success	0	1	fires only after aging
+staff-management-human-resources	offboarding-tasks.stale-record-review	success	0	1	fires only after aging
+staff-management-human-resources	onboarding-tasks.stale-record-review	success	0	1	fires only after aging
+staff-management-human-resources	performance-reviews.stale-record-review	success	0	1	fires only after aging
+staff-management-human-resources	shifts.record-count	success	1	1	fires (seeded)
+staff-management-human-resources	staff.stale-record-review	success	0	1	fires only after aging
+staff-management-human-resources	training-records.record-count	success	1	1	fires (seeded)
+staff-management-human-resources	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+staff-management-human-resources	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+staff-management-human-resources	maintenance.audit-log-review	success	39	0	fires (seeded)
+tactical-strategy-decision-management	game-plans.upcoming-fixture-plan-review	success	0	0	NOT TRIGGERED - needs specific data
+tactical-strategy-decision-management	game-plans.stale-draft-review	success	0	1	fires only after aging
+tactical-strategy-decision-management	game-plans.unapproved-plan-review	success	0	0	NOT TRIGGERED - needs specific data
+tactical-strategy-decision-management	formations.retired-formation-review	success	0	0	NOT TRIGGERED - needs specific data
+tactical-strategy-decision-management	set-pieces.library-review	success	1	1	fires (seeded)
+tactical-strategy-decision-management	opposition-analyses.missing-analysis	success	10	10	fires (seeded)
+tactical-strategy-decision-management	opposition-analyses.stale-analysis-review	success	0	0	NOT TRIGGERED - needs specific data
+tactical-strategy-decision-management	player-roles.uncovered-plan-review	success	0	0	NOT TRIGGERED - needs specific data
+tactical-strategy-decision-management	lineups.unconfirmed-lineup-review	success	0	0	NOT TRIGGERED - needs specific data
+tactical-strategy-decision-management	lineups.missing-lineup-review	success	0	0	NOT TRIGGERED - needs specific data
+tactical-strategy-decision-management	video-sessions.upcoming-session-reminder	success	0	0	NOT TRIGGERED - needs specific data
+tactical-strategy-decision-management	video-sessions.stale-planned-review	success	0	0	NOT TRIGGERED - needs specific data
+tactical-strategy-decision-management	decisions.pending-decision-review	success	0	1	fires only after aging
+tactical-strategy-decision-management	decision-options.optionless-decision-review	success	1	1	fires (seeded)
+tactical-strategy-decision-management	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+tactical-strategy-decision-management	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+tactical-strategy-decision-management	maintenance.audit-log-review	success	24	0	fires (seeded)
+travel-accommodation-relocation	accommodations.stale-record-review	success	0	1	fires only after aging
+travel-accommodation-relocation	family-travel.stale-record-review	success	0	1	fires only after aging
+travel-accommodation-relocation	housing-support.stale-record-review	success	0	1	fires only after aging
+travel-accommodation-relocation	relocation-cases.stale-record-review	success	0	1	fires only after aging
+travel-accommodation-relocation	relocation-tasks.stale-record-review	success	0	1	fires only after aging
+travel-accommodation-relocation	reservations.stale-record-review	success	0	1	fires only after aging
+travel-accommodation-relocation	room-allocations.record-count	success	1	1	fires (seeded)
+travel-accommodation-relocation	visa-applications.stale-record-review	success	0	1	fires only after aging
+travel-accommodation-relocation	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+travel-accommodation-relocation	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+travel-accommodation-relocation	maintenance.audit-log-review	success	24	0	fires (seeded)
+ai-football-operations-intelligence	agents.stale-record-review	success	0	1	fires only after aging
+ai-football-operations-intelligence	briefings.stale-record-review	success	0	1	fires only after aging
+ai-football-operations-intelligence	queries.stale-record-review	success	0	1	fires only after aging
+ai-football-operations-intelligence	suggestions.stale-record-review	success	0	1	fires only after aging
+ai-football-operations-intelligence	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+ai-football-operations-intelligence	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+ai-football-operations-intelligence	maintenance.audit-log-review	success	12	0	fires (seeded)
+change-impact-engine	change-events.unassessed-review	success	0	731	fires only after aging
+change-impact-engine	change-events.stale-actioned-review	success	0	0	NOT TRIGGERED - needs specific data
+change-impact-engine	assessments.overdue-action-plans	success	0	0	NOT TRIGGERED - needs specific data
+change-impact-engine	assessments.draft-review	success	0	0	NOT TRIGGERED - needs specific data
+change-impact-engine	rules.disabled-review	success	0	0	NOT TRIGGERED - needs specific data
+change-impact-engine	workflows.stuck-runs	success	0	0	NOT TRIGGERED - needs specific data
+change-impact-engine	workflows.draft-templates	success	1	1	fires (seeded)
+change-impact-engine	outbox.dispatch-pending	success	126	56	fires (seeded)
+change-impact-engine	maintenance.outbox-cleanup	success	0	0	outbox - empty is correct
+club-ethics-conduct-compliance	acknowledgements.record-count	success	1	1	fires (seeded)
+club-ethics-conduct-compliance	audit-actions.stale-record-review	success	0	1	fires only after aging
+club-ethics-conduct-compliance	audits.stale-record-review	success	0	1	fires only after aging
+club-ethics-conduct-compliance	declarations.stale-record-review	success	0	1	fires only after aging
+club-ethics-conduct-compliance	gifts-hospitality.stale-record-review	success	0	1	fires only after aging
+club-ethics-conduct-compliance	integrity-reports.stale-record-review	success	0	1	fires only after aging
+club-ethics-conduct-compliance	investigations.stale-record-review	success	0	1	fires only after aging
+club-ethics-conduct-compliance	policies.stale-record-review	success	0	1	fires only after aging
+club-ethics-conduct-compliance	safeguarding-cases.stale-record-review	success	0	1	fires only after aging
+club-ethics-conduct-compliance	training-completions.record-count	success	1	1	fires (seeded)
+club-ethics-conduct-compliance	training-courses.stale-record-review	success	0	1	fires only after aging
+club-ethics-conduct-compliance	whistleblowing-reports.stale-record-review	success	0	1	fires only after aging
+club-ethics-conduct-compliance	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+club-ethics-conduct-compliance	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+club-ethics-conduct-compliance	maintenance.audit-log-review	success	36	0	fires (seeded)
+club-knowledge-standard-operating-procedures	acknowledgements.record-count	success	1	1	fires (seeded)
+club-knowledge-standard-operating-procedures	checklists.stale-record-review	success	0	1	fires only after aging
+club-knowledge-standard-operating-procedures	document-versions.record-count	success	1	1	fires (seeded)
+club-knowledge-standard-operating-procedures	documents.stale-record-review	success	0	1	fires only after aging
+club-knowledge-standard-operating-procedures	procedures.stale-record-review	success	0	1	fires only after aging
+club-knowledge-standard-operating-procedures	templates.stale-record-review	success	0	1	fires only after aging
+club-knowledge-standard-operating-procedures	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+club-knowledge-standard-operating-procedures	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+club-knowledge-standard-operating-procedures	maintenance.audit-log-review	success	18	0	fires (seeded)
+coaching-training-management	sessions.upcoming-session-reminder	success	1	1	fires (seeded)
+coaching-training-management	sessions.unclosed-session-review	success	0	0	NOT TRIGGERED - needs specific data
+coaching-training-management	session-plans.pending-approval	success	0	0	NOT TRIGGERED - needs specific data
+coaching-training-management	session-plans.draft-review	success	0	0	NOT TRIGGERED - needs specific data
+coaching-training-management	drills.library-review	success	1	1	fires (seeded)
+coaching-training-management	drills.stale-drill-review	success	0	0	NOT TRIGGERED - needs specific data
+coaching-training-management	attendance.missing-session-attendance	success	0	0	NOT TRIGGERED - needs specific data
+coaching-training-management	training-groups.unassigned-coach	success	1	1	fires (seeded)
+coaching-training-management	coach-assignments.pending-confirmation	success	0	0	NOT TRIGGERED - needs specific data
+coaching-training-management	coach-assignments.unconfirmed-review	success	0	0	NOT TRIGGERED - needs specific data
+coaching-training-management	development-objectives.review-due	success	0	0	NOT TRIGGERED - needs specific data
+coaching-training-management	training-programmes.ending-soon	success	0	0	NOT TRIGGERED - needs specific data
+coaching-training-management	training-programmes.stale-draft	success	0	0	NOT TRIGGERED - needs specific data
+coaching-training-management	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+coaching-training-management	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+coaching-training-management	maintenance.foreign-outbox-drain	success	47	6	fires (seeded)
+coaching-training-management	maintenance.audit-log-review	success	21	0	fires (seeded)
+contracts-transfers-registration	contracts.expiring-contract-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	contracts.stale-draft-review	success	0	6	fires only after aging
+contracts-transfers-registration	renewals.due-renewal-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	renewals.overdue-renewal-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	loans.active-loan-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	loans.ending-loan-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	transfers.stale-negotiation-review	success	0	1	fires only after aging
+contracts-transfers-registration	transfers.approved-not-completed-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	registrations.pending-registration-review	success	1	1	fires (seeded)
+contracts-transfers-registration	registrations.due-soon-registration-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	transfer-windows.upcoming-window-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	transfer-windows.closing-soon-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	agents.inactive-agent-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	obligations.due-obligation-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	obligations.overdue-obligation-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	work-permits.expiring-permit-review	success	0	0	NOT TRIGGERED - needs specific data
+contracts-transfers-registration	work-permits.pending-permit-review	success	0	1	fires only after aging
+contracts-transfers-registration	maintenance.outbox-backlog	success	3	0	fires (seeded)
+contracts-transfers-registration	maintenance.outbox-dispatch	success	3	0	fires (seeded)
+contracts-transfers-registration	maintenance.audit-log-review	success	57	0	fires (seeded)
+department-management	departments.hierarchy-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	departments.head-vacancy-review	success	1	1	fires (seeded)
+department-management	departments.code-duplicate-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	departments.archived-children-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	members.orphaned-membership-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	members.duplicate-membership-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	members.missing-role-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	responsibilities.orphaned-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	responsibilities.coverage-review	success	1	1	fires (seeded)
+department-management	objectives.overdue-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	objectives.due-soon-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	objectives.stale-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	cross-department-requests.overdue-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	cross-department-requests.stale-open-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	cross-department-requests.accepted-stale-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	events.outbox-dispatch	success	120	56	fires (seeded)
+department-management	maintenance.audit-retention-review	success	0	0	NOT TRIGGERED - needs specific data
+department-management	maintenance.reference-data-review	success	0	0	NOT TRIGGERED - needs specific data
+finance-budgets-club-expenditure	budget-lines.record-count	success	1	1	fires (seeded)
+finance-budgets-club-expenditure	budgets.stale-record-review	success	0	6	fires only after aging
+finance-budgets-club-expenditure	expenditures.record-count	success	1	1	fires (seeded)
+finance-budgets-club-expenditure	expense-reports.stale-record-review	success	0	1	fires only after aging
+finance-budgets-club-expenditure	financial-reports.stale-record-review	success	0	1	fires only after aging
+finance-budgets-club-expenditure	fine-fund-ledger.record-count	success	1	1	fires (seeded)
+finance-budgets-club-expenditure	invoices.stale-record-review	success	0	1	fires only after aging
+finance-budgets-club-expenditure	purchase-requests.stale-record-review	success	0	6	fires only after aging
+finance-budgets-club-expenditure	suppliers.stale-record-review	success	0	6	fires only after aging
+finance-budgets-club-expenditure	maintenance.outbox-backlog	success	3	0	fires (seeded)
+finance-budgets-club-expenditure	maintenance.outbox-dispatch	success	3	0	fires (seeded)
+finance-budgets-club-expenditure	maintenance.audit-log-review	success	57	0	fires (seeded)
+injury-management-rehabilitation	injuries.open-injury-review	success	0	19	fires only after aging
+injury-management-rehabilitation	injuries.reinjury-watch	success	5	5	fires (seeded)
+injury-management-rehabilitation	assessments.upcoming-assessment	success	0	0	NOT TRIGGERED - needs specific data
+injury-management-rehabilitation	assessments.stale-assessment	success	9	9	fires (seeded)
+injury-management-rehabilitation	treatment-plans.draft-review	success	0	9	fires only after aging
+injury-management-rehabilitation	rehab-sessions.upcoming-session	success	0	0	NOT TRIGGERED - needs specific data
+injury-management-rehabilitation	rehab-sessions.missed-detection	success	9	9	fires (seeded)
+injury-management-rehabilitation	milestones.overdue-milestone	success	0	0	NOT TRIGGERED - needs specific data
+injury-management-rehabilitation	training-restrictions.expiring-soon	success	0	0	NOT TRIGGERED - needs specific data
+injury-management-rehabilitation	training-restrictions.expired-active	success	0	0	NOT TRIGGERED - needs specific data
+injury-management-rehabilitation	availability.expected-return-review	success	0	0	NOT TRIGGERED - needs specific data
+injury-management-rehabilitation	return-to-training.stalled-stage	success	0	0	NOT TRIGGERED - needs specific data
+injury-management-rehabilitation	clearances.pending-review	success	0	0	NOT TRIGGERED - needs specific data
+injury-management-rehabilitation	clearances.stale-pending	success	0	0	NOT TRIGGERED - needs specific data
+injury-management-rehabilitation	staff-assignments.long-running	success	0	0	NOT TRIGGERED - needs specific data
+injury-management-rehabilitation	reports.stale-request	success	0	1	fires only after aging
+injury-management-rehabilitation	maintenance.outbox-backlog	success	14	0	fires (seeded)
+injury-management-rehabilitation	maintenance.outbox-dispatch	success	14	0	fires (seeded)
+injury-management-rehabilitation	maintenance.audit-log-review	success	294	0	fires (seeded)
+match-officials-competition-administration	admin-reports.stale-record-review	success	0	1	fires only after aging
+match-officials-competition-administration	appeal-deadlines.stale-record-review	success	0	1	fires only after aging
+match-officials-competition-administration	competition-registrations.stale-record-review	success	0	1	fires only after aging
+match-officials-competition-administration	competition-rules.stale-record-review	success	0	1	fires only after aging
+match-officials-competition-administration	correspondence.record-count	success	1	1	fires (seeded)
+match-officials-competition-administration	deadlines.stale-record-review	success	0	1	fires only after aging
+match-officials-competition-administration	disciplinary-notices.stale-record-review	success	0	1	fires only after aging
+match-officials-competition-administration	eligibility-checks.stale-record-review	success	0	1	fires only after aging
+match-officials-competition-administration	match-documents.stale-record-review	success	0	1	fires only after aging
+match-officials-competition-administration	match-officials.record-count	success	1	1	fires (seeded)
+match-officials-competition-administration	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+match-officials-competition-administration	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+match-officials-competition-administration	maintenance.audit-log-review	success	30	0	fires (seeded)
+media-communications-management	accreditations.stale-record-review	success	0	1	fires only after aging
+media-communications-management	media-requests.stale-record-review	success	0	1	fires only after aging
+media-communications-management	press-conferences.stale-record-review	success	0	1	fires only after aging
+media-communications-management	statements.stale-record-review	success	0	1	fires only after aging
+media-communications-management	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+media-communications-management	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+media-communications-management	maintenance.audit-log-review	success	12	0	fires (seeded)
+medical-performance-coordination	appointments.upcoming-appointments	success	1	1	fires (seeded)
+medical-performance-coordination	appointments.unresolved-past-appointments	success	0	0	NOT TRIGGERED - needs specific data
+medical-performance-coordination	staff-rosters.upcoming-shifts	success	1	1	fires (seeded)
+medical-performance-coordination	staff-rosters.roster-review	success	0	0	NOT TRIGGERED - needs specific data
+medical-performance-coordination	availability-feed.pending-review	success	0	1	fires only after aging
+medical-performance-coordination	availability-feed.stale-received	success	0	1	fires only after aging
+medical-performance-coordination	clearance-requests.pending-decision	success	0	1	fires only after aging
+medical-performance-coordination	clearance-requests.upcoming-assessment	success	0	0	NOT TRIGGERED - needs specific data
+medical-performance-coordination	screening-schedules.upcoming-screening	success	1	1	fires (seeded)
+medical-performance-coordination	screening-schedules.unclosed-screening	success	0	0	NOT TRIGGERED - needs specific data
+medical-performance-coordination	matchday-cover.unconfirmed-cover	success	0	1	fires only after aging
+medical-performance-coordination	matchday-cover.stale-cover-requests	success	0	1	fires only after aging
+medical-performance-coordination	treatment-rooms.upcoming-bookings	success	0	0	NOT TRIGGERED - needs specific data
+medical-performance-coordination	treatment-rooms.stale-bookings	success	0	0	NOT TRIGGERED - needs specific data
+medical-performance-coordination	supplies.low-stock	success	0	0	NOT TRIGGERED - needs specific data
+medical-performance-coordination	supplies.unmanaged-items	success	1	1	fires (seeded)
+medical-performance-coordination	system-links.stale-links	success	0	0	NOT TRIGGERED - needs specific data
+medical-performance-coordination	system-links.orphaned-links	success	1	1	fires (seeded)
+medical-performance-coordination	coordination-tasks.due-soon	success	0	0	NOT TRIGGERED - needs specific data
+medical-performance-coordination	coordination-tasks.overdue-tasks	success	0	0	NOT TRIGGERED - needs specific data
+medical-performance-coordination	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+medical-performance-coordination	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+medical-performance-coordination	maintenance.audit-log-review	success	29	0	fires (seeded)
+player-discipline-fines-behaviour-management	appeals.stale-record-review	success	0	1	fires only after aging
+player-discipline-fines-behaviour-management	categories.stale-record-review	success	0	10	fires only after aging
+player-discipline-fines-behaviour-management	exemptions.stale-record-review	success	0	1	fires only after aging
+player-discipline-fines-behaviour-management	fine-fund-entries.record-count	success	10	10	fires (seeded)
+player-discipline-fines-behaviour-management	incidents.stale-record-review	success	0	10	fires only after aging
+player-discipline-fines-behaviour-management	policies.stale-record-review	success	0	10	fires only after aging
+player-discipline-fines-behaviour-management	reports.stale-record-review	success	0	1	fires only after aging
+player-discipline-fines-behaviour-management	sanction-notifications.record-count	success	10	10	fires (seeded)
+player-discipline-fines-behaviour-management	sanctions.stale-record-review	success	0	10	fires only after aging
+player-discipline-fines-behaviour-management	maintenance.outbox-backlog	success	8	0	fires (seeded)
+player-discipline-fines-behaviour-management	maintenance.outbox-dispatch	success	8	0	fires (seeded)
+player-discipline-fines-behaviour-management	maintenance.audit-log-review	success	176	0	fires (seeded)
+player-pr-personal-branding-reputation	asset-library.stale-record-review	success	0	1	fires only after aging
+player-pr-personal-branding-reputation	brand-partnerships.stale-record-review	success	0	1	fires only after aging
+player-pr-personal-branding-reputation	brand-profiles.stale-record-review	success	0	1	fires only after aging
+player-pr-personal-branding-reputation	briefings.record-count	success	1	1	fires (seeded)
+player-pr-personal-branding-reputation	content-calendar.stale-record-review	success	0	1	fires only after aging
+player-pr-personal-branding-reputation	image-rights-consents.stale-record-review	success	0	1	fires only after aging
+player-pr-personal-branding-reputation	media-appearances.stale-record-review	success	0	1	fires only after aging
+player-pr-personal-branding-reputation	media-requests.stale-record-review	success	0	1	fires only after aging
+player-pr-personal-branding-reputation	media-training.record-count	success	1	1	fires (seeded)
+player-pr-personal-branding-reputation	reputation-incidents.stale-record-review	success	0	1	fires only after aging
+player-pr-personal-branding-reputation	sponsor-obligations.stale-record-review	success	0	1	fires only after aging
+player-pr-personal-branding-reputation	statements.stale-record-review	success	0	1	fires only after aging
+player-pr-personal-branding-reputation	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+player-pr-personal-branding-reputation	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+player-pr-personal-branding-reputation	maintenance.audit-log-review	success	36	0	fires (seeded)
+player-welfare-personal-support	career-development.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	check-ins.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	counselling-appointments.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	family-support.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	financial-education.record-count	success	1	1	fires (seeded)
+player-welfare-personal-support	grievances.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	language-support.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	profiles.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	relocation-assistance.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	retirement-transition.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	support-requests.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	workload-concerns.stale-record-review	success	0	1	fires only after aging
+player-welfare-personal-support	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+player-welfare-personal-support	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+player-welfare-personal-support	maintenance.audit-log-review	success	36	0	fires (seeded)
+season-planning-long-term-strategy	budget-plans.stale-record-review	success	0	1	fires only after aging
+season-planning-long-term-strategy	calendar-entries.stale-record-review	success	0	1	fires only after aging
+season-planning-long-term-strategy	initiatives.stale-record-review	success	0	1	fires only after aging
+season-planning-long-term-strategy	objectives.stale-record-review	success	0	1	fires only after aging
+season-planning-long-term-strategy	reviews.stale-record-review	success	0	1	fires only after aging
+season-planning-long-term-strategy	seasons.stale-record-review	success	0	1	fires only after aging
+season-planning-long-term-strategy	squad-plans.stale-record-review	success	0	1	fires only after aging
+season-planning-long-term-strategy	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+season-planning-long-term-strategy	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+season-planning-long-term-strategy	maintenance.audit-log-review	success	21	0	fires (seeded)
+squad-player-coordination	players.inactive-review	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	players.departed-number-review	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	squads.season-rollover-review	success	9	9	fires (seeded)
+squad-player-coordination	squads.archived-cleanup	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	memberships.empty-squads	success	1	1	fires (seeded)
+squad-player-coordination	memberships.multi-squad-review	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	availability.long-term-unavailable	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	availability.stale-current	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	selections.pending-approval	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	selections.stale-proposed	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	onboarding-tasks.open-aging	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	onboarding-tasks.blocked-review	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	calendars.upcoming-week	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	calendars.inactive-player	success	0	0	NOT TRIGGERED - needs specific data
+squad-player-coordination	emergency-contacts.missing	success	10	10	fires (seeded)
+squad-player-coordination	maintenance.outbox-backlog	success	3	0	fires (seeded)
+squad-player-coordination	maintenance.outbox-dispatch	success	52	0	fires (seeded)
+squad-player-coordination	maintenance.audit-log-review	success	69	0	fires (seeded)
+suspension-player-eligibility-management	card-events.threshold-review	success	0	0	NOT TRIGGERED - needs specific data
+suspension-player-eligibility-management	threshold-rules.draft-review	success	0	9	fires only after aging
+suspension-player-eligibility-management	suspensions.expiry-scan	success	0	0	NOT TRIGGERED - needs specific data
+suspension-player-eligibility-management	suspensions.stale-pending-review	success	0	10	fires only after aging
+suspension-player-eligibility-management	suspension-matches.unserved-review	success	9	9	fires (seeded)
+suspension-player-eligibility-management	appeals.deadline-reminder	success	0	0	NOT TRIGGERED - needs specific data
+suspension-player-eligibility-management	appeals.overdue-review	success	0	0	NOT TRIGGERED - needs specific data
+suspension-player-eligibility-management	eligibility-checks.warning-review	success	9	0	fires (seeded)
+suspension-player-eligibility-management	internal-restrictions.expiry-review	success	0	0	NOT TRIGGERED - needs specific data
+suspension-player-eligibility-management	internal-restrictions.pending-approval-review	success	0	1	fires only after aging
+suspension-player-eligibility-management	squad-alerts.open-review	success	0	10	fires only after aging
+suspension-player-eligibility-management	reports.generate-pending	success	0	0	NOT TRIGGERED - needs specific data
+suspension-player-eligibility-management	maintenance.outbox-backlog	success	8	0	fires (seeded)
+suspension-player-eligibility-management	maintenance.outbox-dispatch	success	8	0	fires (seeded)
+suspension-player-eligibility-management	maintenance.audit-log-review	success	165	0	fires (seeded)
+team-culture-social-activities-team-bonding	birthdays.record-count	success	1	1	fires (seeded)
+team-culture-social-activities-team-bonding	celebrations.stale-record-review	success	0	1	fires only after aging
+team-culture-social-activities-team-bonding	dietary-requirements.record-count	success	1	1	fires (seeded)
+team-culture-social-activities-team-bonding	dinner-plans.stale-record-review	success	0	6	fires only after aging
+team-culture-social-activities-team-bonding	events.stale-record-review	success	0	5	fires only after aging
+team-culture-social-activities-team-bonding	expenses.record-count	success	6	6	fires (seeded)
+team-culture-social-activities-team-bonding	feedback.record-count	success	1	1	fires (seeded)
+team-culture-social-activities-team-bonding	recognitions.record-count	success	1	1	fires (seeded)
+team-culture-social-activities-team-bonding	rsvps.stale-record-review	success	0	6	fires only after aging
+team-culture-social-activities-team-bonding	social-budgets.record-count	success	1	1	fires (seeded)
+team-culture-social-activities-team-bonding	traditions.record-count	success	1	1	fires (seeded)
+team-culture-social-activities-team-bonding	transport.record-count	success	1	1	fires (seeded)
+team-culture-social-activities-team-bonding	maintenance.outbox-backlog	success	4	0	fires (seeded)
+team-culture-social-activities-team-bonding	maintenance.outbox-dispatch	success	4	0	fires (seeded)
+team-culture-social-activities-team-bonding	maintenance.audit-log-review	success	74	0	fires (seeded)
+travel-logistics-management	bookings.stale-record-review	success	0	1	fires only after aging
+travel-logistics-management	disruptions.stale-record-review	success	0	1	fires only after aging
+travel-logistics-management	equipment-shipments.stale-record-review	success	0	1	fires only after aging
+travel-logistics-management	itineraries.stale-record-review	success	0	1	fires only after aging
+travel-logistics-management	transfers.stale-record-review	success	0	1	fires only after aging
+travel-logistics-management	travel-documents.stale-record-review	success	0	1	fires only after aging
+travel-logistics-management	travel-safety-plans.stale-record-review	success	0	1	fires only after aging
+travel-logistics-management	traveller-manifest.stale-record-review	success	0	1	fires only after aging
+travel-logistics-management	trips.stale-record-review	success	0	1	fires only after aging
+travel-logistics-management	maintenance.outbox-backlog	success	0	0	outbox - empty is correct
+travel-logistics-management	maintenance.outbox-dispatch	success	0	0	outbox - empty is correct
+travel-logistics-management	maintenance.audit-log-review	success	27	0	fires (seeded)
