@@ -198,7 +198,7 @@ const contractsController = {
       }
     }
 
-    const body = req.body as {
+    const body = (req.body ?? {}) as {
       event?: string;
       data?: {
         envelopeId?: string;

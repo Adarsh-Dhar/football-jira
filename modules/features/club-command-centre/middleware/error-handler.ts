@@ -24,7 +24,24 @@ export function errorHandler(
     (req.headers["x-request-id"] as string | undefined);
 
   if (error instanceof HttpError) {
-    res.status(error.status).json({
+    // A wrapped Postgres error usually means the request data was
+    // invalid (bad uuid, missing FK, check violation) - surface it
+    // as a client error instead of a 500.
+    const pgCode =
+      error.cause !== null && typeof error.cause === "object"
+        ? (error.cause as { code?: unknown }).code
+        : undefined;
+    const status =
+      error.status === 500 && pgCode === "22P02"
+        ? 400
+        : error.status === 500 &&
+            (pgCode === "23502" ||
+              pgCode === "23503" ||
+              pgCode === "23505" ||
+              pgCode === "23514")
+          ? 409
+          : error.status;
+    res.status(status).json({
       error: error.message,
       code: error.code,
       ...(error.details !== undefined

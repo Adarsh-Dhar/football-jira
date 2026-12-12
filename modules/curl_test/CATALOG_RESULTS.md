@@ -1,30 +1,30 @@
 # Full Endpoint Catalog — Curl Results
 
-- Generated: 2026-12-10 20:59:22
+- Generated: 2026-12-11 11:19:32
 - Server: `http://localhost:4000/modules` (dev-auth token, demo club)
 - Requests run: **1618** (720 parameter-free, 898 parameterized)
-- 2xx/3xx: **1353** | non-2xx: **265**
+- 2xx/3xx: **1391** | non-2xx: **227**
 
 ## Status distribution
 
 | Status | Count |
 |---|---|
-| 200 | 1048 |
-| 201 | 305 |
-| 400 | 27 |
-| 404 | 178 |
-| 409 | 10 |
-| 422 | 36 |
-| 500 | 14 |
+| 200 | 1069 |
+| 201 | 321 |
+| 202 | 1 |
+| 400 | 34 |
+| 404 | 147 |
+| 409 | 12 |
+| 422 | 34 |
 
 ## Per-module summary
 
 | Module | Total | OK | 4xx | 5xx/ERR |
 |---|---|---|---|---|
-| academy-youth-development | 195 | 125 | 56 | 14 |
+| academy-youth-development | 195 | 139 | 56 | 0 |
 | ai-football-operations-intelligence | 18 | 17 | 1 | 0 |
 | ai-manager-automation | 15 | 15 | 0 | 0 |
-| change-impact-engine | 30 | 18 | 12 | 0 |
+| change-impact-engine | 30 | 21 | 9 | 0 |
 | club-command-centre | 24 | 24 | 0 | 0 |
 | club-ethics-conduct-compliance | 52 | 47 | 5 | 0 |
 | club-events-hospitality-community-engagement | 34 | 31 | 3 | 0 |
@@ -32,13 +32,13 @@
 | club-structure-hierarchy-governance | 44 | 39 | 5 | 0 |
 | coaching-training-management | 34 | 21 | 13 | 0 |
 | communication-internal-collaboration | 33 | 33 | 0 | 0 |
-| contracts-transfers-registration | 39 | 34 | 5 | 0 |
+| contracts-transfers-registration | 39 | 36 | 3 | 0 |
 | cross-department-dependency-engine | 17 | 15 | 2 | 0 |
-| department-management | 20 | 7 | 13 | 0 |
+| department-management | 20 | 14 | 6 | 0 |
 | facilities-infrastructure-maintenance | 42 | 41 | 1 | 0 |
 | finance-budgets-club-expenditure | 44 | 35 | 9 | 0 |
-| fixture-matchweek-manager | 30 | 18 | 12 | 0 |
-| injury-management-rehabilitation | 50 | 34 | 16 | 0 |
+| fixture-matchweek-manager | 30 | 20 | 10 | 0 |
+| injury-management-rehabilitation | 50 | 40 | 10 | 0 |
 | kit-equipment-management | 34 | 32 | 2 | 0 |
 | match-officials-competition-administration | 42 | 34 | 8 | 0 |
 | matchday-operations-incident-centre | 20 | 20 | 0 | 0 |
@@ -54,7 +54,7 @@
 | recruitment-scouting-talent-identification | 44 | 41 | 3 | 0 |
 | season-planning-long-term-strategy | 32 | 32 | 0 | 0 |
 | security-safety-risk-management | 32 | 32 | 0 | 0 |
-| squad-player-coordination | 34 | 15 | 19 | 0 |
+| squad-player-coordination | 34 | 19 | 15 | 0 |
 | staff-management-human-resources | 56 | 56 | 0 | 0 |
 | suspension-player-eligibility-management | 40 | 29 | 11 | 0 |
 | tactical-strategy-decision-management | 42 | 30 | 12 | 0 |
@@ -74,14 +74,14 @@
 | 66 | GET | `/academy-youth-development/assessments/players/:playerId/history` | 200 |  |
 | 67 | POST | `/academy-youth-development/assessments/players/:playerId/:category` | 201 |  |
 | 68 | GET | `/academy-youth-development/assessments` | 200 |  |
-| 69 | POST | `/academy-youth-development/assessments` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"14748c76-c788-45b7-b27f-40c8e03ad1c4"} |
+| 69 | POST | `/academy-youth-development/assessments` | 404 | {"error":"Player not found","code":"ACADEMY_PLAYER_NOT_FOUND","details":{"playerId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"dcf885c6-c93f-4163-97b2-ae905a4c3227"} |
 | 70 | GET | `/academy-youth-development/assessments/:assessmentId` | 200 |  |
 | 71 | PATCH | `/academy-youth-development/assessments/:assessmentId` | 200 |  |
 | 75 | GET | `/academy-youth-development/attendance/report` | 200 |  |
 | 76 | GET | `/academy-youth-development/attendance/players/:playerId/history` | 200 |  |
 | 77 | GET | `/academy-youth-development/attendance/teams/:teamId/summary` | 200 |  |
 | 78 | GET | `/academy-youth-development/attendance` | 200 |  |
-| 79 | POST | `/academy-youth-development/attendance` | 404 | {"error":"Attendance register not found","code":"ACADEMY_ATTENDANCE_REGISTER_MISSING","details":{"sessionId":"(none scheduled)"},"requestId":"79536b79-76b6-4936-8195-c645421ef3ca"} |
+| 79 | POST | `/academy-youth-development/attendance` | 404 | {"error":"Attendance register not found","code":"ACADEMY_ATTENDANCE_REGISTER_MISSING","details":{"sessionId":"(none scheduled)"},"requestId":"bdf3ea52-e6b7-46fd-b794-1fd5faab22e1"} |
 | 80 | PATCH | `/academy-youth-development/attendance/:attendanceId` | 200 |  |
 | 84 | GET | `/academy-youth-development/coaches` | 200 |  |
 | 85 | POST | `/academy-youth-development/coaches` | 201 |  |
@@ -90,45 +90,45 @@
 | 88 | GET | `/academy-youth-development/coaches/:coachId/teams` | 200 |  |
 | 89 | POST | `/academy-youth-development/coaches/:coachId/qualifications` | 201 |  |
 | 90 | PATCH | `/academy-youth-development/coaches/:coachId/qualifications/:qualificationId` | 200 |  |
-| 94 | POST | `/academy-youth-development/contracts/webhooks/docusign` | 500 | {"error":"Internal server error","code":"internal_error"} |
+| 94 | POST | `/academy-youth-development/contracts/webhooks/docusign` | 202 |  |
 | 95 | GET | `/academy-youth-development/contracts` | 200 |  |
 | 96 | POST | `/academy-youth-development/contracts` | 201 |  |
-| 97 | GET | `/academy-youth-development/contracts/:agreementId` | 404 | {"error":"Contract not found","code":"ACADEMY_CONTRACT_NOT_FOUND","details":{"contractId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"b4a887f0-8afa-442e-ac1d-bb8e3f74b61a"} |
-| 98 | PATCH | `/academy-youth-development/contracts/:agreementId` | 404 | {"error":"Contract not found","code":"ACADEMY_CONTRACT_NOT_FOUND","details":{"contractId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"c502f9c7-212a-4c52-9e02-e60bea1010b1"} |
-| 99 | POST | `/academy-youth-development/contracts/:agreementId/submit` | 404 | {"error":"Contract not found","code":"ACADEMY_CONTRACT_NOT_FOUND","details":{"contractId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"6b65a07c-63df-4550-b538-e3a72beefe46"} |
-| 100 | POST | `/academy-youth-development/contracts/:agreementId/approve` | 404 | {"error":"Contract not found","code":"ACADEMY_CONTRACT_NOT_FOUND","details":{"contractId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"5ef6d325-cd40-4667-b93f-1fe72f491acf"} |
-| 101 | POST | `/academy-youth-development/contracts/:agreementId/reject` | 400 | {"error":"Decision must be 'rejected'","code":"validation_error","requestId":"a59781d4-e9ff-422c-87b2-b027b2ba4501"} |
-| 102 | POST | `/academy-youth-development/contracts/:agreementId/send-for-signature` | 404 | {"error":"Contract not found","code":"ACADEMY_CONTRACT_NOT_FOUND","details":{"contractId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"40b3f5e8-3dcd-4124-be5a-894997704e61"} |
-| 103 | GET | `/academy-youth-development/contracts/:agreementId/signature-status` | 404 | {"error":"Contract not found","code":"ACADEMY_CONTRACT_NOT_FOUND","details":{"contractId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"04064e01-1ee9-48d6-8b88-fe5e8f7708ac"} |
-| 104 | POST | `/academy-youth-development/contracts/:agreementId/renewals` | 404 | {"error":"Contract not found","code":"ACADEMY_CONTRACT_NOT_FOUND","details":{"contractId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"32816ac3-dcef-4bbd-b3a3-44977faeb6ab"} |
-| 105 | POST | `/academy-youth-development/contracts/:agreementId/terminate` | 404 | {"error":"Contract not found","code":"ACADEMY_CONTRACT_NOT_FOUND","details":{"contractId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"6c425dc6-b1ed-4960-a266-da267f038d3a"} |
+| 97 | GET | `/academy-youth-development/contracts/:agreementId` | 200 |  |
+| 98 | PATCH | `/academy-youth-development/contracts/:agreementId` | 200 |  |
+| 99 | POST | `/academy-youth-development/contracts/:agreementId/submit` | 200 |  |
+| 100 | POST | `/academy-youth-development/contracts/:agreementId/approve` | 200 |  |
+| 101 | POST | `/academy-youth-development/contracts/:agreementId/reject` | 400 | {"error":"Decision must be 'rejected'","code":"validation_error","requestId":"da6e5d96-cba0-4504-b118-39131a69b0f5"} |
+| 102 | POST | `/academy-youth-development/contracts/:agreementId/send-for-signature` | 200 |  |
+| 103 | GET | `/academy-youth-development/contracts/:agreementId/signature-status` | 200 |  |
+| 104 | POST | `/academy-youth-development/contracts/:agreementId/renewals` | 400 | {"error":"Cannot renew an agreement in status 'sent_for_signature'","code":"validation_error","requestId":"1af5017a-9b25-479d-8431-75fdc000bc44"} |
+| 105 | POST | `/academy-youth-development/contracts/:agreementId/terminate` | 200 |  |
 | 109 | GET | `/academy-youth-development/development-plans` | 200 |  |
-| 110 | POST | `/academy-youth-development/development-plans` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"c495bbfe-49b2-4c32-894c-b5cf1234e4f3"} |
+| 110 | POST | `/academy-youth-development/development-plans` | 404 | {"error":"Player not found","code":"ACADEMY_PLAYER_NOT_FOUND","details":{"playerId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"4c26c3e7-aa96-40ab-954a-295722ca3442"} |
 | 111 | GET | `/academy-youth-development/development-plans/:planId` | 200 |  |
 | 112 | PATCH | `/academy-youth-development/development-plans/:planId` | 200 |  |
 | 113 | POST | `/academy-youth-development/development-plans/:planId/goals` | 201 |  |
 | 114 | PATCH | `/academy-youth-development/development-plans/:planId/goals/:goalId` | 200 |  |
-| 115 | POST | `/academy-youth-development/development-plans/:planId/goals/:goalId/complete` | 422 | {"error":"Cannot transition goal from not_started to achieved","code":"ACADEMY_DEVELOPMENT_GOAL_TRANSITION_INVALID","details":{"from":"not_started","to":"achieved"},"requestId":"61f7ab31-0f65-40af-bd63-2be05ffb1bb6"} |
+| 115 | POST | `/academy-youth-development/development-plans/:planId/goals/:goalId/complete` | 422 | {"error":"Cannot transition goal from not_started to achieved","code":"ACADEMY_DEVELOPMENT_GOAL_TRANSITION_INVALID","details":{"from":"not_started","to":"achieved"},"requestId":"0b037f34-4efb-4bea-96e1-4932a26afac5"} |
 | 116 | POST | `/academy-youth-development/development-plans/:planId/reviews` | 201 |  |
 | 117 | POST | `/academy-youth-development/development-plans/:planId/feedback` | 201 |  |
 | 118 | GET | `/academy-youth-development/development-plans/:planId/history` | 200 |  |
-| 122 | POST | `/academy-youth-development/documents/upload` | 400 | {"error":"No file was uploaded","code":"bad_request","requestId":"c0418014-fa14-4bc0-858c-09f6b9577ba9"} |
+| 122 | POST | `/academy-youth-development/documents/upload` | 400 | {"error":"No file was uploaded","code":"bad_request","requestId":"6b4ee108-db1a-4ef0-864a-d1002d8e278c"} |
 | 123 | GET | `/academy-youth-development/documents/players/:playerId` | 200 |  |
 | 124 | GET | `/academy-youth-development/documents` | 200 |  |
-| 125 | POST | `/academy-youth-development/documents` | 422 | {"error":"Invalid document: a playerId or guardianId is required","code":"ACADEMY_DOCUMENT_INVALID","requestId":"12c93238-12ef-45a4-9817-f9f5e796942a"} |
+| 125 | POST | `/academy-youth-development/documents` | 422 | {"error":"Invalid document: a playerId or guardianId is required","code":"ACADEMY_DOCUMENT_INVALID","requestId":"2c812bfd-f5e7-4a21-957f-abb8406a8a83"} |
 | 126 | GET | `/academy-youth-development/documents/:documentId` | 200 |  |
 | 127 | POST | `/academy-youth-development/documents/:documentId/download-url` | 200 |  |
-| 128 | PUT | `/academy-youth-development/documents/:documentId` | 400 | {"error":"No file was uploaded","code":"bad_request","requestId":"feb372be-f0b8-486c-a876-3f32fd9bc7b5"} |
+| 128 | PUT | `/academy-youth-development/documents/:documentId` | 400 | {"error":"No file was uploaded","code":"bad_request","requestId":"f4bad8a5-9c83-418a-a8da-e38d0c91bac6"} |
 | 129 | POST | `/academy-youth-development/documents/:documentId/verify` | 200 |  |
-| 130 | POST | `/academy-youth-development/documents/:documentId/reject` | 422 | {"error":"Document verification failed","code":"ACADEMY_DOCUMENT_VERIFICATION_FAILED","details":{"documentId":"c10f6671-a39b-44d6-8107-9b5325c488c6"},"requestId":"2f710f56-323f-4cd3-b821-ddf4f2206e8a"} |
+| 130 | POST | `/academy-youth-development/documents/:documentId/reject` | 422 | {"error":"Document verification failed","code":"ACADEMY_DOCUMENT_VERIFICATION_FAILED","details":{"documentId":"c10f6671-a39b-44d6-8107-9b5325c488c6"},"requestId":"4639b8de-7f4a-4b33-b0c4-077e18b9ae37"} |
 | 131 | PATCH | `/academy-youth-development/documents/:documentId/expiry` | 200 |  |
 | 132 | GET | `/academy-youth-development/documents/:documentId/verification-history` | 200 |  |
 | 136 | GET | `/academy-youth-development/education` | 200 |  |
-| 137 | POST | `/academy-youth-development/education` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"e5625595-ba94-449b-85da-b58116600a31"} |
+| 137 | POST | `/academy-youth-development/education` | 404 | {"error":"Player not found","code":"ACADEMY_PLAYER_NOT_FOUND","details":{"playerId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"6314d9b2-bad7-4edc-9385-772f0dead858"} |
 | 138 | GET | `/academy-youth-development/education/players/:playerId` | 200 |  |
-| 139 | GET | `/academy-youth-development/education/:commitmentId` | 404 | {"error":"Education commitment not found","code":"not_found","details":{"commitmentId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"c98ca255-dd65-4792-8064-add8380eb05d"} |
-| 140 | PATCH | `/academy-youth-development/education/:commitmentId` | 404 | {"error":"Education commitment not found","code":"not_found","details":{"commitmentId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"f593ed4f-8276-4e39-881c-ecc6e120916c"} |
-| 141 | POST | `/academy-youth-development/education/:commitmentId/status` | 404 | {"error":"Education commitment not found","code":"not_found","details":{"commitmentId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"d3ae94e2-635a-4189-bb9b-85f11f9144ac"} |
+| 139 | GET | `/academy-youth-development/education/:commitmentId` | 200 |  |
+| 140 | PATCH | `/academy-youth-development/education/:commitmentId` | 200 |  |
+| 141 | POST | `/academy-youth-development/education/:commitmentId/status` | 400 | {"error":"Cannot move commitment from 'active' to 'active'","code":"validation_error","requestId":"8bdbf053-0f29-41ca-a7c2-894496d7d049"} |
 | 145 | GET | `/academy-youth-development/events/camps` | 200 |  |
 | 146 | POST | `/academy-youth-development/events/camps` | 201 |  |
 | 147 | GET | `/academy-youth-development/events/tournaments` | 200 |  |
@@ -140,57 +140,57 @@
 | 153 | GET | `/academy-youth-development/events` | 200 |  |
 | 154 | POST | `/academy-youth-development/events` | 201 |  |
 | 155 | GET | `/academy-youth-development/events/:eventId` | 200 |  |
-| 156 | PATCH | `/academy-youth-development/events/:eventId` | 200 |  |
-| 157 | POST | `/academy-youth-development/events/:eventId/cancel` | 200 |  |
-| 158 | POST | `/academy-youth-development/events/:eventId/participants` | 400 | {"error":"Cannot register participants for a cancelled event","code":"validation_error","requestId":"8234f973-4318-41c7-a31e-91f425961a52"} |
-| 159 | DELETE | `/academy-youth-development/events/:eventId/participants/:participantId` | 404 | {"error":"Participant not found","code":"not_found","details":{"participantId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"a353ae18-416f-40b3-bfdb-644131f24970"} |
+| 156 | PATCH | `/academy-youth-development/events/:eventId` | 400 | {"error":"Cancelled events cannot be updated","code":"validation_error","requestId":"521e8431-ca1e-4c7a-9f5a-d8f32cf15cf7"} |
+| 157 | POST | `/academy-youth-development/events/:eventId/cancel` | 400 | {"error":"Cannot cancel an event in status 'cancelled'","code":"validation_error","requestId":"4354c308-a710-44f0-bbaf-8de8fc7fc045"} |
+| 158 | POST | `/academy-youth-development/events/:eventId/participants` | 400 | {"error":"Cannot register participants for a cancelled event","code":"validation_error","requestId":"f1087778-2e3e-4248-8b50-3fb52d5ead96"} |
+| 159 | DELETE | `/academy-youth-development/events/:eventId/participants/:participantId` | 404 | {"error":"Participant not found","code":"not_found","details":{"participantId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"7e681b95-6d6f-4fd8-ae6e-96225f09b711"} |
 | 163 | GET | `/academy-youth-development/fixtures` | 200 |  |
 | 164 | POST | `/academy-youth-development/fixtures` | 201 |  |
 | 165 | GET | `/academy-youth-development/fixtures/teams/:teamId` | 200 |  |
 | 166 | GET | `/academy-youth-development/fixtures/:fixtureId` | 200 |  |
-| 167 | PATCH | `/academy-youth-development/fixtures/:fixtureId` | 200 |  |
-| 168 | POST | `/academy-youth-development/fixtures/:fixtureId/postpone` | 200 |  |
-| 169 | POST | `/academy-youth-development/fixtures/:fixtureId/reschedule` | 400 | {"error":"scheduledAt is required","code":"validation_error","requestId":"702ec451-1352-4ccb-855b-b8cccb4ee31e"} |
-| 170 | POST | `/academy-youth-development/fixtures/:fixtureId/cancel` | 200 |  |
-| 171 | POST | `/academy-youth-development/fixtures/:fixtureId/result` | 400 | {"error":"Cannot move fixture from 'cancelled' to 'played'","code":"validation_error","requestId":"d06d1ade-a69b-4e45-80e2-a7946fe07e3c"} |
-| 175 | POST | `/academy-youth-development/guardian-consents` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"ad50f89c-0952-41ad-b818-8eb2df2f8235"} |
+| 167 | PATCH | `/academy-youth-development/fixtures/:fixtureId` | 400 | {"error":"Cannot edit a fixture in status 'cancelled'","code":"validation_error","requestId":"0b904230-5aa1-4a26-b5fd-6f9f6dfd935d"} |
+| 168 | POST | `/academy-youth-development/fixtures/:fixtureId/postpone` | 400 | {"error":"Cannot move fixture from 'cancelled' to 'postponed'","code":"validation_error","requestId":"35df07d0-53e0-498f-bcd5-b6f2affba633"} |
+| 169 | POST | `/academy-youth-development/fixtures/:fixtureId/reschedule` | 400 | {"error":"scheduledAt is required","code":"validation_error","requestId":"bc720d14-fe25-46fa-8476-6f15b1a08a9b"} |
+| 170 | POST | `/academy-youth-development/fixtures/:fixtureId/cancel` | 400 | {"error":"Cannot move fixture from 'cancelled' to 'cancelled'","code":"validation_error","requestId":"e9ee6efe-c3e9-48e3-91f8-7092a039084a"} |
+| 171 | POST | `/academy-youth-development/fixtures/:fixtureId/result` | 400 | {"error":"Cannot move fixture from 'cancelled' to 'played'","code":"validation_error","requestId":"16a9be36-0c82-49d1-9bc1-f3eaf12f5a52"} |
+| 175 | POST | `/academy-youth-development/guardian-consents` | 404 | {"error":"Player not found","code":"ACADEMY_PLAYER_NOT_FOUND","details":{"playerId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"da4432db-da9d-4f2f-ac35-db7ce01a8f0e"} |
 | 176 | GET | `/academy-youth-development/guardian-consents/players/:playerId` | 200 |  |
 | 177 | GET | `/academy-youth-development/guardian-consents/check` | 400 | {"error":"Query parameter validation failed","code":"validation_error","details":[{"code":"invalid_value","values":["photography","medical_treatment","activity_participation","data_processing","event_attendance","travel" |
-| 178 | GET | `/academy-youth-development/guardian-consents/:consentId` | 404 | {"error":"Consent record not found","code":"not_found","details":{"consentId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"9c32f752-9734-421d-9ded-183902d7d3db"} |
-| 179 | PATCH | `/academy-youth-development/guardian-consents/:consentId` | 404 | {"error":"Consent record not found","code":"not_found","details":{"consentId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"888f5f6d-a8f3-43bc-817c-a4d65bcd867b"} |
-| 180 | POST | `/academy-youth-development/guardian-consents/:consentId/approve` | 404 | {"error":"Consent record not found","code":"not_found","details":{"consentId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"8e59f565-ce93-4922-8ee3-3e11f9299496"} |
-| 181 | POST | `/academy-youth-development/guardian-consents/:consentId/withdraw` | 404 | {"error":"Consent record not found","code":"not_found","details":{"consentId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"e6627113-9b06-4a0f-a57c-9b5657908802"} |
-| 182 | GET | `/academy-youth-development/guardian-consents/:consentId/history` | 404 | {"error":"Consent record not found","code":"not_found","details":{"consentId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"a110ad53-e022-4c29-87ed-f6e636af4419"} |
+| 178 | GET | `/academy-youth-development/guardian-consents/:consentId` | 404 | {"error":"Consent record not found","code":"not_found","details":{"consentId":"019e1f35-1d4e-48d0-b3c9-4abb01aeb885"},"requestId":"a89cb995-df3e-458b-b362-9b69894b8d26"} |
+| 179 | PATCH | `/academy-youth-development/guardian-consents/:consentId` | 404 | {"error":"Consent record not found","code":"not_found","details":{"consentId":"019e1f35-1d4e-48d0-b3c9-4abb01aeb885"},"requestId":"17e45a08-3332-429e-aec9-7c924649aa45"} |
+| 180 | POST | `/academy-youth-development/guardian-consents/:consentId/approve` | 404 | {"error":"Consent record not found","code":"not_found","details":{"consentId":"019e1f35-1d4e-48d0-b3c9-4abb01aeb885"},"requestId":"6b25b347-f96f-442d-9a2c-fff7edcb1fc6"} |
+| 181 | POST | `/academy-youth-development/guardian-consents/:consentId/withdraw` | 404 | {"error":"Consent record not found","code":"not_found","details":{"consentId":"019e1f35-1d4e-48d0-b3c9-4abb01aeb885"},"requestId":"e7a1da97-5891-4e6b-bec6-04e7a27a830f"} |
+| 182 | GET | `/academy-youth-development/guardian-consents/:consentId/history` | 404 | {"error":"Consent record not found","code":"not_found","details":{"consentId":"019e1f35-1d4e-48d0-b3c9-4abb01aeb885"},"requestId":"edc3bbab-8831-46e5-bb34-66791070cc63"} |
 | 186 | GET | `/academy-youth-development/guardians` | 200 |  |
 | 187 | POST | `/academy-youth-development/guardians` | 201 |  |
 | 188 | GET | `/academy-youth-development/guardians/:guardianId` | 200 |  |
 | 189 | PATCH | `/academy-youth-development/guardians/:guardianId` | 200 |  |
-| 190 | POST | `/academy-youth-development/guardians/:guardianId/players` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"cc786edb-0899-4100-93fe-78cbb9b60f25"} |
-| 191 | DELETE | `/academy-youth-development/guardians/:guardianId/players/:playerId` | 404 | {"error":"Active guardian-player relationship not found","code":"not_found","requestId":"00742b3d-0e4d-4a55-8648-d541a9ad086c"} |
+| 190 | POST | `/academy-youth-development/guardians/:guardianId/players` | 201 |  |
+| 191 | DELETE | `/academy-youth-development/guardians/:guardianId/players/:playerId` | 200 |  |
 | 192 | GET | `/academy-youth-development/guardians/:guardianId/players` | 200 |  |
-| 193 | PATCH | `/academy-youth-development/guardians/:guardianId/contact-preferences` | 404 | {"error":"No active guardian-player relationships found","code":"not_found","requestId":"39bfe0eb-114e-42c4-9190-c1d71a295e53"} |
+| 193 | PATCH | `/academy-youth-development/guardians/:guardianId/contact-preferences` | 404 | {"error":"No active guardian-player relationships found","code":"not_found","requestId":"218c0d39-908c-450d-a5a2-b2d893171d08"} |
 | 194 | POST | `/academy-youth-development/guardians/:guardianId/devices` | 201 |  |
 | 198 | GET | `/academy-youth-development/pathways/players/:playerId/progression` | 200 |  |
 | 199 | GET | `/academy-youth-development/pathways/players/:playerId/transitions` | 200 |  |
-| 200 | POST | `/academy-youth-development/pathways/transitions` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"ced38515-6221-4205-b0ef-d10daa998a5e"} |
-| 201 | POST | `/academy-youth-development/pathways/transitions/:transitionId/approve` | 404 | {"error":"Transition not found","code":"not_found","details":{"transitionId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"caabe200-ed2b-4cff-aac3-ffa94457bc25"} |
-| 202 | POST | `/academy-youth-development/pathways/transitions/:transitionId/reject` | 404 | {"error":"Transition not found","code":"not_found","details":{"transitionId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"41353722-2979-46ec-ae83-5883f53c367a"} |
+| 200 | POST | `/academy-youth-development/pathways/transitions` | 404 | {"error":"Player not found","code":"ACADEMY_PLAYER_NOT_FOUND","details":{"playerId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"edd93d2b-1abb-4386-92e8-836057e8eee3"} |
+| 201 | POST | `/academy-youth-development/pathways/transitions/:transitionId/approve` | 404 | {"error":"Transition not found","code":"not_found","details":{"transitionId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"0b3d1682-aafa-4491-8b5c-c60a4b681f45"} |
+| 202 | POST | `/academy-youth-development/pathways/transitions/:transitionId/reject` | 404 | {"error":"Transition not found","code":"not_found","details":{"transitionId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"38fb8a70-8c0b-46b0-9148-a49727da9ce7"} |
 | 203 | GET | `/academy-youth-development/pathways` | 200 |  |
-| 204 | POST | `/academy-youth-development/pathways` | 409 | {"error":"A pathway with this name already exists","code":"conflict","details":{"pathwayId":"a95b9093-4c4a-4fe4-8884-136ec534cb34"},"requestId":"3e69c8fb-8d38-462a-91eb-ccee62ccdc64"} |
+| 204 | POST | `/academy-youth-development/pathways` | 409 | {"error":"A pathway with this name already exists","code":"conflict","details":{"pathwayId":"a95b9093-4c4a-4fe4-8884-136ec534cb34"},"requestId":"fcd2dd30-239c-4daf-8f5f-aa8467304f77"} |
 | 205 | GET | `/academy-youth-development/pathways/:pathwayId` | 200 |  |
 | 206 | PATCH | `/academy-youth-development/pathways/:pathwayId` | 200 |  |
-| 207 | POST | `/academy-youth-development/pathways/:pathwayId/stages` | 400 | {"error":"A stage with order 1 already exists","code":"validation_error","requestId":"5996d99b-ebaa-4904-8a85-66c4477293c9"} |
-| 208 | PATCH | `/academy-youth-development/pathways/:pathwayId/stages/:stageId` | 422 | {"error":"Invalid pathway stage: a9c52118-0d06-4891-bead-80b39ee3247e","code":"ACADEMY_PATHWAY_STAGE_INVALID","details":{"stage":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"a27e19ed-3e7f-4522-b99d-de53f10f26d8"} |
+| 207 | POST | `/academy-youth-development/pathways/:pathwayId/stages` | 400 | {"error":"A stage with order 1 already exists","code":"validation_error","requestId":"993ee3b4-183a-4421-90bb-714a335c8dd0"} |
+| 208 | PATCH | `/academy-youth-development/pathways/:pathwayId/stages/:stageId` | 422 | {"error":"Invalid pathway stage: a9c52118-0d06-4891-bead-80b39ee3247e","code":"ACADEMY_PATHWAY_STAGE_INVALID","details":{"stage":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"d2763d26-7969-483b-8ebb-ae67bcf6fcb7"} |
 | 212 | GET | `/academy-youth-development/placements` | 200 |  |
-| 213 | POST | `/academy-youth-development/placements` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"c38db960-8f5a-4bf1-8b80-2f8a1c1d6f37"} |
+| 213 | POST | `/academy-youth-development/placements` | 404 | {"error":"Player not found","code":"ACADEMY_PLAYER_NOT_FOUND","details":{"playerId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"c88baedf-5e44-4bb0-af97-354f168f8faa"} |
 | 214 | GET | `/academy-youth-development/placements/players/:playerId` | 200 |  |
 | 215 | GET | `/academy-youth-development/placements/:placementId` | 200 |  |
 | 216 | PATCH | `/academy-youth-development/placements/:placementId` | 200 |  |
-| 217 | POST | `/academy-youth-development/placements/:placementId/approve` | 400 | {"error":"Cannot move placement from 'rejected' to 'approved'","code":"validation_error","requestId":"b15b757b-22ae-4f51-976b-4749d7f3d018"} |
-| 218 | POST | `/academy-youth-development/placements/:placementId/reject` | 400 | {"error":"Cannot move placement from 'rejected' to 'rejected'","code":"validation_error","requestId":"72eb7acb-df27-4c24-b7c5-c2da96546573"} |
-| 219 | POST | `/academy-youth-development/placements/:placementId/activate` | 400 | {"error":"Cannot move placement from 'rejected' to 'active'","code":"validation_error","requestId":"56433b9d-5e32-46f1-81f1-96abec98016b"} |
-| 220 | POST | `/academy-youth-development/placements/:placementId/complete` | 400 | {"error":"Cannot move placement from 'rejected' to 'completed'","code":"validation_error","requestId":"c3154bd2-ccc0-448d-bc43-642c333f91ff"} |
-| 221 | POST | `/academy-youth-development/placements/:placementId/terminate` | 400 | {"error":"Cannot move placement from 'rejected' to 'terminated'","code":"validation_error","requestId":"741a0c11-750f-481a-b4d7-8de164cf2f57"} |
+| 217 | POST | `/academy-youth-development/placements/:placementId/approve` | 400 | {"error":"Cannot move placement from 'rejected' to 'approved'","code":"validation_error","requestId":"93d94b1a-5271-4fc6-aba0-6bbc68e68758"} |
+| 218 | POST | `/academy-youth-development/placements/:placementId/reject` | 400 | {"error":"Cannot move placement from 'rejected' to 'rejected'","code":"validation_error","requestId":"c2cf78dc-db4e-4e99-9a38-bb60f3c98fc0"} |
+| 219 | POST | `/academy-youth-development/placements/:placementId/activate` | 400 | {"error":"Cannot move placement from 'rejected' to 'active'","code":"validation_error","requestId":"f361fc4b-8069-49a6-a142-34b9888c8dcc"} |
+| 220 | POST | `/academy-youth-development/placements/:placementId/complete` | 400 | {"error":"Cannot move placement from 'rejected' to 'completed'","code":"validation_error","requestId":"1e31deab-67a3-4590-bb9c-28549b61b862"} |
+| 221 | POST | `/academy-youth-development/placements/:placementId/terminate` | 400 | {"error":"Cannot move placement from 'rejected' to 'terminated'","code":"validation_error","requestId":"248fdbd7-5f92-4add-81b2-51a054071d88"} |
 | 225 | GET | `/academy-youth-development/players` | 200 |  |
 | 226 | POST | `/academy-youth-development/players` | 201 |  |
 | 227 | GET | `/academy-youth-development/players/:playerId` | 200 |  |
@@ -201,12 +201,12 @@
 | 232 | GET | `/academy-youth-development/players/:playerId/development` | 200 |  |
 | 236 | GET | `/academy-youth-development/registrations/eligibility` | 400 | {"error":"Query parameter validation failed","code":"validation_error","details":[{"expected":"string","code":"invalid_type","path":["competitionId"],"message":"Invalid input: expected string, received undefined"}],"requ |
 | 237 | GET | `/academy-youth-development/registrations` | 200 |  |
-| 238 | POST | `/academy-youth-development/registrations` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"88da8496-285f-43ef-911a-f3649d9332ea"} |
+| 238 | POST | `/academy-youth-development/registrations` | 409 | {"error":"Player already has a registration for this season and category","code":"conflict","details":{"registrationId":"0fa9760c-8d5a-4461-b52e-e6d73257a7ab"},"requestId":"e54dafe8-ffb0-41ab-a786-32e95d52b693"} |
 | 239 | GET | `/academy-youth-development/registrations/:registrationId` | 200 |  |
 | 240 | PATCH | `/academy-youth-development/registrations/:registrationId` | 200 |  |
 | 241 | POST | `/academy-youth-development/registrations/:registrationId/submit` | 200 |  |
 | 242 | POST | `/academy-youth-development/registrations/:registrationId/approve` | 200 |  |
-| 243 | POST | `/academy-youth-development/registrations/:registrationId/reject` | 400 | {"error":"Cannot reject an approved registration","code":"validation_error","requestId":"dba0a9bc-8368-487a-ba54-bd780cd8c250"} |
+| 243 | POST | `/academy-youth-development/registrations/:registrationId/reject` | 400 | {"error":"Cannot reject an approved registration","code":"validation_error","requestId":"dfcceb8e-ae7a-448b-b6f8-b0d35e36ac2c"} |
 | 244 | POST | `/academy-youth-development/registrations/:registrationId/renew` | 201 |  |
 | 245 | GET | `/academy-youth-development/registrations/:registrationId/expiry` | 200 |  |
 | 246 | POST | `/academy-youth-development/registrations/:registrationId/reconcile` | 200 |  |
@@ -223,46 +223,46 @@
 | 263 | GET | `/academy-youth-development/safeguarding/cases` | 200 |  |
 | 264 | POST | `/academy-youth-development/safeguarding/reports` | 201 |  |
 | 265 | GET | `/academy-youth-development/safeguarding/cases/:caseId` | 200 |  |
-| 266 | POST | `/academy-youth-development/safeguarding/cases/:caseId/assign` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"606d6821-83b4-48d2-8505-80b0b07196ec"} |
+| 266 | POST | `/academy-youth-development/safeguarding/cases/:caseId/assign` | 200 |  |
 | 267 | PATCH | `/academy-youth-development/safeguarding/cases/:caseId` | 200 |  |
 | 268 | POST | `/academy-youth-development/safeguarding/cases/:caseId/actions` | 201 |  |
 | 269 | POST | `/academy-youth-development/safeguarding/cases/:caseId/reviews` | 201 |  |
 | 270 | GET | `/academy-youth-development/safeguarding/cases/:caseId/audit` | 200 |  |
 | 274 | GET | `/academy-youth-development/scholarships` | 200 |  |
-| 275 | POST | `/academy-youth-development/scholarships` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"adf652f7-ce5a-444b-80c8-a6d08fec1693"} |
+| 275 | POST | `/academy-youth-development/scholarships` | 201 |  |
 | 276 | GET | `/academy-youth-development/scholarships/players/:playerId` | 200 |  |
 | 277 | GET | `/academy-youth-development/scholarships/:scholarshipId` | 200 |  |
 | 278 | PATCH | `/academy-youth-development/scholarships/:scholarshipId` | 200 |  |
-| 279 | POST | `/academy-youth-development/scholarships/:scholarshipId/decision` | 400 | {"error":"Cannot 'awarded' a scholarship in status 'renewed'","code":"validation_error","requestId":"0b85a14d-112b-48b3-b6d6-309c1a96d5e5"} |
-| 280 | POST | `/academy-youth-development/scholarships/:scholarshipId/renew` | 400 | {"error":"Only awarded scholarships can be renewed","code":"validation_error","requestId":"6828836a-9e04-4957-ad02-5c292d94d2d7"} |
+| 279 | POST | `/academy-youth-development/scholarships/:scholarshipId/decision` | 200 |  |
+| 280 | POST | `/academy-youth-development/scholarships/:scholarshipId/renew` | 200 |  |
 | 284 | GET | `/academy-youth-development/teams` | 200 |  |
-| 285 | POST | `/academy-youth-development/teams` | 400 | {"error":"Unknown age group: demo ageGroup","code":"validation_error","requestId":"1d4dfd1a-976e-4a7d-bd88-caa9988fe59f"} |
+| 285 | POST | `/academy-youth-development/teams` | 400 | {"error":"Unknown age group: demo ageGroup","code":"validation_error","requestId":"c02c42fd-d55d-456d-817a-facb972baa77"} |
 | 286 | GET | `/academy-youth-development/teams/:teamId` | 200 |  |
 | 287 | PATCH | `/academy-youth-development/teams/:teamId` | 200 |  |
-| 288 | POST | `/academy-youth-development/teams/:teamId/players` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"bae28467-8133-4b51-8b2a-861cc6473e49"} |
-| 289 | DELETE | `/academy-youth-development/teams/:teamId/players/:playerId` | 422 | {"error":"Invalid team roster","code":"ACADEMY_TEAM_INVALID_ROSTER","details":{"reason":"Player is not an active member of this team"},"requestId":"650f4402-8dbb-417d-bda3-42845c458b2e"} |
-| 290 | POST | `/academy-youth-development/teams/:teamId/coaches` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"968606cd-e820-4edc-a9ee-38d06f0dabab"} |
-| 291 | DELETE | `/academy-youth-development/teams/:teamId/coaches/:coachId` | 422 | {"error":"Invalid team roster","code":"ACADEMY_TEAM_INVALID_ROSTER","details":{"reason":"Coach is not currently assigned to this team"},"requestId":"e229518d-d58e-466e-ac60-49db573b1351"} |
+| 288 | POST | `/academy-youth-development/teams/:teamId/players` | 201 |  |
+| 289 | DELETE | `/academy-youth-development/teams/:teamId/players/:playerId` | 200 |  |
+| 290 | POST | `/academy-youth-development/teams/:teamId/coaches` | 409 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"c0f97580-cbdb-4a05-8059-dc295d2d45b1"} |
+| 291 | DELETE | `/academy-youth-development/teams/:teamId/coaches/:coachId` | 422 | {"error":"Invalid team roster","code":"ACADEMY_TEAM_INVALID_ROSTER","details":{"reason":"Coach is not currently assigned to this team"},"requestId":"f4c03c3d-2117-4fc3-8bb8-9b6c6b46570e"} |
 | 292 | GET | `/academy-youth-development/teams/:teamId/roster` | 200 |  |
 | 293 | GET | `/academy-youth-development/teams/:teamId/history` | 200 |  |
 | 297 | GET | `/academy-youth-development/training-sessions` | 200 |  |
-| 298 | POST | `/academy-youth-development/training-sessions` | 500 | {"error":"Database query failed","code":"ACADEMY_DATABASE_ERROR","requestId":"0616236c-73a0-45b8-85cf-56c835de5086"} |
+| 298 | POST | `/academy-youth-development/training-sessions` | 201 |  |
 | 299 | GET | `/academy-youth-development/training-sessions/:sessionId` | 200 |  |
-| 300 | PATCH | `/academy-youth-development/training-sessions/:sessionId` | 409 | {"error":"Training session is cancelled","code":"ACADEMY_TRAINING_SESSION_CANCELLED","details":{"sessionId":"a224491f-8ecd-4c7d-af21-e66ee3d1a163"},"requestId":"f54570fb-0911-4634-8222-b1ac2e07ee1d"} |
-| 301 | POST | `/academy-youth-development/training-sessions/:sessionId/cancel` | 409 | {"error":"Training session is cancelled","code":"ACADEMY_TRAINING_SESSION_CANCELLED","details":{"sessionId":"a224491f-8ecd-4c7d-af21-e66ee3d1a163"},"requestId":"e6bbcaba-bde7-47c3-885f-85d4a5236ffb"} |
-| 302 | PUT | `/academy-youth-development/training-sessions/:sessionId/coaches` | 409 | {"error":"Training session is cancelled","code":"ACADEMY_TRAINING_SESSION_CANCELLED","details":{"sessionId":"a224491f-8ecd-4c7d-af21-e66ee3d1a163"},"requestId":"76dc2149-8452-4b4a-a207-0f0a2cdff1ea"} |
+| 300 | PATCH | `/academy-youth-development/training-sessions/:sessionId` | 409 | {"error":"Training session is cancelled","code":"ACADEMY_TRAINING_SESSION_CANCELLED","details":{"sessionId":"cfafee80-4457-4cd6-a841-443dd2d2076a"},"requestId":"10260644-8af6-4a83-aadc-c99e883b4294"} |
+| 301 | POST | `/academy-youth-development/training-sessions/:sessionId/cancel` | 409 | {"error":"Training session is cancelled","code":"ACADEMY_TRAINING_SESSION_CANCELLED","details":{"sessionId":"cfafee80-4457-4cd6-a841-443dd2d2076a"},"requestId":"5bff2d1a-b6e3-4c60-b313-3cbefec14d52"} |
+| 302 | PUT | `/academy-youth-development/training-sessions/:sessionId/coaches` | 409 | {"error":"Training session is cancelled","code":"ACADEMY_TRAINING_SESSION_CANCELLED","details":{"sessionId":"cfafee80-4457-4cd6-a841-443dd2d2076a"},"requestId":"3b3804cb-17ba-4d40-8be3-f7055c977d0d"} |
 | 303 | GET | `/academy-youth-development/training-sessions/:sessionId/participants` | 200 |  |
-| 304 | POST | `/academy-youth-development/training-sessions/:sessionId/complete` | 400 | {"error":"Only scheduled or postponed sessions can be completed","code":"validation_error","requestId":"2ae34bb9-4591-4514-b94e-124bdef31a8b"} |
+| 304 | POST | `/academy-youth-development/training-sessions/:sessionId/complete` | 400 | {"error":"Only scheduled or postponed sessions can be completed","code":"validation_error","requestId":"ef48338c-5708-4e72-b2c0-a80455aaf574"} |
 | 308 | POST | `/academy-youth-development/trials/applications` | 409 | {"error":"Duplicate trial application","code":"ACADEMY_TRIAL_DUPLICATE_APPLICATION","details":{"trialId":"7f5234d4-b35b-4288-aef4-555631be4c39","email":"demo@example.com"}} |
 | 309 | GET | `/academy-youth-development/trials` | 200 |  |
 | 310 | GET | `/academy-youth-development/trials/:trialId` | 200 |  |
-| 311 | POST | `/academy-youth-development/trials/:trialId/schedule` | 400 | {"error":"Cannot schedule a trial in status 'rejected'","code":"validation_error","requestId":"8a86716e-0e85-45ce-9835-a6c5ad957e81"} |
-| 312 | POST | `/academy-youth-development/trials/:trialId/feedback/scout` | 400 | {"error":"Cannot record feedback for a trial in status 'rejected'","code":"validation_error","requestId":"10be2ca3-3b35-4ade-bc16-423260e35817"} |
-| 313 | POST | `/academy-youth-development/trials/:trialId/feedback/coach` | 400 | {"error":"Cannot record feedback for a trial in status 'rejected'","code":"validation_error","requestId":"cf1925cf-6480-4993-9ba0-6b8b7c595805"} |
+| 311 | POST | `/academy-youth-development/trials/:trialId/schedule` | 400 | {"error":"Cannot schedule a trial in status 'rejected'","code":"validation_error","requestId":"d8196da8-97a6-471c-9bf0-8c145659ad7f"} |
+| 312 | POST | `/academy-youth-development/trials/:trialId/feedback/scout` | 400 | {"error":"Cannot record feedback for a trial in status 'rejected'","code":"validation_error","requestId":"826e563a-d474-4bca-9cd9-059f72ca0281"} |
+| 313 | POST | `/academy-youth-development/trials/:trialId/feedback/coach` | 400 | {"error":"Cannot record feedback for a trial in status 'rejected'","code":"validation_error","requestId":"e3d6353e-a8cf-4d2f-bbcd-db281c7541bf"} |
 | 314 | POST | `/academy-youth-development/trials/:trialId/decision` | 200 |  |
 | 315 | POST | `/academy-youth-development/trials/:trialId/approve` | 200 |  |
 | 316 | POST | `/academy-youth-development/trials/:trialId/reject` | 200 |  |
-| 317 | POST | `/academy-youth-development/trials/:trialId/convert` | 400 | {"error":"Only offered trials can be converted to players","code":"validation_error","requestId":"950baf4c-f009-42b8-8a46-c5adea63fa72"} |
+| 317 | POST | `/academy-youth-development/trials/:trialId/convert` | 400 | {"error":"Only offered trials can be converted to players","code":"validation_error","requestId":"fceae5f1-95e6-4fed-a0ce-83cfab8d4ec3"} |
 
 ### ai-football-operations-intelligence
 
@@ -285,7 +285,7 @@
 | 347 | GET | `/ai-football-operations-intelligence/suggestions/:id` | 200 |  |
 | 348 | PATCH | `/ai-football-operations-intelligence/suggestions/:id` | 200 |  |
 | 349 | POST | `/ai-football-operations-intelligence/suggestions/:id/accept` | 200 |  |
-| 350 | POST | `/ai-football-operations-intelligence/suggestions/:id/reject` | 422 | {"error":"Invalid suggestions status transition","code":"AIOPS_SUGGESTIONS_INVALID_TRANSITION","details":{"from":"rejected","to":"rejected"},"requestId":"71f6bd1c-6c4a-457b-9252-842b0eef852c"} |
+| 350 | POST | `/ai-football-operations-intelligence/suggestions/:id/reject` | 422 | {"error":"Invalid suggestions status transition","code":"AIOPS_SUGGESTIONS_INVALID_TRANSITION","details":{"from":"rejected","to":"rejected"},"requestId":"77ab8db0-0c91-4e16-bb4a-798ae250eccf"} |
 
 ### ai-manager-automation
 
@@ -312,21 +312,21 @@
 | # | Method | Path | Status | Detail |
 |---|---|---|---|---|
 | 384 | GET | `/change-impact-engine/action-plans` | 200 |  |
-| 385 | POST | `/change-impact-engine/action-plans` | 404 | {"error":"Impact assessment not found","code":"IMPACT_ASSESSMENT_NOT_FOUND","details":{"assessmentId":"22222222-2222-4222-8222-222222222201"},"requestId":"bdae0ad3-347f-4d35-80a6-55faf3d8f2e7"} |
-| 386 | GET | `/change-impact-engine/action-plans/:id` | 404 | {"error":"Action plan not found","code":"IMPACT_ACTION_PLAN_NOT_FOUND","details":{"actionPlanId":"cfbb4dd0-7138-4ee9-9d2a-9b165b597bcd"},"requestId":"be257fb9-2d3d-4109-8fb3-c05050ed0f8a"} |
-| 387 | PATCH | `/change-impact-engine/action-plans/:id` | 404 | {"error":"Action plan not found","code":"IMPACT_ACTION_PLAN_NOT_FOUND","details":{"actionPlanId":"cfbb4dd0-7138-4ee9-9d2a-9b165b597bcd"},"requestId":"93ba135a-50c3-4ad8-a670-2ce0601826a3"} |
+| 385 | POST | `/change-impact-engine/action-plans` | 404 | {"error":"Impact assessment not found","code":"IMPACT_ASSESSMENT_NOT_FOUND","details":{"assessmentId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"ed09cfb1-a2e0-4a67-92ab-fbc8907ab07c"} |
+| 386 | GET | `/change-impact-engine/action-plans/:id` | 404 | {"error":"Action plan not found","code":"IMPACT_ACTION_PLAN_NOT_FOUND","details":{"actionPlanId":"64536f6f-7a54-464d-8f4e-1f5253a03d04"},"requestId":"0fc2912d-7142-4b5a-9647-477e8fcc1b61"} |
+| 387 | PATCH | `/change-impact-engine/action-plans/:id` | 404 | {"error":"Action plan not found","code":"IMPACT_ACTION_PLAN_NOT_FOUND","details":{"actionPlanId":"64536f6f-7a54-464d-8f4e-1f5253a03d04"},"requestId":"8cba7a0a-4eaa-4aa7-af28-ed406a8a94e2"} |
 | 391 | GET | `/change-impact-engine/affected-modules` | 200 |  |
-| 392 | POST | `/change-impact-engine/affected-modules` | 404 | {"error":"Impact assessment not found","code":"IMPACT_ASSESSMENT_NOT_FOUND","details":{"assessmentId":"22222222-2222-4222-8222-222222222201"},"requestId":"89a2ddf0-e1f5-4809-861e-4de9b83e7f29"} |
-| 393 | GET | `/change-impact-engine/affected-modules/:id` | 404 | {"error":"Affected module record not found","code":"IMPACT_AFFECTED_MODULE_NOT_FOUND","details":{"moduleId":"cfbb4dd0-7138-4ee9-9d2a-9b165b597bcd"},"requestId":"cecf9da5-3993-4e41-bc0a-902d36ded9d5"} |
-| 394 | PATCH | `/change-impact-engine/affected-modules/:id` | 404 | {"error":"Affected module record not found","code":"IMPACT_AFFECTED_MODULE_NOT_FOUND","details":{"moduleId":"cfbb4dd0-7138-4ee9-9d2a-9b165b597bcd"},"requestId":"ee8e644d-da80-4490-a556-39b14229475d"} |
+| 392 | POST | `/change-impact-engine/affected-modules` | 404 | {"error":"Impact assessment not found","code":"IMPACT_ASSESSMENT_NOT_FOUND","details":{"assessmentId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"99a973cf-8f45-4b79-9ff2-248880590842"} |
+| 393 | GET | `/change-impact-engine/affected-modules/:id` | 404 | {"error":"Affected module record not found","code":"IMPACT_AFFECTED_MODULE_NOT_FOUND","details":{"moduleId":"64536f6f-7a54-464d-8f4e-1f5253a03d04"},"requestId":"3a81b556-a0d6-4290-a0bd-ba53a66d5b3d"} |
+| 394 | PATCH | `/change-impact-engine/affected-modules/:id` | 404 | {"error":"Affected module record not found","code":"IMPACT_AFFECTED_MODULE_NOT_FOUND","details":{"moduleId":"64536f6f-7a54-464d-8f4e-1f5253a03d04"},"requestId":"98035c32-25ad-48ae-be0a-392a1b5b7cbb"} |
 | 398 | GET | `/change-impact-engine/change-events` | 200 |  |
 | 399 | POST | `/change-impact-engine/change-events` | 201 |  |
 | 400 | GET | `/change-impact-engine/change-events/:id` | 200 |  |
 | 401 | PATCH | `/change-impact-engine/change-events/:id` | 200 |  |
 | 405 | GET | `/change-impact-engine/impact-assessments` | 200 |  |
-| 406 | POST | `/change-impact-engine/impact-assessments` | 404 | {"error":"Change event not found","code":"IMPACT_CHANGE_EVENT_NOT_FOUND","details":{"changeEventId":"22222222-2222-4222-8222-222222222201"},"requestId":"cb9c0258-9a1d-48b5-811c-a71ccec673ef"} |
-| 407 | GET | `/change-impact-engine/impact-assessments/:id` | 404 | {"error":"Impact assessment not found","code":"IMPACT_ASSESSMENT_NOT_FOUND","details":{"assessmentId":"cfbb4dd0-7138-4ee9-9d2a-9b165b597bcd"},"requestId":"8b60c4c2-c14c-4ae5-b2a8-1972b80eed06"} |
-| 408 | PATCH | `/change-impact-engine/impact-assessments/:id` | 404 | {"error":"Impact assessment not found","code":"IMPACT_ASSESSMENT_NOT_FOUND","details":{"assessmentId":"cfbb4dd0-7138-4ee9-9d2a-9b165b597bcd"},"requestId":"aaacd3d9-c0e2-46a8-84a6-20af0815936f"} |
+| 406 | POST | `/change-impact-engine/impact-assessments` | 201 |  |
+| 407 | GET | `/change-impact-engine/impact-assessments/:id` | 200 |  |
+| 408 | PATCH | `/change-impact-engine/impact-assessments/:id` | 200 |  |
 | 412 | GET | `/change-impact-engine/rules` | 200 |  |
 | 413 | POST | `/change-impact-engine/rules` | 201 |  |
 | 414 | GET | `/change-impact-engine/rules/:id` | 200 |  |
@@ -334,9 +334,9 @@
 | 416 | POST | `/change-impact-engine/rules/:id/approve` | 200 |  |
 | 417 | POST | `/change-impact-engine/rules/:id/reject` | 200 |  |
 | 421 | GET | `/change-impact-engine/workflow-runs` | 200 |  |
-| 422 | POST | `/change-impact-engine/workflow-runs` | 404 | {"error":"Workflow template not found","code":"IMPACT_WORKFLOW_TEMPLATE_NOT_FOUND","details":{"templateId":"22222222-2222-4222-8222-222222222201"},"requestId":"4ac4d62a-cd38-4149-ae95-8decf5e76b1e"} |
-| 423 | GET | `/change-impact-engine/workflow-runs/:id` | 404 | {"error":"Workflow run not found","code":"IMPACT_WORKFLOW_RUN_NOT_FOUND","details":{"runId":"314cdec9-599a-4c77-8580-a16798740fae"},"requestId":"ed468098-5c76-4d31-ad07-1c228c3fb7d0"} |
-| 424 | PATCH | `/change-impact-engine/workflow-runs/:id` | 404 | {"error":"Workflow run not found","code":"IMPACT_WORKFLOW_RUN_NOT_FOUND","details":{"runId":"314cdec9-599a-4c77-8580-a16798740fae"},"requestId":"9516bf02-405e-4f32-bead-0f7b687da1a3"} |
+| 422 | POST | `/change-impact-engine/workflow-runs` | 404 | {"error":"Workflow template not found","code":"IMPACT_WORKFLOW_TEMPLATE_NOT_FOUND","details":{"templateId":"64536f6f-7a54-464d-8f4e-1f5253a03d04"},"requestId":"e4b8e33f-f401-4579-9342-abc197e86917"} |
+| 423 | GET | `/change-impact-engine/workflow-runs/:id` | 404 | {"error":"Workflow run not found","code":"IMPACT_WORKFLOW_RUN_NOT_FOUND","details":{"runId":"7469fd50-cb8b-4268-bb84-54482e8d8821"},"requestId":"697c2b2d-8bef-4c3c-b6c4-7155cd26412f"} |
+| 424 | PATCH | `/change-impact-engine/workflow-runs/:id` | 404 | {"error":"Workflow run not found","code":"IMPACT_WORKFLOW_RUN_NOT_FOUND","details":{"runId":"7469fd50-cb8b-4268-bb84-54482e8d8821"},"requestId":"ca7c1b07-ebb2-408f-9880-2ff24b17ccd0"} |
 | 428 | GET | `/change-impact-engine/workflow-templates` | 200 |  |
 | 429 | POST | `/change-impact-engine/workflow-templates` | 201 |  |
 | 430 | GET | `/change-impact-engine/workflow-templates/:id` | 200 |  |
@@ -385,8 +385,8 @@
 | 493 | PATCH | `/club-ethics-conduct-compliance/audit-actions/:id` | 200 |  |
 | 497 | GET | `/club-ethics-conduct-compliance/audits` | 200 |  |
 | 498 | POST | `/club-ethics-conduct-compliance/audits` | 201 |  |
-| 499 | GET | `/club-ethics-conduct-compliance/audits/:id` | 404 | {"error":"Audits not found","code":"ETHICS_AUDITS_NOT_FOUND","details":{"auditsId":"a69fc065-147a-4319-bc3d-fecde816a03f"},"requestId":"33ba8cee-f9b2-4b1d-b033-54548d2096d8"} |
-| 500 | PATCH | `/club-ethics-conduct-compliance/audits/:id` | 404 | {"error":"Audits not found","code":"ETHICS_AUDITS_NOT_FOUND","details":{"auditsId":"a69fc065-147a-4319-bc3d-fecde816a03f"},"requestId":"db75b17c-647e-49a0-83e2-438e967ab913"} |
+| 499 | GET | `/club-ethics-conduct-compliance/audits/:id` | 404 | {"error":"Audits not found","code":"ETHICS_AUDITS_NOT_FOUND","details":{"auditsId":"5c47db22-41a6-4fd3-8eb5-7cba09f9097d"},"requestId":"401f4735-7e58-4558-9bb9-d70f2b02f556"} |
+| 500 | PATCH | `/club-ethics-conduct-compliance/audits/:id` | 404 | {"error":"Audits not found","code":"ETHICS_AUDITS_NOT_FOUND","details":{"auditsId":"5c47db22-41a6-4fd3-8eb5-7cba09f9097d"},"requestId":"e490af65-f2c5-4bec-a45a-201bd228333a"} |
 | 504 | GET | `/club-ethics-conduct-compliance/declarations` | 200 |  |
 | 505 | POST | `/club-ethics-conduct-compliance/declarations` | 201 |  |
 | 506 | GET | `/club-ethics-conduct-compliance/declarations/:id` | 200 |  |
@@ -410,7 +410,7 @@
 | 536 | GET | `/club-ethics-conduct-compliance/policies/:id` | 200 |  |
 | 537 | PATCH | `/club-ethics-conduct-compliance/policies/:id` | 200 |  |
 | 538 | POST | `/club-ethics-conduct-compliance/policies/:id/approve` | 200 |  |
-| 539 | POST | `/club-ethics-conduct-compliance/policies/:id/reject` | 422 | {"error":"Invalid policies status transition","code":"ETHICS_POLICIES_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"175cc194-cb40-443c-86e2-8c482cc636fd"} |
+| 539 | POST | `/club-ethics-conduct-compliance/policies/:id/reject` | 422 | {"error":"Invalid policies status transition","code":"ETHICS_POLICIES_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"5eab2548-39dd-4b6f-a028-bf295b8cd9d0"} |
 | 543 | GET | `/club-ethics-conduct-compliance/safeguarding-cases` | 200 |  |
 | 544 | POST | `/club-ethics-conduct-compliance/safeguarding-cases` | 201 |  |
 | 545 | GET | `/club-ethics-conduct-compliance/safeguarding-cases/:id` | 200 |  |
@@ -421,8 +421,8 @@
 | 553 | PATCH | `/club-ethics-conduct-compliance/training-completions/:id` | 200 |  |
 | 557 | GET | `/club-ethics-conduct-compliance/training-courses` | 200 |  |
 | 558 | POST | `/club-ethics-conduct-compliance/training-courses` | 201 |  |
-| 559 | GET | `/club-ethics-conduct-compliance/training-courses/:id` | 404 | {"error":"TrainingCourses not found","code":"ETHICS_TRAINING_COURSES_NOT_FOUND","details":{"training_coursesId":"0fe387cd-cebe-496e-9efb-a8b2897314e8"},"requestId":"06ef67da-0531-464b-9e2b-e967d086543b"} |
-| 560 | PATCH | `/club-ethics-conduct-compliance/training-courses/:id` | 404 | {"error":"TrainingCourses not found","code":"ETHICS_TRAINING_COURSES_NOT_FOUND","details":{"training_coursesId":"0fe387cd-cebe-496e-9efb-a8b2897314e8"},"requestId":"fa54e377-c95b-4ca3-9a37-a35a2182b054"} |
+| 559 | GET | `/club-ethics-conduct-compliance/training-courses/:id` | 404 | {"error":"TrainingCourses not found","code":"ETHICS_TRAINING_COURSES_NOT_FOUND","details":{"training_coursesId":"44d2073b-af2f-4e9f-bdc3-6ef744a46a6d"},"requestId":"9ae73a9b-4315-41d7-a0d7-3e1e3da902c2"} |
+| 560 | PATCH | `/club-ethics-conduct-compliance/training-courses/:id` | 404 | {"error":"TrainingCourses not found","code":"ETHICS_TRAINING_COURSES_NOT_FOUND","details":{"training_coursesId":"44d2073b-af2f-4e9f-bdc3-6ef744a46a6d"},"requestId":"17eded8c-b3e4-4915-9bb0-da704cba6256"} |
 | 564 | GET | `/club-ethics-conduct-compliance/whistleblowing-reports` | 200 |  |
 | 565 | POST | `/club-ethics-conduct-compliance/whistleblowing-reports` | 201 |  |
 | 566 | GET | `/club-ethics-conduct-compliance/whistleblowing-reports/:id` | 200 |  |
@@ -437,15 +437,15 @@
 | 576 | GET | `/club-events-hospitality-community-engagement/appearances/:id` | 200 |  |
 | 577 | PATCH | `/club-events-hospitality-community-engagement/appearances/:id` | 200 |  |
 | 578 | POST | `/club-events-hospitality-community-engagement/appearances/:id/approve` | 200 |  |
-| 579 | POST | `/club-events-hospitality-community-engagement/appearances/:id/reject` | 422 | {"error":"Invalid appearances status transition","code":"CEVENT_APPEARANCES_INVALID_TRANSITION","details":{"from":"completed","to":"completed"},"requestId":"235069fd-2334-4ab3-b578-6a1fba7933fa"} |
+| 579 | POST | `/club-events-hospitality-community-engagement/appearances/:id/reject` | 422 | {"error":"Invalid appearances status transition","code":"CEVENT_APPEARANCES_INVALID_TRANSITION","details":{"from":"completed","to":"completed"},"requestId":"51496c9a-0dda-40e8-8159-5fb6ea21d042"} |
 | 583 | GET | `/club-events-hospitality-community-engagement/event-reports` | 200 |  |
 | 584 | POST | `/club-events-hospitality-community-engagement/event-reports` | 201 |  |
 | 585 | GET | `/club-events-hospitality-community-engagement/event-reports/:id` | 200 |  |
 | 586 | PATCH | `/club-events-hospitality-community-engagement/event-reports/:id` | 200 |  |
 | 590 | GET | `/club-events-hospitality-community-engagement/events` | 200 |  |
 | 591 | POST | `/club-events-hospitality-community-engagement/events` | 201 |  |
-| 592 | GET | `/club-events-hospitality-community-engagement/events/:id` | 404 | {"error":"Events not found","code":"CEVENT_EVENTS_NOT_FOUND","details":{"eventsId":"4b2791f9-23b3-4d29-92ca-3f03c131e7d4"},"requestId":"9925ec23-87c6-491f-a0ef-ab00e4c1b034"} |
-| 593 | PATCH | `/club-events-hospitality-community-engagement/events/:id` | 404 | {"error":"Events not found","code":"CEVENT_EVENTS_NOT_FOUND","details":{"eventsId":"4b2791f9-23b3-4d29-92ca-3f03c131e7d4"},"requestId":"598fc1f6-03d2-4306-96a5-20dd8f05a0c3"} |
+| 592 | GET | `/club-events-hospitality-community-engagement/events/:id` | 404 | {"error":"Events not found","code":"CEVENT_EVENTS_NOT_FOUND","details":{"eventsId":"0a4956ff-79ec-4ed5-885e-557ba591256a"},"requestId":"74fe9b25-1da3-48b3-9ee1-2bee18d4ad6e"} |
+| 593 | PATCH | `/club-events-hospitality-community-engagement/events/:id` | 404 | {"error":"Events not found","code":"CEVENT_EVENTS_NOT_FOUND","details":{"eventsId":"0a4956ff-79ec-4ed5-885e-557ba591256a"},"requestId":"b9a3db79-6d31-4e77-9ede-05162acfbb6d"} |
 | 597 | GET | `/club-events-hospitality-community-engagement/expenditure` | 200 |  |
 | 598 | POST | `/club-events-hospitality-community-engagement/expenditure` | 201 |  |
 | 599 | GET | `/club-events-hospitality-community-engagement/expenditure/:id` | 200 |  |
@@ -485,16 +485,16 @@
 | 652 | PATCH | `/club-knowledge-standard-operating-procedures/document-versions/:id` | 200 |  |
 | 656 | GET | `/club-knowledge-standard-operating-procedures/documents` | 200 |  |
 | 657 | POST | `/club-knowledge-standard-operating-procedures/documents` | 201 |  |
-| 658 | GET | `/club-knowledge-standard-operating-procedures/documents/:id` | 404 | {"error":"Documents not found","code":"SOP_DOCUMENTS_NOT_FOUND","details":{"documentsId":"b8c039cd-c546-407d-94b6-24fe1133fc9c"},"requestId":"7d761cac-355b-4ea7-a717-2e4bfd63ebe2"} |
-| 659 | PATCH | `/club-knowledge-standard-operating-procedures/documents/:id` | 404 | {"error":"Documents not found","code":"SOP_DOCUMENTS_NOT_FOUND","details":{"documentsId":"b8c039cd-c546-407d-94b6-24fe1133fc9c"},"requestId":"f51bdc5f-cb43-42e3-8d47-e2390a73b018"} |
-| 660 | POST | `/club-knowledge-standard-operating-procedures/documents/:id/approve` | 404 | {"error":"Documents not found","code":"SOP_DOCUMENTS_NOT_FOUND","details":{"documentsId":"b8c039cd-c546-407d-94b6-24fe1133fc9c"},"requestId":"b5218459-f37e-48ed-b37c-9a98d2fd974d"} |
-| 661 | POST | `/club-knowledge-standard-operating-procedures/documents/:id/reject` | 404 | {"error":"Documents not found","code":"SOP_DOCUMENTS_NOT_FOUND","details":{"documentsId":"b8c039cd-c546-407d-94b6-24fe1133fc9c"},"requestId":"706be1b0-3aa4-466a-8d55-8587e2aeaecc"} |
+| 658 | GET | `/club-knowledge-standard-operating-procedures/documents/:id` | 404 | {"error":"Documents not found","code":"SOP_DOCUMENTS_NOT_FOUND","details":{"documentsId":"46a019d8-ed60-4a83-9713-92e0329292ee"},"requestId":"b4838c6a-df95-4b7a-9b2a-1009a160eb12"} |
+| 659 | PATCH | `/club-knowledge-standard-operating-procedures/documents/:id` | 404 | {"error":"Documents not found","code":"SOP_DOCUMENTS_NOT_FOUND","details":{"documentsId":"46a019d8-ed60-4a83-9713-92e0329292ee"},"requestId":"32c66b13-12d1-4fb3-a658-fe5627a34584"} |
+| 660 | POST | `/club-knowledge-standard-operating-procedures/documents/:id/approve` | 404 | {"error":"Documents not found","code":"SOP_DOCUMENTS_NOT_FOUND","details":{"documentsId":"46a019d8-ed60-4a83-9713-92e0329292ee"},"requestId":"a31e6d68-9209-4127-af5c-83263f5c0cbb"} |
+| 661 | POST | `/club-knowledge-standard-operating-procedures/documents/:id/reject` | 404 | {"error":"Documents not found","code":"SOP_DOCUMENTS_NOT_FOUND","details":{"documentsId":"46a019d8-ed60-4a83-9713-92e0329292ee"},"requestId":"f67e02db-868f-462d-b43d-7def8cbe8fd5"} |
 | 665 | GET | `/club-knowledge-standard-operating-procedures/procedures` | 200 |  |
 | 666 | POST | `/club-knowledge-standard-operating-procedures/procedures` | 201 |  |
 | 667 | GET | `/club-knowledge-standard-operating-procedures/procedures/:id` | 200 |  |
 | 668 | PATCH | `/club-knowledge-standard-operating-procedures/procedures/:id` | 200 |  |
 | 669 | POST | `/club-knowledge-standard-operating-procedures/procedures/:id/approve` | 200 |  |
-| 670 | POST | `/club-knowledge-standard-operating-procedures/procedures/:id/reject` | 422 | {"error":"Invalid procedures status transition","code":"SOP_PROCEDURES_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"9664bb51-ac1a-4755-ae02-f74b354effdc"} |
+| 670 | POST | `/club-knowledge-standard-operating-procedures/procedures/:id/reject` | 422 | {"error":"Invalid procedures status transition","code":"SOP_PROCEDURES_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"e385a68c-8eb7-47dd-b185-25fa9e3ae0e8"} |
 | 674 | GET | `/club-knowledge-standard-operating-procedures/templates` | 200 |  |
 | 675 | POST | `/club-knowledge-standard-operating-procedures/templates` | 201 |  |
 | 676 | GET | `/club-knowledge-standard-operating-procedures/templates/:id` | 200 |  |
@@ -516,8 +516,8 @@
 | 699 | POST | `/club-structure-hierarchy-governance/delegations` | 201 |  |
 | 700 | GET | `/club-structure-hierarchy-governance/delegations/:id` | 200 |  |
 | 701 | PATCH | `/club-structure-hierarchy-governance/delegations/:id` | 200 |  |
-| 702 | POST | `/club-structure-hierarchy-governance/delegations/:id/approve` | 422 | {"error":"Invalid delegations status transition","code":"GOV_DELEGATIONS_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"64f59da8-0d8a-4543-89a1-67b744b9955f"} |
-| 703 | POST | `/club-structure-hierarchy-governance/delegations/:id/reject` | 422 | {"error":"Invalid delegations status transition","code":"GOV_DELEGATIONS_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"403006a9-a475-4549-9963-d68dfb216c0e"} |
+| 702 | POST | `/club-structure-hierarchy-governance/delegations/:id/approve` | 422 | {"error":"Invalid delegations status transition","code":"GOV_DELEGATIONS_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"c08b5948-b8b0-43db-b2c0-25a89c57bca4"} |
+| 703 | POST | `/club-structure-hierarchy-governance/delegations/:id/reject` | 422 | {"error":"Invalid delegations status transition","code":"GOV_DELEGATIONS_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"623bbf52-dc42-4fb2-8ed4-8e89b5f75f51"} |
 | 707 | GET | `/club-structure-hierarchy-governance/governance-calendar` | 200 |  |
 | 708 | POST | `/club-structure-hierarchy-governance/governance-calendar` | 201 |  |
 | 709 | GET | `/club-structure-hierarchy-governance/governance-calendar/:id` | 200 |  |
@@ -535,7 +535,7 @@
 | 730 | GET | `/club-structure-hierarchy-governance/policies/:id` | 200 |  |
 | 731 | PATCH | `/club-structure-hierarchy-governance/policies/:id` | 200 |  |
 | 732 | POST | `/club-structure-hierarchy-governance/policies/:id/approve` | 200 |  |
-| 733 | POST | `/club-structure-hierarchy-governance/policies/:id/reject` | 422 | {"error":"Invalid policies status transition","code":"GOV_POLICIES_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"bccdbae6-4a51-41cd-8e7d-411cbd1d5be9"} |
+| 733 | POST | `/club-structure-hierarchy-governance/policies/:id/reject` | 422 | {"error":"Invalid policies status transition","code":"GOV_POLICIES_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"dde571f2-fb97-46b2-84ef-d548ccc7dd26"} |
 | 737 | GET | `/club-structure-hierarchy-governance/raci-assignments` | 200 |  |
 | 738 | POST | `/club-structure-hierarchy-governance/raci-assignments` | 201 |  |
 | 739 | GET | `/club-structure-hierarchy-governance/raci-assignments/:id` | 200 |  |
@@ -546,21 +546,21 @@
 | 747 | PATCH | `/club-structure-hierarchy-governance/role-assignments/:id` | 200 |  |
 | 751 | GET | `/club-structure-hierarchy-governance/roles` | 200 |  |
 | 752 | POST | `/club-structure-hierarchy-governance/roles` | 201 |  |
-| 753 | GET | `/club-structure-hierarchy-governance/roles/:id` | 404 | {"error":"Roles not found","code":"GOV_ROLES_NOT_FOUND","details":{"rolesId":"c44706bc-c33a-43ac-afdf-68af29100ced"},"requestId":"607552c1-e9aa-4bfc-a76e-a714f0b24652"} |
-| 754 | PATCH | `/club-structure-hierarchy-governance/roles/:id` | 404 | {"error":"Roles not found","code":"GOV_ROLES_NOT_FOUND","details":{"rolesId":"c44706bc-c33a-43ac-afdf-68af29100ced"},"requestId":"6d16cb8c-8d12-45c7-8b2a-6dd6bfc4e19c"} |
+| 753 | GET | `/club-structure-hierarchy-governance/roles/:id` | 404 | {"error":"Roles not found","code":"GOV_ROLES_NOT_FOUND","details":{"rolesId":"d0aa4f2d-9ecf-45b8-a3d9-75a856428497"},"requestId":"193dd1a0-8b57-4817-960a-9e82fd35bf52"} |
+| 754 | PATCH | `/club-structure-hierarchy-governance/roles/:id` | 404 | {"error":"Roles not found","code":"GOV_ROLES_NOT_FOUND","details":{"rolesId":"d0aa4f2d-9ecf-45b8-a3d9-75a856428497"},"requestId":"5bd1971e-a9dd-4383-81a2-f8946148a826"} |
 
 ### coaching-training-management
 
 | # | Method | Path | Status | Detail |
 |---|---|---|---|---|
 | 761 | GET | `/coaching-training-management/attendance` | 200 |  |
-| 762 | POST | `/coaching-training-management/attendance` | 404 | {"error":"Session for attendance record not found","code":"COACH_ATTENDANCE_SESSION_NOT_FOUND","details":{"sessionId":"22222222-2222-4222-8222-222222222201"},"requestId":"824fd267-fcdd-45dc-836d-e4ac62d9912d"} |
-| 763 | GET | `/coaching-training-management/attendance/:id` | 404 | {"error":"Attendance record not found","code":"COACH_ATTENDANCE_NOT_FOUND","details":{"attendanceId":"d8ee3896-89de-4f2a-9991-d8422efc4601"},"requestId":"6fc9f39f-933a-4998-877c-59955281c755"} |
-| 764 | PATCH | `/coaching-training-management/attendance/:id` | 404 | {"error":"Attendance record not found","code":"COACH_ATTENDANCE_NOT_FOUND","details":{"attendanceId":"d8ee3896-89de-4f2a-9991-d8422efc4601"},"requestId":"69fa61f9-2ccf-4e74-8b51-aad0be08150a"} |
+| 762 | POST | `/coaching-training-management/attendance` | 404 | {"error":"Session for attendance record not found","code":"COACH_ATTENDANCE_SESSION_NOT_FOUND","details":{"sessionId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"f5214493-66ea-496b-afc5-7717972864c6"} |
+| 763 | GET | `/coaching-training-management/attendance/:id` | 404 | {"error":"Attendance record not found","code":"COACH_ATTENDANCE_NOT_FOUND","details":{"attendanceId":"d5715480-b988-4d17-a20e-ade8ccda035e"},"requestId":"c2d799c4-cee5-4f91-88d1-c4f9492ba36c"} |
+| 764 | PATCH | `/coaching-training-management/attendance/:id` | 404 | {"error":"Attendance record not found","code":"COACH_ATTENDANCE_NOT_FOUND","details":{"attendanceId":"d5715480-b988-4d17-a20e-ade8ccda035e"},"requestId":"c0b36b6f-8d75-4c90-be8a-34c60752c046"} |
 | 768 | GET | `/coaching-training-management/coach-assignments` | 200 |  |
-| 769 | POST | `/coaching-training-management/coach-assignments` | 404 | {"error":"Session for coach assignment not found","code":"COACH_ASSIGNMENT_SESSION_NOT_FOUND","details":{"sessionId":"22222222-2222-4222-8222-222222222201"},"requestId":"419ace25-2f3e-4c90-ad58-2a54ce1d90bd"} |
-| 770 | GET | `/coaching-training-management/coach-assignments/:id` | 404 | {"error":"Coach assignment not found","code":"COACH_ASSIGNMENT_NOT_FOUND","details":{"assignmentId":"d8ee3896-89de-4f2a-9991-d8422efc4601"},"requestId":"b616ec6b-0bbf-43d1-848e-dae32837e31a"} |
-| 771 | PATCH | `/coaching-training-management/coach-assignments/:id` | 404 | {"error":"Coach assignment not found","code":"COACH_ASSIGNMENT_NOT_FOUND","details":{"assignmentId":"d8ee3896-89de-4f2a-9991-d8422efc4601"},"requestId":"9bcfd61c-bea6-4e37-b037-bf4026fdbe82"} |
+| 769 | POST | `/coaching-training-management/coach-assignments` | 404 | {"error":"Session for coach assignment not found","code":"COACH_ASSIGNMENT_SESSION_NOT_FOUND","details":{"sessionId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"e8080b7a-dfab-4b8f-95b1-591f437f12c2"} |
+| 770 | GET | `/coaching-training-management/coach-assignments/:id` | 404 | {"error":"Coach assignment not found","code":"COACH_ASSIGNMENT_NOT_FOUND","details":{"assignmentId":"d5715480-b988-4d17-a20e-ade8ccda035e"},"requestId":"5cd505ef-02e3-47c9-963c-e6930e385f03"} |
+| 771 | PATCH | `/coaching-training-management/coach-assignments/:id` | 404 | {"error":"Coach assignment not found","code":"COACH_ASSIGNMENT_NOT_FOUND","details":{"assignmentId":"d5715480-b988-4d17-a20e-ade8ccda035e"},"requestId":"845f3dc5-7bd2-49b8-9005-1a31b103dfa8"} |
 | 775 | GET | `/coaching-training-management/development-objectives` | 200 |  |
 | 776 | POST | `/coaching-training-management/development-objectives` | 201 |  |
 | 777 | GET | `/coaching-training-management/development-objectives/:id` | 200 |  |
@@ -570,11 +570,11 @@
 | 784 | GET | `/coaching-training-management/drills/:id` | 200 |  |
 | 785 | PATCH | `/coaching-training-management/drills/:id` | 200 |  |
 | 789 | GET | `/coaching-training-management/session-plans` | 200 |  |
-| 790 | POST | `/coaching-training-management/session-plans` | 404 | {"error":"Session for plan not found","code":"COACH_SESSION_PLAN_SESSION_NOT_FOUND","details":{"sessionId":"22222222-2222-4222-8222-222222222201"},"requestId":"e258c498-b022-4302-9763-6cb84979b6fb"} |
-| 791 | GET | `/coaching-training-management/session-plans/:id` | 404 | {"error":"Session plan not found","code":"COACH_SESSION_PLAN_NOT_FOUND","details":{"planId":"1f0756c6-38e6-45e1-8475-22e4c6b43cba"},"requestId":"453fcced-5e2d-4b79-b093-362c70c1dfee"} |
-| 792 | PATCH | `/coaching-training-management/session-plans/:id` | 404 | {"error":"Session plan not found","code":"COACH_SESSION_PLAN_NOT_FOUND","details":{"planId":"1f0756c6-38e6-45e1-8475-22e4c6b43cba"},"requestId":"3351ea4a-7fa9-4095-8143-13ce83eb1944"} |
-| 793 | POST | `/coaching-training-management/session-plans/:id/approve` | 404 | {"error":"Session plan not found","code":"COACH_SESSION_PLAN_NOT_FOUND","details":{"planId":"1f0756c6-38e6-45e1-8475-22e4c6b43cba"},"requestId":"300a4ec9-78b8-4d8f-8925-7a3d9e4195bb"} |
-| 794 | POST | `/coaching-training-management/session-plans/:id/reject` | 404 | {"error":"Session plan not found","code":"COACH_SESSION_PLAN_NOT_FOUND","details":{"planId":"1f0756c6-38e6-45e1-8475-22e4c6b43cba"},"requestId":"486cd4aa-da57-44ae-bc74-d521d8ae0e48"} |
+| 790 | POST | `/coaching-training-management/session-plans` | 404 | {"error":"Session for plan not found","code":"COACH_SESSION_PLAN_SESSION_NOT_FOUND","details":{"sessionId":"d5715480-b988-4d17-a20e-ade8ccda035e"},"requestId":"9a4bd6ad-024a-43e9-a318-d4e7b41ac43d"} |
+| 791 | GET | `/coaching-training-management/session-plans/:id` | 404 | {"error":"Session plan not found","code":"COACH_SESSION_PLAN_NOT_FOUND","details":{"planId":"1f0756c6-38e6-45e1-8475-22e4c6b43cba"},"requestId":"a88e9352-e4fb-4c1d-9712-994789c60032"} |
+| 792 | PATCH | `/coaching-training-management/session-plans/:id` | 404 | {"error":"Session plan not found","code":"COACH_SESSION_PLAN_NOT_FOUND","details":{"planId":"1f0756c6-38e6-45e1-8475-22e4c6b43cba"},"requestId":"3fc904eb-4987-43a4-bf5c-f0002f183230"} |
+| 793 | POST | `/coaching-training-management/session-plans/:id/approve` | 404 | {"error":"Session plan not found","code":"COACH_SESSION_PLAN_NOT_FOUND","details":{"planId":"1f0756c6-38e6-45e1-8475-22e4c6b43cba"},"requestId":"90c3da38-2f4b-45bb-a00d-fbadd2d57d20"} |
+| 794 | POST | `/coaching-training-management/session-plans/:id/reject` | 404 | {"error":"Session plan not found","code":"COACH_SESSION_PLAN_NOT_FOUND","details":{"planId":"1f0756c6-38e6-45e1-8475-22e4c6b43cba"},"requestId":"91d18f50-98b3-4d8c-a717-3450619ba20f"} |
 | 798 | GET | `/coaching-training-management/sessions` | 200 |  |
 | 799 | POST | `/coaching-training-management/sessions` | 201 |  |
 | 800 | GET | `/coaching-training-management/sessions/:id` | 200 |  |
@@ -585,8 +585,8 @@
 | 808 | PATCH | `/coaching-training-management/training-groups/:id` | 200 |  |
 | 812 | GET | `/coaching-training-management/training-programmes` | 200 |  |
 | 813 | POST | `/coaching-training-management/training-programmes` | 201 |  |
-| 814 | GET | `/coaching-training-management/training-programmes/:id` | 404 | {"error":"Training programme not found","code":"COACH_TRAINING_PROGRAMME_NOT_FOUND","details":{"programmeId":"ba148827-34a6-4282-9550-04132d7760ad"},"requestId":"560d9429-a96b-4e41-a0f2-5c279f570727"} |
-| 815 | PATCH | `/coaching-training-management/training-programmes/:id` | 404 | {"error":"Training programme not found","code":"COACH_TRAINING_PROGRAMME_NOT_FOUND","details":{"programmeId":"ba148827-34a6-4282-9550-04132d7760ad"},"requestId":"49dbc489-ac85-41a4-9db3-03a48c408adf"} |
+| 814 | GET | `/coaching-training-management/training-programmes/:id` | 404 | {"error":"Training programme not found","code":"COACH_TRAINING_PROGRAMME_NOT_FOUND","details":{"programmeId":"ba148827-34a6-4282-9550-04132d7760ad"},"requestId":"bbbab752-968a-4d42-bbeb-a70b9cb0a21d"} |
+| 815 | PATCH | `/coaching-training-management/training-programmes/:id` | 404 | {"error":"Training programme not found","code":"COACH_TRAINING_PROGRAMME_NOT_FOUND","details":{"programmeId":"ba148827-34a6-4282-9550-04132d7760ad"},"requestId":"39042c24-a91d-44ef-8dcd-cfa44830d03c"} |
 
 ### communication-internal-collaboration
 
@@ -638,7 +638,7 @@
 | 887 | POST | `/contracts-transfers-registration/contracts` | 201 |  |
 | 888 | GET | `/contracts-transfers-registration/contracts/:id` | 200 |  |
 | 889 | PATCH | `/contracts-transfers-registration/contracts/:id` | 200 |  |
-| 890 | POST | `/contracts-transfers-registration/contracts/:id/approve` | 422 | {"error":"Invalid contract status transition","code":"CTR_CONTRACT_INVALID_TRANSITION","details":{"from":"approved","to":"approved"},"requestId":"a95959df-87bd-48df-b092-186bb12cf6aa"} |
+| 890 | POST | `/contracts-transfers-registration/contracts/:id/approve` | 200 |  |
 | 894 | GET | `/contracts-transfers-registration/loans` | 200 |  |
 | 895 | POST | `/contracts-transfers-registration/loans` | 201 |  |
 | 896 | GET | `/contracts-transfers-registration/loans/:id` | 200 |  |
@@ -651,7 +651,7 @@
 | 909 | POST | `/contracts-transfers-registration/registrations` | 201 |  |
 | 910 | GET | `/contracts-transfers-registration/registrations/:id` | 200 |  |
 | 911 | PATCH | `/contracts-transfers-registration/registrations/:id` | 200 |  |
-| 912 | POST | `/contracts-transfers-registration/registrations/:id/submit` | 422 | {"error":"Invalid registration status transition","code":"CTR_REGISTRATION_INVALID_TRANSITION","details":{"from":"submitted","to":"submitted"},"requestId":"cab0951a-df20-4cf4-99f0-492f486eea00"} |
+| 912 | POST | `/contracts-transfers-registration/registrations/:id/submit` | 200 |  |
 | 916 | GET | `/contracts-transfers-registration/renewals` | 200 |  |
 | 917 | POST | `/contracts-transfers-registration/renewals` | 201 |  |
 | 918 | GET | `/contracts-transfers-registration/renewals/:id` | 200 |  |
@@ -662,9 +662,9 @@
 | 926 | PATCH | `/contracts-transfers-registration/transfer-windows/:id` | 200 |  |
 | 930 | GET | `/contracts-transfers-registration/transfers` | 200 |  |
 | 931 | POST | `/contracts-transfers-registration/transfers` | 201 |  |
-| 932 | GET | `/contracts-transfers-registration/transfers/:id` | 404 | {"error":"Transfer not found","code":"CTR_TRANSFER_NOT_FOUND","details":{"transferId":"a97834f3-625b-40a0-a31b-b63d2cb52ddc"},"requestId":"8e289e08-a6f3-4843-881c-955677e735b9"} |
-| 933 | PATCH | `/contracts-transfers-registration/transfers/:id` | 404 | {"error":"Transfer not found","code":"CTR_TRANSFER_NOT_FOUND","details":{"transferId":"a97834f3-625b-40a0-a31b-b63d2cb52ddc"},"requestId":"fd3f040f-9d06-4f06-a30b-0ee90582e84f"} |
-| 934 | POST | `/contracts-transfers-registration/transfers/:id/approve` | 404 | {"error":"Transfer not found","code":"CTR_TRANSFER_NOT_FOUND","details":{"transferId":"a97834f3-625b-40a0-a31b-b63d2cb52ddc"},"requestId":"ec9372c2-fede-48f2-a79e-d5d30a007b32"} |
+| 932 | GET | `/contracts-transfers-registration/transfers/:id` | 404 | {"error":"Transfer not found","code":"CTR_TRANSFER_NOT_FOUND","details":{"transferId":"830c997b-1b18-4b86-850e-9e9b0b9b5203"},"requestId":"acf6c221-46e4-4e57-a535-3db0080a2fec"} |
+| 933 | PATCH | `/contracts-transfers-registration/transfers/:id` | 404 | {"error":"Transfer not found","code":"CTR_TRANSFER_NOT_FOUND","details":{"transferId":"830c997b-1b18-4b86-850e-9e9b0b9b5203"},"requestId":"feeb852d-9461-46b4-8550-66fe7a90e532"} |
+| 934 | POST | `/contracts-transfers-registration/transfers/:id/approve` | 404 | {"error":"Transfer not found","code":"CTR_TRANSFER_NOT_FOUND","details":{"transferId":"830c997b-1b18-4b86-850e-9e9b0b9b5203"},"requestId":"c6d29cf9-5724-4903-b8b7-c283597c2c92"} |
 | 938 | GET | `/contracts-transfers-registration/work-permits` | 200 |  |
 | 939 | POST | `/contracts-transfers-registration/work-permits` | 201 |  |
 | 940 | GET | `/contracts-transfers-registration/work-permits/:id` | 200 |  |
@@ -681,8 +681,8 @@
 | 952 | POST | `/cross-department-dependency-engine/dependencies/:id/resolve` | 200 |  |
 | 956 | GET | `/cross-department-dependency-engine/dependency-rules` | 200 |  |
 | 957 | POST | `/cross-department-dependency-engine/dependency-rules` | 201 |  |
-| 958 | GET | `/cross-department-dependency-engine/dependency-rules/:id` | 404 | {"error":"Dependency rule not found","code":"DEPENDENCY_ENGINE_DEPENDENCY_RULE_NOT_FOUND","details":{"ruleId":"b54e65b6-a957-4b75-ba7d-15b3081979bc"},"requestId":"ef2c9f78-32a6-4aef-9089-53fb654e4928"} |
-| 959 | PATCH | `/cross-department-dependency-engine/dependency-rules/:id` | 404 | {"error":"Dependency rule not found","code":"DEPENDENCY_ENGINE_DEPENDENCY_RULE_NOT_FOUND","details":{"ruleId":"b54e65b6-a957-4b75-ba7d-15b3081979bc"},"requestId":"8c6e2325-452b-4735-a6e2-fe0abc0681c6"} |
+| 958 | GET | `/cross-department-dependency-engine/dependency-rules/:id` | 404 | {"error":"Dependency rule not found","code":"DEPENDENCY_ENGINE_DEPENDENCY_RULE_NOT_FOUND","details":{"ruleId":"2b44daa0-ea8d-4af6-ae47-e404bc6d2f13"},"requestId":"2d5f072d-8dff-4053-acc9-e4181d6dd1e5"} |
+| 959 | PATCH | `/cross-department-dependency-engine/dependency-rules/:id` | 404 | {"error":"Dependency rule not found","code":"DEPENDENCY_ENGINE_DEPENDENCY_RULE_NOT_FOUND","details":{"ruleId":"2b44daa0-ea8d-4af6-ae47-e404bc6d2f13"},"requestId":"b29e8745-1b2e-4c55-a4fe-a3e607f1463a"} |
 | 963 | GET | `/cross-department-dependency-engine/event-types` | 200 |  |
 | 964 | POST | `/cross-department-dependency-engine/event-types` | 201 |  |
 | 965 | GET | `/cross-department-dependency-engine/event-types/:id` | 200 |  |
@@ -697,25 +697,25 @@
 | # | Method | Path | Status | Detail |
 |---|---|---|---|---|
 | 980 | GET | `/department-management/cross-department-requests` | 200 |  |
-| 981 | POST | `/department-management/cross-department-requests` | 400 | {"error":"Source and target departments must differ","code":"DEPT_CROSS_DEPARTMENT_REQUEST_SAME_DEPARTMENT","requestId":"11edd345-ce1a-4a3b-bacf-d3c6d6ee7db4"} |
-| 982 | GET | `/department-management/cross-department-requests/:id` | 404 | {"error":"Cross-department request not found","code":"DEPT_CROSS_DEPARTMENT_REQUEST_NOT_FOUND","details":{"requestId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"requestId":"9aafcb39-0411-4d87-98bb-d9897798b4ea"} |
-| 983 | PATCH | `/department-management/cross-department-requests/:id` | 404 | {"error":"Cross-department request not found","code":"DEPT_CROSS_DEPARTMENT_REQUEST_NOT_FOUND","details":{"requestId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"requestId":"505ad9c5-ca19-4561-a8ed-551a899a36a4"} |
+| 981 | POST | `/department-management/cross-department-requests` | 400 | {"error":"Source and target departments must differ","code":"DEPT_CROSS_DEPARTMENT_REQUEST_SAME_DEPARTMENT","requestId":"f5c2c841-c6b2-4bad-a606-50e465994fef"} |
+| 982 | GET | `/department-management/cross-department-requests/:id` | 404 | {"error":"Cross-department request not found","code":"DEPT_CROSS_DEPARTMENT_REQUEST_NOT_FOUND","details":{"requestId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"requestId":"e18138d0-ad6d-4e3c-a778-943d702e8043"} |
+| 983 | PATCH | `/department-management/cross-department-requests/:id` | 404 | {"error":"Cross-department request not found","code":"DEPT_CROSS_DEPARTMENT_REQUEST_NOT_FOUND","details":{"requestId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"requestId":"7a913ab7-ae08-4894-98ad-582af2858d3b"} |
 | 987 | GET | `/department-management/departments` | 200 |  |
-| 988 | POST | `/department-management/departments` | 400 | {"error":"Department code already exists: DEMO CODE","code":"DEPT_VALIDATION_ERROR","details":{"code":"DEMO CODE"},"requestId":"5bb6c6f8-a963-4c28-af7b-5150b9952f42"} |
+| 988 | POST | `/department-management/departments` | 400 | {"error":"Department code already exists: DEMO CODE","code":"DEPT_VALIDATION_ERROR","details":{"code":"DEMO CODE"},"requestId":"412683b3-c442-4b5d-a7a5-392267ec02bb"} |
 | 989 | GET | `/department-management/departments/:id` | 200 |  |
 | 990 | PATCH | `/department-management/departments/:id` | 200 |  |
 | 994 | GET | `/department-management/members` | 200 |  |
-| 995 | POST | `/department-management/members` | 409 | {"error":"Cannot add members to an archived department","code":"DEPT_MEMBER_DEPARTMENT_ARCHIVED","details":{"departmentId":"22222222-2222-4222-8222-222222222201"},"requestId":"6ffb4d49-aa8e-47b6-bfb4-ccc1ed24a201"} |
-| 996 | GET | `/department-management/members/:id` | 404 | {"error":"Department member not found","code":"DEPT_MEMBER_NOT_FOUND","details":{"memberId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"requestId":"f2c151e1-168b-4638-b2c9-3432b60c37d4"} |
-| 997 | PATCH | `/department-management/members/:id` | 404 | {"error":"Department member not found","code":"DEPT_MEMBER_NOT_FOUND","details":{"memberId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"requestId":"bef9451c-832f-4e78-af75-97eaf22aa1cb"} |
+| 995 | POST | `/department-management/members` | 409 | {"error":"Person is already an active member of this department","code":"DEPT_MEMBER_ALREADY_EXISTS","details":{"departmentId":"5bd495f1-cf46-4305-b97e-b1cc88733116","personId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"re |
+| 996 | GET | `/department-management/members/:id` | 200 |  |
+| 997 | PATCH | `/department-management/members/:id` | 200 |  |
 | 1001 | GET | `/department-management/objectives` | 200 |  |
-| 1002 | POST | `/department-management/objectives` | 404 | {"error":"Department not found","code":"DEPT_DEPARTMENT_NOT_FOUND","details":{"departmentId":"22222222-2222-4222-8222-222222222201"},"requestId":"8f7ab83b-1abf-437e-bd8c-8a22eef89013"} |
-| 1003 | GET | `/department-management/objectives/:id` | 404 | {"error":"Department objective not found","code":"DEPT_OBJECTIVE_NOT_FOUND","details":{"objectiveId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"requestId":"02b9f83c-7382-4d6e-98c9-5a9fc343b748"} |
-| 1004 | PATCH | `/department-management/objectives/:id` | 404 | {"error":"Department objective not found","code":"DEPT_OBJECTIVE_NOT_FOUND","details":{"objectiveId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"requestId":"ce0513f7-bfe1-495b-941f-b241c2a601f6"} |
+| 1002 | POST | `/department-management/objectives` | 201 |  |
+| 1003 | GET | `/department-management/objectives/:id` | 200 |  |
+| 1004 | PATCH | `/department-management/objectives/:id` | 200 |  |
 | 1008 | GET | `/department-management/responsibilities` | 200 |  |
-| 1009 | POST | `/department-management/responsibilities` | 404 | {"error":"Department not found","code":"DEPT_DEPARTMENT_NOT_FOUND","details":{"departmentId":"22222222-2222-4222-8222-222222222201"},"requestId":"749a4133-37c5-42c1-8e18-c3f7d5a312dd"} |
-| 1010 | GET | `/department-management/responsibilities/:id` | 404 | {"error":"Department responsibility not found","code":"DEPT_RESPONSIBILITY_NOT_FOUND","details":{"responsibilityId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"requestId":"b5bef3df-96c1-4003-8181-522b06ed7fa0"} |
-| 1011 | PATCH | `/department-management/responsibilities/:id` | 404 | {"error":"Department responsibility not found","code":"DEPT_RESPONSIBILITY_NOT_FOUND","details":{"responsibilityId":"5bd495f1-cf46-4305-b97e-b1cc88733116"},"requestId":"6115bffd-fad7-4677-a0d7-64bb28288cf4"} |
+| 1009 | POST | `/department-management/responsibilities` | 201 |  |
+| 1010 | GET | `/department-management/responsibilities/:id` | 200 |  |
+| 1011 | PATCH | `/department-management/responsibilities/:id` | 400 | {"error":"No fields to update","code":"DEPT_VALIDATION_ERROR","requestId":"826cf4c1-eef1-434d-a086-3a8f4e737694"} |
 
 ### facilities-infrastructure-maintenance
 
@@ -730,7 +730,7 @@
 | 1027 | GET | `/facilities-infrastructure-maintenance/bookings/:id` | 200 |  |
 | 1028 | PATCH | `/facilities-infrastructure-maintenance/bookings/:id` | 200 |  |
 | 1029 | POST | `/facilities-infrastructure-maintenance/bookings/:id/approve` | 200 |  |
-| 1030 | POST | `/facilities-infrastructure-maintenance/bookings/:id/reject` | 422 | {"error":"Invalid bookings status transition","code":"FAC_BOOKINGS_INVALID_TRANSITION","details":{"from":"cancelled","to":"cancelled"},"requestId":"a49258b4-8fa7-4a8f-a008-68449aaa02a6"} |
+| 1030 | POST | `/facilities-infrastructure-maintenance/bookings/:id/reject` | 422 | {"error":"Invalid bookings status transition","code":"FAC_BOOKINGS_INVALID_TRANSITION","details":{"from":"cancelled","to":"cancelled"},"requestId":"8bdee5f5-84fe-4cc4-8d29-5e6e0f1a0cbb"} |
 | 1034 | GET | `/facilities-infrastructure-maintenance/cleaning-schedules` | 200 |  |
 | 1035 | POST | `/facilities-infrastructure-maintenance/cleaning-schedules` | 201 |  |
 | 1036 | GET | `/facilities-infrastructure-maintenance/cleaning-schedules/:id` | 200 |  |
@@ -774,20 +774,20 @@
 | 1096 | PATCH | `/finance-budgets-club-expenditure/budget-lines/:id` | 200 |  |
 | 1100 | GET | `/finance-budgets-club-expenditure/budgets` | 200 |  |
 | 1101 | POST | `/finance-budgets-club-expenditure/budgets` | 201 |  |
-| 1102 | GET | `/finance-budgets-club-expenditure/budgets/:id` | 404 | {"error":"Budgets not found","code":"FIN_BUDGETS_NOT_FOUND","details":{"budgetsId":"cbf6eb96-284c-4027-95ab-f945e5906ae8"},"requestId":"04603ce7-88f5-4d7b-b36d-5e47a480658e"} |
-| 1103 | PATCH | `/finance-budgets-club-expenditure/budgets/:id` | 404 | {"error":"Budgets not found","code":"FIN_BUDGETS_NOT_FOUND","details":{"budgetsId":"cbf6eb96-284c-4027-95ab-f945e5906ae8"},"requestId":"9804037f-d413-469b-9328-3eb810c9beab"} |
-| 1104 | POST | `/finance-budgets-club-expenditure/budgets/:id/approve` | 404 | {"error":"Budgets not found","code":"FIN_BUDGETS_NOT_FOUND","details":{"budgetsId":"cbf6eb96-284c-4027-95ab-f945e5906ae8"},"requestId":"430bcc66-e8fe-452c-916d-bc0548661bd7"} |
-| 1105 | POST | `/finance-budgets-club-expenditure/budgets/:id/reject` | 404 | {"error":"Budgets not found","code":"FIN_BUDGETS_NOT_FOUND","details":{"budgetsId":"cbf6eb96-284c-4027-95ab-f945e5906ae8"},"requestId":"b407af6f-e74e-4ff1-8d22-78f0a7cf542b"} |
+| 1102 | GET | `/finance-budgets-club-expenditure/budgets/:id` | 404 | {"error":"Budgets not found","code":"FIN_BUDGETS_NOT_FOUND","details":{"budgetsId":"9760b0e5-b05d-422b-897c-d5e500283e4c"},"requestId":"f7b8de7a-61dd-48cd-b8fa-6c4eede9e124"} |
+| 1103 | PATCH | `/finance-budgets-club-expenditure/budgets/:id` | 404 | {"error":"Budgets not found","code":"FIN_BUDGETS_NOT_FOUND","details":{"budgetsId":"9760b0e5-b05d-422b-897c-d5e500283e4c"},"requestId":"d6deaec8-1b94-4414-a438-07568cc8a692"} |
+| 1104 | POST | `/finance-budgets-club-expenditure/budgets/:id/approve` | 404 | {"error":"Budgets not found","code":"FIN_BUDGETS_NOT_FOUND","details":{"budgetsId":"9760b0e5-b05d-422b-897c-d5e500283e4c"},"requestId":"0c93d480-4c1a-4534-9a90-fa14c3c7090f"} |
+| 1105 | POST | `/finance-budgets-club-expenditure/budgets/:id/reject` | 404 | {"error":"Budgets not found","code":"FIN_BUDGETS_NOT_FOUND","details":{"budgetsId":"9760b0e5-b05d-422b-897c-d5e500283e4c"},"requestId":"46a6f6c6-5e90-402e-ba9c-813d3095c47a"} |
 | 1109 | GET | `/finance-budgets-club-expenditure/expenditures` | 200 |  |
 | 1110 | POST | `/finance-budgets-club-expenditure/expenditures` | 201 |  |
 | 1111 | GET | `/finance-budgets-club-expenditure/expenditures/:id` | 200 |  |
 | 1112 | PATCH | `/finance-budgets-club-expenditure/expenditures/:id` | 200 |  |
 | 1116 | GET | `/finance-budgets-club-expenditure/expense-reports` | 200 |  |
 | 1117 | POST | `/finance-budgets-club-expenditure/expense-reports` | 201 |  |
-| 1118 | GET | `/finance-budgets-club-expenditure/expense-reports/:id` | 404 | {"error":"ExpenseReports not found","code":"FIN_EXPENSE_REPORTS_NOT_FOUND","details":{"expense_reportsId":"2c52f093-5098-4df0-bc94-7c86c72c9b0e"},"requestId":"ecfcb00f-a76f-4875-a47e-7f1db41d591c"} |
-| 1119 | PATCH | `/finance-budgets-club-expenditure/expense-reports/:id` | 404 | {"error":"ExpenseReports not found","code":"FIN_EXPENSE_REPORTS_NOT_FOUND","details":{"expense_reportsId":"2c52f093-5098-4df0-bc94-7c86c72c9b0e"},"requestId":"f1011447-9201-44df-a47b-25c41da90eea"} |
-| 1120 | POST | `/finance-budgets-club-expenditure/expense-reports/:id/approve` | 404 | {"error":"ExpenseReports not found","code":"FIN_EXPENSE_REPORTS_NOT_FOUND","details":{"expense_reportsId":"2c52f093-5098-4df0-bc94-7c86c72c9b0e"},"requestId":"226a131e-4288-4768-8c90-a0f2ffc2892d"} |
-| 1121 | POST | `/finance-budgets-club-expenditure/expense-reports/:id/reject` | 404 | {"error":"ExpenseReports not found","code":"FIN_EXPENSE_REPORTS_NOT_FOUND","details":{"expense_reportsId":"2c52f093-5098-4df0-bc94-7c86c72c9b0e"},"requestId":"0fc2dece-8310-4c6e-a7ca-36098984fbdd"} |
+| 1118 | GET | `/finance-budgets-club-expenditure/expense-reports/:id` | 404 | {"error":"ExpenseReports not found","code":"FIN_EXPENSE_REPORTS_NOT_FOUND","details":{"expense_reportsId":"e2ab2ab7-fc42-4285-a2e6-9b96c6cc2e19"},"requestId":"2d8b6c93-f368-4bf3-af03-504d8d398c3a"} |
+| 1119 | PATCH | `/finance-budgets-club-expenditure/expense-reports/:id` | 404 | {"error":"ExpenseReports not found","code":"FIN_EXPENSE_REPORTS_NOT_FOUND","details":{"expense_reportsId":"e2ab2ab7-fc42-4285-a2e6-9b96c6cc2e19"},"requestId":"1470e666-5887-4251-929b-bb8669f5084e"} |
+| 1120 | POST | `/finance-budgets-club-expenditure/expense-reports/:id/approve` | 404 | {"error":"ExpenseReports not found","code":"FIN_EXPENSE_REPORTS_NOT_FOUND","details":{"expense_reportsId":"e2ab2ab7-fc42-4285-a2e6-9b96c6cc2e19"},"requestId":"2e8d8d66-2576-4dec-afcf-39223658c506"} |
+| 1121 | POST | `/finance-budgets-club-expenditure/expense-reports/:id/reject` | 404 | {"error":"ExpenseReports not found","code":"FIN_EXPENSE_REPORTS_NOT_FOUND","details":{"expense_reportsId":"e2ab2ab7-fc42-4285-a2e6-9b96c6cc2e19"},"requestId":"17d5ec6b-04ba-42a8-a224-72530cfc57c7"} |
 | 1125 | GET | `/finance-budgets-club-expenditure/financial-reports` | 200 |  |
 | 1126 | POST | `/finance-budgets-club-expenditure/financial-reports` | 201 |  |
 | 1127 | GET | `/finance-budgets-club-expenditure/financial-reports/:id` | 200 |  |
@@ -801,7 +801,7 @@
 | 1141 | GET | `/finance-budgets-club-expenditure/invoices/:id` | 200 |  |
 | 1142 | PATCH | `/finance-budgets-club-expenditure/invoices/:id` | 200 |  |
 | 1143 | POST | `/finance-budgets-club-expenditure/invoices/:id/approve` | 200 |  |
-| 1144 | POST | `/finance-budgets-club-expenditure/invoices/:id/reject` | 422 | {"error":"Invalid invoices status transition","code":"FIN_INVOICES_INVALID_TRANSITION","details":{"from":"approved","to":"approved"},"requestId":"f1b3b6d1-92d1-47ea-89cd-2b9896d52aba"} |
+| 1144 | POST | `/finance-budgets-club-expenditure/invoices/:id/reject` | 422 | {"error":"Invalid invoices status transition","code":"FIN_INVOICES_INVALID_TRANSITION","details":{"from":"approved","to":"approved"},"requestId":"8147bbcb-11d7-4539-aa85-a2b86660def5"} |
 | 1148 | GET | `/finance-budgets-club-expenditure/purchase-requests` | 200 |  |
 | 1149 | POST | `/finance-budgets-club-expenditure/purchase-requests` | 201 |  |
 | 1150 | GET | `/finance-budgets-club-expenditure/purchase-requests/:id` | 200 |  |
@@ -826,80 +826,80 @@
 | 1176 | GET | `/fixture-matchweek-manager/fixtures/:id` | 200 |  |
 | 1177 | PATCH | `/fixture-matchweek-manager/fixtures/:id` | 200 |  |
 | 1181 | GET | `/fixture-matchweek-manager/kickoff-changes` | 200 |  |
-| 1182 | POST | `/fixture-matchweek-manager/kickoff-changes` | 404 | {"error":"Fixture not found","code":"FIIXT_FIXTURE_NOT_FOUND","details":{"fixtureId":"22222222-2222-4222-8222-222222222201"},"requestId":"4eb3a3c9-5395-48fd-b5e3-fc4bd54c0907"} |
+| 1182 | POST | `/fixture-matchweek-manager/kickoff-changes` | 400 | {"error":"newKickoff must differ from the current kickoff time","code":"FIIXT_VALIDATION_ERROR","requestId":"072b1d1f-8565-43c2-a138-2161fca1797f"} |
 | 1183 | GET | `/fixture-matchweek-manager/kickoff-changes/:id` | 200 |  |
 | 1184 | PATCH | `/fixture-matchweek-manager/kickoff-changes/:id` | 200 |  |
 | 1188 | GET | `/fixture-matchweek-manager/match-reports` | 200 |  |
-| 1189 | POST | `/fixture-matchweek-manager/match-reports` | 404 | {"error":"Fixture not found","code":"FIIXT_FIXTURE_NOT_FOUND","details":{"fixtureId":"22222222-2222-4222-8222-222222222201"},"requestId":"d55e2394-6123-49d5-ab63-0a18806dea19"} |
-| 1190 | GET | `/fixture-matchweek-manager/match-reports/:id` | 404 | {"error":"Match report not found","code":"FIIXT_MATCH_REPORT_NOT_FOUND","details":{"reportId":"642caa74-a559-4426-bbf7-d37755c5bbe7"},"requestId":"bbcb1271-bd9d-4eea-b0c7-3f3d085e91be"} |
-| 1191 | PATCH | `/fixture-matchweek-manager/match-reports/:id` | 404 | {"error":"Match report not found","code":"FIIXT_MATCH_REPORT_NOT_FOUND","details":{"reportId":"642caa74-a559-4426-bbf7-d37755c5bbe7"},"requestId":"609a5bad-6026-43e9-9476-374d22fc6508"} |
+| 1189 | POST | `/fixture-matchweek-manager/match-reports` | 201 |  |
+| 1190 | GET | `/fixture-matchweek-manager/match-reports/:id` | 200 |  |
+| 1191 | PATCH | `/fixture-matchweek-manager/match-reports/:id` | 200 |  |
 | 1195 | GET | `/fixture-matchweek-manager/matchday-squads` | 200 |  |
-| 1196 | POST | `/fixture-matchweek-manager/matchday-squads` | 404 | {"error":"Fixture not found","code":"FIIXT_FIXTURE_NOT_FOUND","details":{"fixtureId":"22222222-2222-4222-8222-222222222201"},"requestId":"35e2841c-d528-459e-9fbb-e506cf7c8327"} |
-| 1197 | GET | `/fixture-matchweek-manager/matchday-squads/:id` | 404 | {"error":"Matchday squad selection not found","code":"FIIXT_MATCHDAY_SQUAD_NOT_FOUND","details":{"selectionId":"642caa74-a559-4426-bbf7-d37755c5bbe7"},"requestId":"5f0b5d2c-9823-429a-a940-648bb0bf9e87"} |
-| 1198 | PATCH | `/fixture-matchweek-manager/matchday-squads/:id` | 404 | {"error":"Matchday squad selection not found","code":"FIIXT_MATCHDAY_SQUAD_NOT_FOUND","details":{"selectionId":"642caa74-a559-4426-bbf7-d37755c5bbe7"},"requestId":"d46b63e9-7d28-4b1f-a884-5f9eb69672d3"} |
-| 1199 | POST | `/fixture-matchweek-manager/matchday-squads/:id/approve` | 404 | {"error":"Matchday squad selection not found","code":"FIIXT_MATCHDAY_SQUAD_NOT_FOUND","details":{"selectionId":"642caa74-a559-4426-bbf7-d37755c5bbe7"},"requestId":"cf844497-6216-41e0-96f9-2aedfa3f3503"} |
-| 1200 | POST | `/fixture-matchweek-manager/matchday-squads/:id/reject` | 404 | {"error":"Matchday squad selection not found","code":"FIIXT_MATCHDAY_SQUAD_NOT_FOUND","details":{"selectionId":"642caa74-a559-4426-bbf7-d37755c5bbe7"},"requestId":"e80572f8-19da-44c8-881a-5bcaa896ec09"} |
+| 1196 | POST | `/fixture-matchweek-manager/matchday-squads` | 201 |  |
+| 1197 | GET | `/fixture-matchweek-manager/matchday-squads/:id` | 404 | {"error":"Matchday squad selection not found","code":"FIIXT_MATCHDAY_SQUAD_NOT_FOUND","details":{"selectionId":"73005047-efb6-4cb5-8768-e3b22b5494f1"},"requestId":"bc9f151b-4d01-4f47-8707-0cc1fec31207"} |
+| 1198 | PATCH | `/fixture-matchweek-manager/matchday-squads/:id` | 404 | {"error":"Matchday squad selection not found","code":"FIIXT_MATCHDAY_SQUAD_NOT_FOUND","details":{"selectionId":"73005047-efb6-4cb5-8768-e3b22b5494f1"},"requestId":"bc92e9e9-76af-419b-b082-ff544a079f10"} |
+| 1199 | POST | `/fixture-matchweek-manager/matchday-squads/:id/approve` | 404 | {"error":"Matchday squad selection not found","code":"FIIXT_MATCHDAY_SQUAD_NOT_FOUND","details":{"selectionId":"73005047-efb6-4cb5-8768-e3b22b5494f1"},"requestId":"59b13a12-e77a-4f77-a69f-38879befb476"} |
+| 1200 | POST | `/fixture-matchweek-manager/matchday-squads/:id/reject` | 404 | {"error":"Matchday squad selection not found","code":"FIIXT_MATCHDAY_SQUAD_NOT_FOUND","details":{"selectionId":"73005047-efb6-4cb5-8768-e3b22b5494f1"},"requestId":"95374d25-fb96-4821-8617-9799b30181d6"} |
 | 1204 | GET | `/fixture-matchweek-manager/matchweek-tasks` | 200 |  |
-| 1205 | POST | `/fixture-matchweek-manager/matchweek-tasks` | 404 | {"error":"Matchweek not found","code":"FIIXT_MATCHWEEK_NOT_FOUND","details":{"matchweekId":"22222222-2222-4222-8222-222222222201"},"requestId":"ddb00a4a-e913-488d-b4bf-06280435a898"} |
-| 1206 | GET | `/fixture-matchweek-manager/matchweek-tasks/:id` | 200 |  |
-| 1207 | PATCH | `/fixture-matchweek-manager/matchweek-tasks/:id` | 200 |  |
+| 1205 | POST | `/fixture-matchweek-manager/matchweek-tasks` | 404 | {"error":"Matchweek not found","code":"FIIXT_MATCHWEEK_NOT_FOUND","details":{"matchweekId":"73005047-efb6-4cb5-8768-e3b22b5494f1"},"requestId":"bbb066e8-d8dc-4d30-8bf3-148ff75121ab"} |
+| 1206 | GET | `/fixture-matchweek-manager/matchweek-tasks/:id` | 404 | {"error":"Matchweek task not found","code":"FIIXT_MATCHWEEK_TASK_NOT_FOUND","details":{"taskId":"73005047-efb6-4cb5-8768-e3b22b5494f1"},"requestId":"6c5b12c1-d62f-4757-8f2a-d77df062a639"} |
+| 1207 | PATCH | `/fixture-matchweek-manager/matchweek-tasks/:id` | 404 | {"error":"Matchweek task not found","code":"FIIXT_MATCHWEEK_TASK_NOT_FOUND","details":{"taskId":"73005047-efb6-4cb5-8768-e3b22b5494f1"},"requestId":"1de86f2f-b88b-4b8c-a159-8dc1da1dd70f"} |
 | 1211 | GET | `/fixture-matchweek-manager/matchweeks` | 200 |  |
 | 1212 | POST | `/fixture-matchweek-manager/matchweeks` | 201 |  |
-| 1213 | GET | `/fixture-matchweek-manager/matchweeks/:id` | 404 | {"error":"Matchweek not found","code":"FIIXT_MATCHWEEK_NOT_FOUND","details":{"matchweekId":"642caa74-a559-4426-bbf7-d37755c5bbe7"},"requestId":"8fc7257e-ab4a-4cc4-a870-7989f7c130c6"} |
-| 1214 | PATCH | `/fixture-matchweek-manager/matchweeks/:id` | 404 | {"error":"Matchweek not found","code":"FIIXT_MATCHWEEK_NOT_FOUND","details":{"matchweekId":"642caa74-a559-4426-bbf7-d37755c5bbe7"},"requestId":"d7ff3f7f-c243-492b-a982-29907f100e49"} |
+| 1213 | GET | `/fixture-matchweek-manager/matchweeks/:id` | 404 | {"error":"Matchweek not found","code":"FIIXT_MATCHWEEK_NOT_FOUND","details":{"matchweekId":"73005047-efb6-4cb5-8768-e3b22b5494f1"},"requestId":"41a8e815-0822-4364-8b71-a2955ca00819"} |
+| 1214 | PATCH | `/fixture-matchweek-manager/matchweeks/:id` | 404 | {"error":"Matchweek not found","code":"FIIXT_MATCHWEEK_NOT_FOUND","details":{"matchweekId":"73005047-efb6-4cb5-8768-e3b22b5494f1"},"requestId":"7731011c-5e3c-4b83-ad2c-9d55bcfcf452"} |
 
 ### injury-management-rehabilitation
 
 | # | Method | Path | Status | Detail |
 |---|---|---|---|---|
 | 1221 | GET | `/injury-management-rehabilitation/assessments` | 200 |  |
-| 1222 | POST | `/injury-management-rehabilitation/assessments` | 404 | {"error":"Injury record not found for assessment","code":"INJURY_ASSESSMENT_INJURY_NOT_FOUND","details":{"injuryId":"22222222-2222-4222-8222-222222222201"},"requestId":"63df2c75-f1f0-4664-b92f-1edd333e8a96"} |
+| 1222 | POST | `/injury-management-rehabilitation/assessments` | 404 | {"error":"Injury record not found for assessment","code":"INJURY_ASSESSMENT_INJURY_NOT_FOUND","details":{"injuryId":"06fd5141-f65b-4533-a7eb-15b218ec530b"},"requestId":"19683888-840d-4924-b4f3-196801c10332"} |
 | 1223 | GET | `/injury-management-rehabilitation/assessments/:id` | 200 |  |
 | 1224 | PATCH | `/injury-management-rehabilitation/assessments/:id` | 200 |  |
 | 1228 | GET | `/injury-management-rehabilitation/availability` | 200 |  |
-| 1229 | POST | `/injury-management-rehabilitation/availability` | 422 | {"error":"Invalid availability status","code":"INJURY_AVAILABILITY_INVALID_STATUS","details":{"availabilityStatus":"demo availabilityStatus"},"requestId":"2f637411-3cbe-457c-8c38-f4b098366602"} |
+| 1229 | POST | `/injury-management-rehabilitation/availability` | 422 | {"error":"Invalid availability status","code":"INJURY_AVAILABILITY_INVALID_STATUS","details":{"availabilityStatus":"demo availabilityStatus"},"requestId":"972adf25-e009-4e97-917a-144cace0e7b5"} |
 | 1230 | GET | `/injury-management-rehabilitation/availability/:id` | 200 |  |
 | 1231 | PATCH | `/injury-management-rehabilitation/availability/:id` | 200 |  |
 | 1235 | GET | `/injury-management-rehabilitation/clearances` | 200 |  |
-| 1236 | POST | `/injury-management-rehabilitation/clearances` | 404 | {"error":"Injury record not found for clearance","code":"INJURY_CLEARANCE_INJURY_NOT_FOUND","details":{"injuryId":"22222222-2222-4222-8222-222222222201"},"requestId":"9b59407e-f1d2-40e0-afde-8d678d23d61f"} |
+| 1236 | POST | `/injury-management-rehabilitation/clearances` | 404 | {"error":"Injury record not found for clearance","code":"INJURY_CLEARANCE_INJURY_NOT_FOUND","details":{"injuryId":"06fd5141-f65b-4533-a7eb-15b218ec530b"},"requestId":"2a34c00d-20be-4da2-ada7-e0ebb7dbff64"} |
 | 1237 | GET | `/injury-management-rehabilitation/clearances/:id` | 200 |  |
-| 1238 | PATCH | `/injury-management-rehabilitation/clearances/:id` | 422 | {"error":"Invalid clearance status transition","code":"INJURY_CLEARANCE_INVALID_TRANSITION","details":{"reason":"Decided clearances cannot be modified"},"requestId":"3c1b0c94-30e8-4338-a101-9eb3900199fc"} |
-| 1239 | POST | `/injury-management-rehabilitation/clearances/:id/approve` | 422 | {"error":"Invalid clearance status transition","code":"INJURY_CLEARANCE_INVALID_TRANSITION","details":{"from":"cleared","to":"cleared"},"requestId":"c8f36c62-854e-4cf2-a679-e390a431c07f"} |
-| 1240 | POST | `/injury-management-rehabilitation/clearances/:id/reject` | 422 | {"error":"Invalid clearance status transition","code":"INJURY_CLEARANCE_INVALID_TRANSITION","details":{"from":"cleared","to":"withheld"},"requestId":"1d08c82a-a8d1-4fee-bb43-b6440151af96"} |
+| 1238 | PATCH | `/injury-management-rehabilitation/clearances/:id` | 422 | {"error":"Invalid clearance status transition","code":"INJURY_CLEARANCE_INVALID_TRANSITION","details":{"reason":"Decided clearances cannot be modified"},"requestId":"a354fc1f-d9f5-4135-814c-98b4cc936e75"} |
+| 1239 | POST | `/injury-management-rehabilitation/clearances/:id/approve` | 422 | {"error":"Invalid clearance status transition","code":"INJURY_CLEARANCE_INVALID_TRANSITION","details":{"from":"cleared","to":"cleared"},"requestId":"8fcfdb40-e6ae-4c47-a3cc-66d5c222cc33"} |
+| 1240 | POST | `/injury-management-rehabilitation/clearances/:id/reject` | 422 | {"error":"Invalid clearance status transition","code":"INJURY_CLEARANCE_INVALID_TRANSITION","details":{"from":"cleared","to":"withheld"},"requestId":"1e20350d-f8a0-44da-99f5-40c489029fda"} |
 | 1244 | GET | `/injury-management-rehabilitation/injuries` | 200 |  |
 | 1245 | POST | `/injury-management-rehabilitation/injuries` | 201 |  |
 | 1246 | GET | `/injury-management-rehabilitation/injuries/:id` | 200 |  |
 | 1247 | PATCH | `/injury-management-rehabilitation/injuries/:id` | 200 |  |
 | 1251 | GET | `/injury-management-rehabilitation/milestones` | 200 |  |
-| 1252 | POST | `/injury-management-rehabilitation/milestones` | 404 | {"error":"Injury record not found for milestone","code":"INJURY_MILESTONE_INJURY_NOT_FOUND","details":{"injuryId":"22222222-2222-4222-8222-222222222201"},"requestId":"b2a695e1-3cfd-465b-a558-657e2c15a7b7"} |
+| 1252 | POST | `/injury-management-rehabilitation/milestones` | 201 |  |
 | 1253 | GET | `/injury-management-rehabilitation/milestones/:id` | 200 |  |
 | 1254 | PATCH | `/injury-management-rehabilitation/milestones/:id` | 200 |  |
 | 1258 | GET | `/injury-management-rehabilitation/rehab-plans` | 200 |  |
-| 1259 | POST | `/injury-management-rehabilitation/rehab-plans` | 404 | {"error":"Injury record not found for rehabilitation plan","code":"INJURY_REHAB_PLAN_INJURY_NOT_FOUND","details":{"injuryId":"22222222-2222-4222-8222-222222222201"},"requestId":"49479f7c-2a82-4f27-ae18-020211ebdbe0"} |
+| 1259 | POST | `/injury-management-rehabilitation/rehab-plans` | 201 |  |
 | 1260 | GET | `/injury-management-rehabilitation/rehab-plans/:id` | 200 |  |
 | 1261 | PATCH | `/injury-management-rehabilitation/rehab-plans/:id` | 200 |  |
 | 1265 | GET | `/injury-management-rehabilitation/rehab-sessions` | 200 |  |
-| 1266 | POST | `/injury-management-rehabilitation/rehab-sessions` | 404 | {"error":"Rehabilitation plan not found for session","code":"INJURY_REHAB_SESSION_PLAN_NOT_FOUND","details":{"rehabPlanId":"22222222-2222-4222-8222-222222222201"},"requestId":"445d5734-64bc-4043-a330-87c3ab817a4f"} |
-| 1267 | GET | `/injury-management-rehabilitation/rehab-sessions/:id` | 404 | {"error":"Rehabilitation session not found","code":"INJURY_REHAB_SESSION_NOT_FOUND","details":{"sessionId":"8b898507-32e6-4195-a574-c41f9d2b3701"},"requestId":"690106b6-2d15-4448-a19a-49701b90fa52"} |
-| 1268 | PATCH | `/injury-management-rehabilitation/rehab-sessions/:id` | 404 | {"error":"Rehabilitation session not found","code":"INJURY_REHAB_SESSION_NOT_FOUND","details":{"sessionId":"8b898507-32e6-4195-a574-c41f9d2b3701"},"requestId":"bb9026f2-2294-43af-a84d-32fd599ad29a"} |
+| 1266 | POST | `/injury-management-rehabilitation/rehab-sessions` | 201 |  |
+| 1267 | GET | `/injury-management-rehabilitation/rehab-sessions/:id` | 404 | {"error":"Rehabilitation session not found","code":"INJURY_REHAB_SESSION_NOT_FOUND","details":{"sessionId":"ab5d7c68-cad0-4bde-9bb2-f00215428a5e"},"requestId":"d3bfce25-dcbd-4c37-860d-fd716bf84f81"} |
+| 1268 | PATCH | `/injury-management-rehabilitation/rehab-sessions/:id` | 404 | {"error":"Rehabilitation session not found","code":"INJURY_REHAB_SESSION_NOT_FOUND","details":{"sessionId":"ab5d7c68-cad0-4bde-9bb2-f00215428a5e"},"requestId":"6dc0f361-a953-4832-a96f-e41bbd3c64e5"} |
 | 1272 | GET | `/injury-management-rehabilitation/reports` | 200 |  |
 | 1273 | POST | `/injury-management-rehabilitation/reports` | 201 |  |
 | 1274 | GET | `/injury-management-rehabilitation/reports/:id` | 200 |  |
 | 1275 | PATCH | `/injury-management-rehabilitation/reports/:id` | 200 |  |
 | 1279 | GET | `/injury-management-rehabilitation/return-to-training` | 200 |  |
-| 1280 | POST | `/injury-management-rehabilitation/return-to-training` | 404 | {"error":"Injury record not found for return-to-training stage","code":"INJURY_RETURN_TO_TRAINING_INJURY_NOT_FOUND","details":{"injuryId":"22222222-2222-4222-8222-222222222201"},"requestId":"13f07607-e984-4bbc-b02f-7a9ac |
+| 1280 | POST | `/injury-management-rehabilitation/return-to-training` | 201 |  |
 | 1281 | GET | `/injury-management-rehabilitation/return-to-training/:id` | 200 |  |
 | 1282 | PATCH | `/injury-management-rehabilitation/return-to-training/:id` | 200 |  |
 | 1286 | GET | `/injury-management-rehabilitation/staff-assignments` | 200 |  |
-| 1287 | POST | `/injury-management-rehabilitation/staff-assignments` | 404 | {"error":"Injury record not found for staff assignment","code":"INJURY_STAFF_ASSIGNMENT_INJURY_NOT_FOUND","details":{"injuryId":"22222222-2222-4222-8222-222222222201"},"requestId":"de5b0330-40d2-4378-b59b-4a4473850e41"} |
+| 1287 | POST | `/injury-management-rehabilitation/staff-assignments` | 201 |  |
 | 1288 | GET | `/injury-management-rehabilitation/staff-assignments/:id` | 200 |  |
 | 1289 | PATCH | `/injury-management-rehabilitation/staff-assignments/:id` | 200 |  |
 | 1293 | GET | `/injury-management-rehabilitation/training-restrictions` | 200 |  |
 | 1294 | POST | `/injury-management-rehabilitation/training-restrictions` | 201 |  |
-| 1295 | GET | `/injury-management-rehabilitation/training-restrictions/:id` | 404 | {"error":"Training restriction not found","code":"INJURY_TRAINING_RESTRICTION_NOT_FOUND","details":{"restrictionId":"eb7b9606-d901-4236-8040-b61bbebe507a"},"requestId":"1dc94fe2-0fbb-43bc-9948-0e4bcc4166c9"} |
-| 1296 | PATCH | `/injury-management-rehabilitation/training-restrictions/:id` | 404 | {"error":"Training restriction not found","code":"INJURY_TRAINING_RESTRICTION_NOT_FOUND","details":{"restrictionId":"eb7b9606-d901-4236-8040-b61bbebe507a"},"requestId":"92a52661-27ac-4345-b21a-9bbd04de7896"} |
+| 1295 | GET | `/injury-management-rehabilitation/training-restrictions/:id` | 404 | {"error":"Training restriction not found","code":"INJURY_TRAINING_RESTRICTION_NOT_FOUND","details":{"restrictionId":"abf260e3-1afe-4533-b6b4-5d0870d7d4df"},"requestId":"c9a1aa99-eeb6-4b5a-b14a-a111f802dbcc"} |
+| 1296 | PATCH | `/injury-management-rehabilitation/training-restrictions/:id` | 404 | {"error":"Training restriction not found","code":"INJURY_TRAINING_RESTRICTION_NOT_FOUND","details":{"restrictionId":"abf260e3-1afe-4533-b6b4-5d0870d7d4df"},"requestId":"3cab2030-9833-44c8-b527-f62a46367f64"} |
 | 1300 | GET | `/injury-management-rehabilitation/treatment-plans` | 200 |  |
-| 1301 | POST | `/injury-management-rehabilitation/treatment-plans` | 404 | {"error":"Injury record not found for treatment plan","code":"INJURY_TREATMENT_PLAN_INJURY_NOT_FOUND","details":{"injuryId":"22222222-2222-4222-8222-222222222201"},"requestId":"ca1171d4-5953-4508-9015-dafbc49840ec"} |
+| 1301 | POST | `/injury-management-rehabilitation/treatment-plans` | 201 |  |
 | 1302 | GET | `/injury-management-rehabilitation/treatment-plans/:id` | 200 |  |
 | 1303 | PATCH | `/injury-management-rehabilitation/treatment-plans/:id` | 200 |  |
 
@@ -927,8 +927,8 @@
 | 1339 | POST | `/kit-equipment-management/orders` | 201 |  |
 | 1340 | GET | `/kit-equipment-management/orders/:id` | 200 |  |
 | 1341 | PATCH | `/kit-equipment-management/orders/:id` | 200 |  |
-| 1342 | POST | `/kit-equipment-management/orders/:id/approve` | 422 | {"error":"Invalid orders status transition","code":"KIT_ORDERS_INVALID_TRANSITION","details":{"from":"requested","to":"requested"},"requestId":"c704c0fa-7a8f-44a3-90d2-399b0c918817"} |
-| 1343 | POST | `/kit-equipment-management/orders/:id/reject` | 422 | {"error":"Invalid orders status transition","code":"KIT_ORDERS_INVALID_TRANSITION","details":{"from":"requested","to":"requested"},"requestId":"a7e49bc8-5e73-4e42-813b-961f33b7795a"} |
+| 1342 | POST | `/kit-equipment-management/orders/:id/approve` | 422 | {"error":"Invalid orders status transition","code":"KIT_ORDERS_INVALID_TRANSITION","details":{"from":"requested","to":"requested"},"requestId":"19684e8f-c5f2-4733-8a1a-5cb3ae88963c"} |
+| 1343 | POST | `/kit-equipment-management/orders/:id/reject` | 422 | {"error":"Invalid orders status transition","code":"KIT_ORDERS_INVALID_TRANSITION","details":{"from":"requested","to":"requested"},"requestId":"05ced433-ee56-441f-8974-263a0dc5b1b3"} |
 | 1347 | GET | `/kit-equipment-management/readiness-checklists` | 200 |  |
 | 1348 | POST | `/kit-equipment-management/readiness-checklists` | 201 |  |
 | 1349 | GET | `/kit-equipment-management/readiness-checklists/:id` | 200 |  |
@@ -960,18 +960,18 @@
 | 1388 | PATCH | `/match-officials-competition-administration/competition-registrations/:id` | 200 |  |
 | 1392 | GET | `/match-officials-competition-administration/competition-rules` | 200 |  |
 | 1393 | POST | `/match-officials-competition-administration/competition-rules` | 201 |  |
-| 1394 | GET | `/match-officials-competition-administration/competition-rules/:id` | 404 | {"error":"CompetitionRules not found","code":"COMP_COMPETITION_RULES_NOT_FOUND","details":{"competition_rulesId":"a28b15df-ee5c-42cd-91bb-7fe674efc8ab"},"requestId":"b6ab485e-be29-4179-89f1-cec8681deea9"} |
-| 1395 | PATCH | `/match-officials-competition-administration/competition-rules/:id` | 404 | {"error":"CompetitionRules not found","code":"COMP_COMPETITION_RULES_NOT_FOUND","details":{"competition_rulesId":"a28b15df-ee5c-42cd-91bb-7fe674efc8ab"},"requestId":"3c4a5f06-cf35-4f8b-b3cd-7a2b3d177841"} |
-| 1396 | POST | `/match-officials-competition-administration/competition-rules/:id/approve` | 404 | {"error":"CompetitionRules not found","code":"COMP_COMPETITION_RULES_NOT_FOUND","details":{"competition_rulesId":"a28b15df-ee5c-42cd-91bb-7fe674efc8ab"},"requestId":"381d1fba-2dbc-441a-9dd9-f608a62902fb"} |
-| 1397 | POST | `/match-officials-competition-administration/competition-rules/:id/reject` | 404 | {"error":"CompetitionRules not found","code":"COMP_COMPETITION_RULES_NOT_FOUND","details":{"competition_rulesId":"a28b15df-ee5c-42cd-91bb-7fe674efc8ab"},"requestId":"03223d55-1453-40ef-a02b-7a68c5cb1e89"} |
+| 1394 | GET | `/match-officials-competition-administration/competition-rules/:id` | 404 | {"error":"CompetitionRules not found","code":"COMP_COMPETITION_RULES_NOT_FOUND","details":{"competition_rulesId":"31bc5029-c5fe-454b-9e12-ec4db5e7898a"},"requestId":"e36c7deb-29bf-4b6f-8d12-d559cd817e66"} |
+| 1395 | PATCH | `/match-officials-competition-administration/competition-rules/:id` | 404 | {"error":"CompetitionRules not found","code":"COMP_COMPETITION_RULES_NOT_FOUND","details":{"competition_rulesId":"31bc5029-c5fe-454b-9e12-ec4db5e7898a"},"requestId":"cb988a33-7ccd-4bc4-9e5a-859a15bc860e"} |
+| 1396 | POST | `/match-officials-competition-administration/competition-rules/:id/approve` | 404 | {"error":"CompetitionRules not found","code":"COMP_COMPETITION_RULES_NOT_FOUND","details":{"competition_rulesId":"31bc5029-c5fe-454b-9e12-ec4db5e7898a"},"requestId":"47631b26-af08-449d-a0f9-8934969999c9"} |
+| 1397 | POST | `/match-officials-competition-administration/competition-rules/:id/reject` | 404 | {"error":"CompetitionRules not found","code":"COMP_COMPETITION_RULES_NOT_FOUND","details":{"competition_rulesId":"31bc5029-c5fe-454b-9e12-ec4db5e7898a"},"requestId":"eccb597b-a2ae-4956-a6e0-c9387104a396"} |
 | 1401 | GET | `/match-officials-competition-administration/correspondence` | 200 |  |
 | 1402 | POST | `/match-officials-competition-administration/correspondence` | 201 |  |
 | 1403 | GET | `/match-officials-competition-administration/correspondence/:id` | 200 |  |
 | 1404 | PATCH | `/match-officials-competition-administration/correspondence/:id` | 200 |  |
 | 1408 | GET | `/match-officials-competition-administration/deadlines` | 200 |  |
 | 1409 | POST | `/match-officials-competition-administration/deadlines` | 201 |  |
-| 1410 | GET | `/match-officials-competition-administration/deadlines/:id` | 404 | {"error":"Deadlines not found","code":"COMP_DEADLINES_NOT_FOUND","details":{"deadlinesId":"ceb597e3-9e59-4586-895c-6fc2798ff165"},"requestId":"e73b618b-5c37-4dd5-996f-216885350a03"} |
-| 1411 | PATCH | `/match-officials-competition-administration/deadlines/:id` | 404 | {"error":"Deadlines not found","code":"COMP_DEADLINES_NOT_FOUND","details":{"deadlinesId":"ceb597e3-9e59-4586-895c-6fc2798ff165"},"requestId":"c57786cb-bdca-4037-92ce-a84efd89ad06"} |
+| 1410 | GET | `/match-officials-competition-administration/deadlines/:id` | 404 | {"error":"Deadlines not found","code":"COMP_DEADLINES_NOT_FOUND","details":{"deadlinesId":"60be03dc-ba21-4788-8617-d42c5cc1fb4c"},"requestId":"3756b0cc-7e93-496d-93e5-b321c3e879ac"} |
+| 1411 | PATCH | `/match-officials-competition-administration/deadlines/:id` | 404 | {"error":"Deadlines not found","code":"COMP_DEADLINES_NOT_FOUND","details":{"deadlinesId":"60be03dc-ba21-4788-8617-d42c5cc1fb4c"},"requestId":"a5ac9e64-e235-4544-af7e-d2c3ad7a02e2"} |
 | 1415 | GET | `/match-officials-competition-administration/disciplinary-notices` | 200 |  |
 | 1416 | POST | `/match-officials-competition-administration/disciplinary-notices` | 201 |  |
 | 1417 | GET | `/match-officials-competition-administration/disciplinary-notices/:id` | 200 |  |
@@ -986,8 +986,8 @@
 | 1432 | PATCH | `/match-officials-competition-administration/match-documents/:id` | 200 |  |
 | 1436 | GET | `/match-officials-competition-administration/match-officials` | 200 |  |
 | 1437 | POST | `/match-officials-competition-administration/match-officials` | 201 |  |
-| 1438 | GET | `/match-officials-competition-administration/match-officials/:id` | 404 | {"error":"MatchOfficials not found","code":"COMP_MATCH_OFFICIALS_NOT_FOUND","details":{"match_officialsId":"795ca9db-a33b-4374-8642-6933c76efdf3"},"requestId":"2fa240cb-fe35-4f6e-a6aa-6b822d29b5ae"} |
-| 1439 | PATCH | `/match-officials-competition-administration/match-officials/:id` | 404 | {"error":"MatchOfficials not found","code":"COMP_MATCH_OFFICIALS_NOT_FOUND","details":{"match_officialsId":"795ca9db-a33b-4374-8642-6933c76efdf3"},"requestId":"93a65056-033b-495e-8cb9-4dddedfa8d0e"} |
+| 1438 | GET | `/match-officials-competition-administration/match-officials/:id` | 404 | {"error":"MatchOfficials not found","code":"COMP_MATCH_OFFICIALS_NOT_FOUND","details":{"match_officialsId":"8fb5d40e-7df4-45c1-8975-8e3a1ccaf728"},"requestId":"028d00e7-e18c-41f5-85f6-ad49572c63f8"} |
+| 1439 | PATCH | `/match-officials-competition-administration/match-officials/:id` | 404 | {"error":"MatchOfficials not found","code":"COMP_MATCH_OFFICIALS_NOT_FOUND","details":{"match_officialsId":"8fb5d40e-7df4-45c1-8975-8e3a1ccaf728"},"requestId":"cb613482-2ec4-4cc5-9482-7f4079fb4a6b"} |
 
 ### matchday-operations-incident-centre
 
@@ -1124,9 +1124,9 @@
 | 1640 | GET | `/medical-performance-coordination/system-links/:id` | 200 |  |
 | 1641 | PATCH | `/medical-performance-coordination/system-links/:id` | 200 |  |
 | 1645 | GET | `/medical-performance-coordination/treatment-rooms` | 200 |  |
-| 1646 | POST | `/medical-performance-coordination/treatment-rooms` | 422 | {"error":"Treatment room booking end must be after its start","code":"MEDP_TREATMENT_ROOM_INVALID_WINDOW","details":{"startsAt":"2026-12-12T15:00:00Z","endsAt":"2026-12-12T15:00:00Z"},"requestId":"208fb05e-d204-43c7-b7eb |
-| 1647 | GET | `/medical-performance-coordination/treatment-rooms/:id` | 404 | {"error":"Treatment room booking not found","code":"MEDP_TREATMENT_ROOM_NOT_FOUND","details":{"bookingId":"fa374cfc-97da-4552-8065-b9a14ca93a14"},"requestId":"4514a53d-1a53-40c6-89c9-0974d68ff858"} |
-| 1648 | PATCH | `/medical-performance-coordination/treatment-rooms/:id` | 404 | {"error":"Treatment room booking not found","code":"MEDP_TREATMENT_ROOM_NOT_FOUND","details":{"bookingId":"fa374cfc-97da-4552-8065-b9a14ca93a14"},"requestId":"65b60540-f816-4967-b177-af1bfb1cbf55"} |
+| 1646 | POST | `/medical-performance-coordination/treatment-rooms` | 422 | {"error":"Treatment room booking end must be after its start","code":"MEDP_TREATMENT_ROOM_INVALID_WINDOW","details":{"startsAt":"2026-12-12T15:00:00Z","endsAt":"2026-12-12T15:00:00Z"},"requestId":"f340824b-e6cc-4d47-8137 |
+| 1647 | GET | `/medical-performance-coordination/treatment-rooms/:id` | 404 | {"error":"Treatment room booking not found","code":"MEDP_TREATMENT_ROOM_NOT_FOUND","details":{"bookingId":"fa374cfc-97da-4552-8065-b9a14ca93a14"},"requestId":"d8d7aaeb-bf8b-46e8-9d89-e494cdd0d45e"} |
+| 1648 | PATCH | `/medical-performance-coordination/treatment-rooms/:id` | 404 | {"error":"Treatment room booking not found","code":"MEDP_TREATMENT_ROOM_NOT_FOUND","details":{"bookingId":"fa374cfc-97da-4552-8065-b9a14ca93a14"},"requestId":"2e8f7736-ec3d-4081-9448-da6576febbd9"} |
 
 ### nutrition-catering-management
 
@@ -1157,7 +1157,7 @@
 | 1692 | GET | `/nutrition-catering-management/menus/:id` | 200 |  |
 | 1693 | PATCH | `/nutrition-catering-management/menus/:id` | 200 |  |
 | 1694 | POST | `/nutrition-catering-management/menus/:id/approve` | 200 |  |
-| 1695 | POST | `/nutrition-catering-management/menus/:id/reject` | 422 | {"error":"Invalid menus status transition","code":"NUTR_MENUS_INVALID_TRANSITION","details":{"from":"approved","to":"approved"},"requestId":"30c5d4e2-01ee-456c-a8f6-8f33043f710a"} |
+| 1695 | POST | `/nutrition-catering-management/menus/:id/reject` | 422 | {"error":"Invalid menus status transition","code":"NUTR_MENUS_INVALID_TRANSITION","details":{"from":"approved","to":"approved"},"requestId":"dfb59841-a1af-44a1-994b-c3f3ed93c6ff"} |
 | 1699 | GET | `/nutrition-catering-management/stock-items` | 200 |  |
 | 1700 | POST | `/nutrition-catering-management/stock-items` | 201 |  |
 | 1701 | GET | `/nutrition-catering-management/stock-items/:id` | 200 |  |
@@ -1177,8 +1177,8 @@
 | 1719 | POST | `/player-discipline-fines-behaviour-management/appeals` | 201 |  |
 | 1720 | GET | `/player-discipline-fines-behaviour-management/appeals/:id` | 200 |  |
 | 1721 | PATCH | `/player-discipline-fines-behaviour-management/appeals/:id` | 200 |  |
-| 1722 | POST | `/player-discipline-fines-behaviour-management/appeals/:id/approve` | 422 | {"error":"Invalid appeals status transition","code":"DISC_APPEALS_INVALID_TRANSITION","details":{"from":"submitted","to":"submitted"},"requestId":"19b27b20-f1d8-4eaf-a691-9ce27726c7fa"} |
-| 1723 | POST | `/player-discipline-fines-behaviour-management/appeals/:id/reject` | 422 | {"error":"Invalid appeals status transition","code":"DISC_APPEALS_INVALID_TRANSITION","details":{"from":"submitted","to":"submitted"},"requestId":"e23e8bff-39af-481e-bc17-7140b31547aa"} |
+| 1722 | POST | `/player-discipline-fines-behaviour-management/appeals/:id/approve` | 422 | {"error":"Invalid appeals status transition","code":"DISC_APPEALS_INVALID_TRANSITION","details":{"from":"submitted","to":"submitted"},"requestId":"01b2f5fb-5ca9-4982-a99c-939176dbf7a7"} |
+| 1723 | POST | `/player-discipline-fines-behaviour-management/appeals/:id/reject` | 422 | {"error":"Invalid appeals status transition","code":"DISC_APPEALS_INVALID_TRANSITION","details":{"from":"submitted","to":"submitted"},"requestId":"becf8f9e-e52c-4bd7-9412-1bae7c9e676d"} |
 | 1727 | GET | `/player-discipline-fines-behaviour-management/categories` | 200 |  |
 | 1728 | POST | `/player-discipline-fines-behaviour-management/categories` | 201 |  |
 | 1729 | GET | `/player-discipline-fines-behaviour-management/categories/:id` | 200 |  |
@@ -1202,7 +1202,7 @@
 | 1759 | GET | `/player-discipline-fines-behaviour-management/policies/:id` | 200 |  |
 | 1760 | PATCH | `/player-discipline-fines-behaviour-management/policies/:id` | 200 |  |
 | 1761 | POST | `/player-discipline-fines-behaviour-management/policies/:id/approve` | 200 |  |
-| 1762 | POST | `/player-discipline-fines-behaviour-management/policies/:id/reject` | 422 | {"error":"Invalid policies status transition","code":"DISC_POLICIES_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"625ea234-9f9b-4947-840a-e843b42e750d"} |
+| 1762 | POST | `/player-discipline-fines-behaviour-management/policies/:id/reject` | 422 | {"error":"Invalid policies status transition","code":"DISC_POLICIES_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"ca031673-f7ed-4016-b9a6-916a45c5e09b"} |
 | 1766 | GET | `/player-discipline-fines-behaviour-management/reports` | 200 |  |
 | 1767 | POST | `/player-discipline-fines-behaviour-management/reports` | 201 |  |
 | 1768 | GET | `/player-discipline-fines-behaviour-management/reports/:id` | 200 |  |
@@ -1213,19 +1213,19 @@
 | 1776 | PATCH | `/player-discipline-fines-behaviour-management/sanction-notifications/:id` | 200 |  |
 | 1780 | GET | `/player-discipline-fines-behaviour-management/sanctions` | 200 |  |
 | 1781 | POST | `/player-discipline-fines-behaviour-management/sanctions` | 201 |  |
-| 1782 | GET | `/player-discipline-fines-behaviour-management/sanctions/:id` | 404 | {"error":"Sanctions not found","code":"DISC_SANCTIONS_NOT_FOUND","details":{"sanctionsId":"e15ff74a-8563-4758-9c04-66186b2b77f4"},"requestId":"edfb9a34-6ec0-4024-b6f7-2067ff11d1bd"} |
-| 1783 | PATCH | `/player-discipline-fines-behaviour-management/sanctions/:id` | 404 | {"error":"Sanctions not found","code":"DISC_SANCTIONS_NOT_FOUND","details":{"sanctionsId":"e15ff74a-8563-4758-9c04-66186b2b77f4"},"requestId":"b9d2b76a-3384-4a63-8b86-c42b4570c713"} |
-| 1784 | POST | `/player-discipline-fines-behaviour-management/sanctions/:id/approve` | 404 | {"error":"Sanctions not found","code":"DISC_SANCTIONS_NOT_FOUND","details":{"sanctionsId":"e15ff74a-8563-4758-9c04-66186b2b77f4"},"requestId":"c7187676-1e75-4c56-9fa7-e044f5e3ae9a"} |
-| 1785 | POST | `/player-discipline-fines-behaviour-management/sanctions/:id/reject` | 404 | {"error":"Sanctions not found","code":"DISC_SANCTIONS_NOT_FOUND","details":{"sanctionsId":"e15ff74a-8563-4758-9c04-66186b2b77f4"},"requestId":"aaed51f4-60e7-4ef2-af0c-3ebb3532bf78"} |
+| 1782 | GET | `/player-discipline-fines-behaviour-management/sanctions/:id` | 404 | {"error":"Sanctions not found","code":"DISC_SANCTIONS_NOT_FOUND","details":{"sanctionsId":"c016066f-4fbd-40be-9955-e1fe058a5a5b"},"requestId":"e028b0f3-24bc-4610-828c-56ee24a0d11b"} |
+| 1783 | PATCH | `/player-discipline-fines-behaviour-management/sanctions/:id` | 404 | {"error":"Sanctions not found","code":"DISC_SANCTIONS_NOT_FOUND","details":{"sanctionsId":"c016066f-4fbd-40be-9955-e1fe058a5a5b"},"requestId":"ede04f0f-ea28-4387-a705-7d3bb061b5d2"} |
+| 1784 | POST | `/player-discipline-fines-behaviour-management/sanctions/:id/approve` | 404 | {"error":"Sanctions not found","code":"DISC_SANCTIONS_NOT_FOUND","details":{"sanctionsId":"c016066f-4fbd-40be-9955-e1fe058a5a5b"},"requestId":"6d822efb-a923-4a58-aa63-eeb11bfc1bbe"} |
+| 1785 | POST | `/player-discipline-fines-behaviour-management/sanctions/:id/reject` | 404 | {"error":"Sanctions not found","code":"DISC_SANCTIONS_NOT_FOUND","details":{"sanctionsId":"c016066f-4fbd-40be-9955-e1fe058a5a5b"},"requestId":"d1a31200-aa0b-425b-9523-4f6a25a3cd11"} |
 
 ### player-performance-sports-science
 
 | # | Method | Path | Status | Detail |
 |---|---|---|---|---|
 | 1792 | GET | `/player-performance-sports-science/fitness-results` | 200 |  |
-| 1793 | POST | `/player-performance-sports-science/fitness-results` | 404 | {"error":"Referenced fitness test not found","code":"PERF_FITNESS_RESULT_TEST_NOT_FOUND","details":{"testId":"22222222-2222-4222-8222-222222222201"},"requestId":"c9a179a6-30a0-4257-8b82-ed54ba3587cd"} |
-| 1794 | GET | `/player-performance-sports-science/fitness-results/:id` | 404 | {"error":"Fitness result not found","code":"PERF_FITNESS_RESULT_NOT_FOUND","details":{"fitnessResultId":"d79ca3a7-e4ac-4b60-84cc-2f68d0a88b0b"},"requestId":"69867121-d72a-4ea3-a2aa-0d79c79b68eb"} |
-| 1795 | PATCH | `/player-performance-sports-science/fitness-results/:id` | 404 | {"error":"Fitness result not found","code":"PERF_FITNESS_RESULT_NOT_FOUND","details":{"fitnessResultId":"d79ca3a7-e4ac-4b60-84cc-2f68d0a88b0b"},"requestId":"d3eaf69f-cd8c-42bf-bee2-3df7f81236fd"} |
+| 1793 | POST | `/player-performance-sports-science/fitness-results` | 404 | {"error":"Referenced fitness test not found","code":"PERF_FITNESS_RESULT_TEST_NOT_FOUND","details":{"testId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"104f062e-0b91-4401-ba43-f6719964b575"} |
+| 1794 | GET | `/player-performance-sports-science/fitness-results/:id` | 404 | {"error":"Fitness result not found","code":"PERF_FITNESS_RESULT_NOT_FOUND","details":{"fitnessResultId":"68776162-85d4-4e89-b7ae-3bda4b33ef87"},"requestId":"3cd3140f-e635-4bfa-95cf-310638731a09"} |
+| 1795 | PATCH | `/player-performance-sports-science/fitness-results/:id` | 404 | {"error":"Fitness result not found","code":"PERF_FITNESS_RESULT_NOT_FOUND","details":{"fitnessResultId":"68776162-85d4-4e89-b7ae-3bda4b33ef87"},"requestId":"c74e457c-b906-4340-b3bb-4b3bc49db659"} |
 | 1799 | GET | `/player-performance-sports-science/fitness-tests` | 200 |  |
 | 1800 | POST | `/player-performance-sports-science/fitness-tests` | 201 |  |
 | 1801 | GET | `/player-performance-sports-science/fitness-tests/:id` | 200 |  |
@@ -1277,8 +1277,8 @@
 | 1875 | PATCH | `/player-pr-personal-branding-reputation/brand-partnerships/:id` | 200 |  |
 | 1879 | GET | `/player-pr-personal-branding-reputation/brand-profiles` | 200 |  |
 | 1880 | POST | `/player-pr-personal-branding-reputation/brand-profiles` | 201 |  |
-| 1881 | GET | `/player-pr-personal-branding-reputation/brand-profiles/:id` | 404 | {"error":"BrandProfiles not found","code":"PPR_BRAND_PROFILES_NOT_FOUND","details":{"brand_profilesId":"2c2191ec-428b-4bbd-a91a-103b169902df"},"requestId":"7004e906-5329-4954-b2f6-259c44a53db8"} |
-| 1882 | PATCH | `/player-pr-personal-branding-reputation/brand-profiles/:id` | 404 | {"error":"BrandProfiles not found","code":"PPR_BRAND_PROFILES_NOT_FOUND","details":{"brand_profilesId":"2c2191ec-428b-4bbd-a91a-103b169902df"},"requestId":"f7296c13-ed47-4e89-8141-77266daaf5cc"} |
+| 1881 | GET | `/player-pr-personal-branding-reputation/brand-profiles/:id` | 404 | {"error":"BrandProfiles not found","code":"PPR_BRAND_PROFILES_NOT_FOUND","details":{"brand_profilesId":"67e6bbd3-7ef2-42b1-a839-532c875aff81"},"requestId":"3986e333-a993-4ecd-809d-0a27589146e7"} |
+| 1882 | PATCH | `/player-pr-personal-branding-reputation/brand-profiles/:id` | 404 | {"error":"BrandProfiles not found","code":"PPR_BRAND_PROFILES_NOT_FOUND","details":{"brand_profilesId":"67e6bbd3-7ef2-42b1-a839-532c875aff81"},"requestId":"c9290edd-1a0a-483f-a3c6-7dd5f8dedcc2"} |
 | 1886 | GET | `/player-pr-personal-branding-reputation/briefings` | 200 |  |
 | 1887 | POST | `/player-pr-personal-branding-reputation/briefings` | 201 |  |
 | 1888 | GET | `/player-pr-personal-branding-reputation/briefings/:id` | 200 |  |
@@ -1288,7 +1288,7 @@
 | 1895 | GET | `/player-pr-personal-branding-reputation/content-calendar/:id` | 200 |  |
 | 1896 | PATCH | `/player-pr-personal-branding-reputation/content-calendar/:id` | 200 |  |
 | 1897 | POST | `/player-pr-personal-branding-reputation/content-calendar/:id/approve` | 200 |  |
-| 1898 | POST | `/player-pr-personal-branding-reputation/content-calendar/:id/reject` | 422 | {"error":"Invalid content-calendar status transition","code":"PPR_CONTENT_CALENDAR_INVALID_TRANSITION","details":{"from":"approved","to":"approved"},"requestId":"37b10673-e4fb-4c07-979b-b1b47983e02b"} |
+| 1898 | POST | `/player-pr-personal-branding-reputation/content-calendar/:id/reject` | 422 | {"error":"Invalid content-calendar status transition","code":"PPR_CONTENT_CALENDAR_INVALID_TRANSITION","details":{"from":"approved","to":"approved"},"requestId":"f43df7e7-b2db-4e8e-a58a-9ff4d8b5afaa"} |
 | 1902 | GET | `/player-pr-personal-branding-reputation/image-rights-consents` | 200 |  |
 | 1903 | POST | `/player-pr-personal-branding-reputation/image-rights-consents` | 201 |  |
 | 1904 | GET | `/player-pr-personal-branding-reputation/image-rights-consents/:id` | 200 |  |
@@ -1299,14 +1299,14 @@
 | 1912 | PATCH | `/player-pr-personal-branding-reputation/media-appearances/:id` | 200 |  |
 | 1916 | GET | `/player-pr-personal-branding-reputation/media-requests` | 200 |  |
 | 1917 | POST | `/player-pr-personal-branding-reputation/media-requests` | 201 |  |
-| 1918 | GET | `/player-pr-personal-branding-reputation/media-requests/:id` | 404 | {"error":"MediaRequests not found","code":"PPR_MEDIA_REQUESTS_NOT_FOUND","details":{"media_requestsId":"8b3b4047-67b3-476a-a45f-ad6cdb14c824"},"requestId":"545209d4-4ee2-4153-80ed-de9284afde45"} |
-| 1919 | PATCH | `/player-pr-personal-branding-reputation/media-requests/:id` | 404 | {"error":"MediaRequests not found","code":"PPR_MEDIA_REQUESTS_NOT_FOUND","details":{"media_requestsId":"8b3b4047-67b3-476a-a45f-ad6cdb14c824"},"requestId":"0fe018dc-13ac-4ef7-964d-af5ab8c4a47d"} |
-| 1920 | POST | `/player-pr-personal-branding-reputation/media-requests/:id/approve` | 404 | {"error":"MediaRequests not found","code":"PPR_MEDIA_REQUESTS_NOT_FOUND","details":{"media_requestsId":"8b3b4047-67b3-476a-a45f-ad6cdb14c824"},"requestId":"d10fb21c-a122-4f75-a50c-78ae2efc6e0f"} |
-| 1921 | POST | `/player-pr-personal-branding-reputation/media-requests/:id/reject` | 404 | {"error":"MediaRequests not found","code":"PPR_MEDIA_REQUESTS_NOT_FOUND","details":{"media_requestsId":"8b3b4047-67b3-476a-a45f-ad6cdb14c824"},"requestId":"01fa33a0-3970-42cc-8f9d-3c857117589b"} |
+| 1918 | GET | `/player-pr-personal-branding-reputation/media-requests/:id` | 404 | {"error":"MediaRequests not found","code":"PPR_MEDIA_REQUESTS_NOT_FOUND","details":{"media_requestsId":"495f6610-fdd5-4184-9e3d-72a991d41949"},"requestId":"49b28ff0-0103-4b9d-b202-bdcca2d594c8"} |
+| 1919 | PATCH | `/player-pr-personal-branding-reputation/media-requests/:id` | 404 | {"error":"MediaRequests not found","code":"PPR_MEDIA_REQUESTS_NOT_FOUND","details":{"media_requestsId":"495f6610-fdd5-4184-9e3d-72a991d41949"},"requestId":"9582ecce-91a7-4776-b885-54f8e9171241"} |
+| 1920 | POST | `/player-pr-personal-branding-reputation/media-requests/:id/approve` | 404 | {"error":"MediaRequests not found","code":"PPR_MEDIA_REQUESTS_NOT_FOUND","details":{"media_requestsId":"495f6610-fdd5-4184-9e3d-72a991d41949"},"requestId":"bb65da42-2f8a-4b39-b8d0-fb72bf590ff0"} |
+| 1921 | POST | `/player-pr-personal-branding-reputation/media-requests/:id/reject` | 404 | {"error":"MediaRequests not found","code":"PPR_MEDIA_REQUESTS_NOT_FOUND","details":{"media_requestsId":"495f6610-fdd5-4184-9e3d-72a991d41949"},"requestId":"a88c8824-fa83-4a83-892a-68bc555d14c2"} |
 | 1925 | GET | `/player-pr-personal-branding-reputation/media-training` | 200 |  |
 | 1926 | POST | `/player-pr-personal-branding-reputation/media-training` | 201 |  |
-| 1927 | GET | `/player-pr-personal-branding-reputation/media-training/:id` | 404 | {"error":"MediaTraining not found","code":"PPR_MEDIA_TRAINING_NOT_FOUND","details":{"media_trainingId":"8b3b4047-67b3-476a-a45f-ad6cdb14c824"},"requestId":"abaafdae-a942-4e84-baf3-3f5e87228bc7"} |
-| 1928 | PATCH | `/player-pr-personal-branding-reputation/media-training/:id` | 404 | {"error":"MediaTraining not found","code":"PPR_MEDIA_TRAINING_NOT_FOUND","details":{"media_trainingId":"8b3b4047-67b3-476a-a45f-ad6cdb14c824"},"requestId":"0f2b4bce-5a32-43fd-a336-ead1c57741bd"} |
+| 1927 | GET | `/player-pr-personal-branding-reputation/media-training/:id` | 404 | {"error":"MediaTraining not found","code":"PPR_MEDIA_TRAINING_NOT_FOUND","details":{"media_trainingId":"495f6610-fdd5-4184-9e3d-72a991d41949"},"requestId":"827d15c2-89c8-4234-9e6e-a0558c1d25ed"} |
+| 1928 | PATCH | `/player-pr-personal-branding-reputation/media-training/:id` | 404 | {"error":"MediaTraining not found","code":"PPR_MEDIA_TRAINING_NOT_FOUND","details":{"media_trainingId":"495f6610-fdd5-4184-9e3d-72a991d41949"},"requestId":"f70ef068-419a-4926-b1da-bb8ecc939c00"} |
 | 1932 | GET | `/player-pr-personal-branding-reputation/reputation-incidents` | 200 |  |
 | 1933 | POST | `/player-pr-personal-branding-reputation/reputation-incidents` | 201 |  |
 | 1934 | GET | `/player-pr-personal-branding-reputation/reputation-incidents/:id` | 200 |  |
@@ -1320,7 +1320,7 @@
 | 1948 | GET | `/player-pr-personal-branding-reputation/statements/:id` | 200 |  |
 | 1949 | PATCH | `/player-pr-personal-branding-reputation/statements/:id` | 200 |  |
 | 1950 | POST | `/player-pr-personal-branding-reputation/statements/:id/approve` | 200 |  |
-| 1951 | POST | `/player-pr-personal-branding-reputation/statements/:id/reject` | 422 | {"error":"Invalid statements status transition","code":"PPR_STATEMENTS_INVALID_TRANSITION","details":{"from":"approved","to":"approved"},"requestId":"1cfa0b29-f340-442a-9624-5dbbac850694"} |
+| 1951 | POST | `/player-pr-personal-branding-reputation/statements/:id/reject` | 422 | {"error":"Invalid statements status transition","code":"PPR_STATEMENTS_INVALID_TRANSITION","details":{"from":"approved","to":"approved"},"requestId":"b93c5d39-18da-4d4e-b733-78b115b50cac"} |
 
 ### player-relations-management
 
@@ -1376,8 +1376,8 @@
 | 2038 | PATCH | `/player-relations-management/survey-responses/:id` | 200 |  |
 | 2042 | GET | `/player-relations-management/surveys` | 200 |  |
 | 2043 | POST | `/player-relations-management/surveys` | 201 |  |
-| 2044 | GET | `/player-relations-management/surveys/:id` | 404 | {"error":"Surveys not found","code":"REL_SURVEYS_NOT_FOUND","details":{"surveysId":"76963a00-df69-49d0-9288-a28273205eee"},"requestId":"20ca92ef-b054-4081-97b4-7a1d76ff607c"} |
-| 2045 | PATCH | `/player-relations-management/surveys/:id` | 404 | {"error":"Surveys not found","code":"REL_SURVEYS_NOT_FOUND","details":{"surveysId":"76963a00-df69-49d0-9288-a28273205eee"},"requestId":"b0870c4c-8925-4364-88ed-dab42ac9c486"} |
+| 2044 | GET | `/player-relations-management/surveys/:id` | 404 | {"error":"Surveys not found","code":"REL_SURVEYS_NOT_FOUND","details":{"surveysId":"f9baac04-6da0-4ce8-9c31-3ff8f800cee2"},"requestId":"f5481754-32ce-49dc-a818-a9e1bd7564de"} |
+| 2045 | PATCH | `/player-relations-management/surveys/:id` | 404 | {"error":"Surveys not found","code":"REL_SURVEYS_NOT_FOUND","details":{"surveysId":"f9baac04-6da0-4ce8-9c31-3ff8f800cee2"},"requestId":"a4ffe21d-aa92-4a81-8c83-ed9a3cc2a7fd"} |
 
 ### player-welfare-personal-support
 
@@ -1425,8 +1425,8 @@
 | 2118 | PATCH | `/player-welfare-personal-support/retirement-transition/:id` | 200 |  |
 | 2122 | GET | `/player-welfare-personal-support/support-requests` | 200 |  |
 | 2123 | POST | `/player-welfare-personal-support/support-requests` | 201 |  |
-| 2124 | GET | `/player-welfare-personal-support/support-requests/:id` | 404 | {"error":"SupportRequests not found","code":"WELF_SUPPORT_REQUESTS_NOT_FOUND","details":{"support_requestsId":"89c0332d-37d0-4298-8724-2bca9fd85684"},"requestId":"dbf7947a-6dfe-4c2a-90a6-09e7bba50814"} |
-| 2125 | PATCH | `/player-welfare-personal-support/support-requests/:id` | 404 | {"error":"SupportRequests not found","code":"WELF_SUPPORT_REQUESTS_NOT_FOUND","details":{"support_requestsId":"89c0332d-37d0-4298-8724-2bca9fd85684"},"requestId":"53c0538f-4900-4278-ba05-d12eb5008cf2"} |
+| 2124 | GET | `/player-welfare-personal-support/support-requests/:id` | 404 | {"error":"SupportRequests not found","code":"WELF_SUPPORT_REQUESTS_NOT_FOUND","details":{"support_requestsId":"c9bfdf91-dbe2-4713-a1ec-7699f172bf85"},"requestId":"136a1752-41ff-42ac-91d8-df4e31e1eb20"} |
+| 2125 | PATCH | `/player-welfare-personal-support/support-requests/:id` | 404 | {"error":"SupportRequests not found","code":"WELF_SUPPORT_REQUESTS_NOT_FOUND","details":{"support_requestsId":"c9bfdf91-dbe2-4713-a1ec-7699f172bf85"},"requestId":"c88d05fe-9f62-4b0c-9f49-ade3c648e5d7"} |
 | 2129 | GET | `/player-welfare-personal-support/workload-concerns` | 200 |  |
 | 2130 | POST | `/player-welfare-personal-support/workload-concerns` | 201 |  |
 | 2131 | GET | `/player-welfare-personal-support/workload-concerns/:id` | 200 |  |
@@ -1465,9 +1465,9 @@
 | 2180 | POST | `/recruitment-scouting-talent-identification/scouting-assignments/:id/complete` | 200 |  |
 | 2184 | GET | `/recruitment-scouting-talent-identification/scouting-reports` | 200 |  |
 | 2185 | POST | `/recruitment-scouting-talent-identification/scouting-reports` | 201 |  |
-| 2186 | GET | `/recruitment-scouting-talent-identification/scouting-reports/:id` | 404 | {"error":"ScoutingReports not found","code":"RECRUIT_SCOUTING_REPORTS_NOT_FOUND","details":{"scouting_reportsId":"0285b471-968d-47a2-80de-008eea2d7c53"},"requestId":"81d86712-5325-4885-b8e7-17fba084383d"} |
-| 2187 | PATCH | `/recruitment-scouting-talent-identification/scouting-reports/:id` | 404 | {"error":"ScoutingReports not found","code":"RECRUIT_SCOUTING_REPORTS_NOT_FOUND","details":{"scouting_reportsId":"0285b471-968d-47a2-80de-008eea2d7c53"},"requestId":"3a887e05-649b-4703-ac34-ba3d31ad9f9f"} |
-| 2188 | POST | `/recruitment-scouting-talent-identification/scouting-reports/:id/submit` | 404 | {"error":"ScoutingReports not found","code":"RECRUIT_SCOUTING_REPORTS_NOT_FOUND","details":{"scouting_reportsId":"0285b471-968d-47a2-80de-008eea2d7c53"},"requestId":"b159322d-6994-4c64-b73f-e0675b561c78"} |
+| 2186 | GET | `/recruitment-scouting-talent-identification/scouting-reports/:id` | 404 | {"error":"ScoutingReports not found","code":"RECRUIT_SCOUTING_REPORTS_NOT_FOUND","details":{"scouting_reportsId":"952c67c1-ba92-4d3f-b312-c2f4036a5319"},"requestId":"fef5bc67-0924-4b51-80bb-e189769ae226"} |
+| 2187 | PATCH | `/recruitment-scouting-talent-identification/scouting-reports/:id` | 404 | {"error":"ScoutingReports not found","code":"RECRUIT_SCOUTING_REPORTS_NOT_FOUND","details":{"scouting_reportsId":"952c67c1-ba92-4d3f-b312-c2f4036a5319"},"requestId":"f17a242c-9f3b-4eb3-9904-f7c2729aed27"} |
+| 2188 | POST | `/recruitment-scouting-talent-identification/scouting-reports/:id/submit` | 404 | {"error":"ScoutingReports not found","code":"RECRUIT_SCOUTING_REPORTS_NOT_FOUND","details":{"scouting_reportsId":"952c67c1-ba92-4d3f-b312-c2f4036a5319"},"requestId":"c291322a-8e12-45fa-be33-61bbb553d812"} |
 | 2192 | GET | `/recruitment-scouting-talent-identification/shortlists` | 200 |  |
 | 2193 | POST | `/recruitment-scouting-talent-identification/shortlists` | 201 |  |
 | 2194 | GET | `/recruitment-scouting-talent-identification/shortlists/:id` | 200 |  |
@@ -1560,37 +1560,37 @@
 | # | Method | Path | Status | Detail |
 |---|---|---|---|---|
 | 2328 | GET | `/squad-player-coordination/availability` | 200 |  |
-| 2329 | POST | `/squad-player-coordination/availability` | 400 | {"error":"Unknown availability status: demo availabilityStatus","code":"SQUAD_VALIDATION_ERROR","requestId":"58c21e66-beac-4ab4-a32b-cb0af207df7e"} |
-| 2330 | GET | `/squad-player-coordination/availability/:id` | 404 | {"error":"Availability record not found","code":"SQUAD_AVAILABILITY_NOT_FOUND","details":{"availabilityId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"15021254-6cff-4d9e-9420-37e08044e094"} |
-| 2331 | PATCH | `/squad-player-coordination/availability/:id` | 404 | {"error":"Availability record not found","code":"SQUAD_AVAILABILITY_NOT_FOUND","details":{"availabilityId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"45c081c6-beab-4bb4-b955-69017e2eeefa"} |
+| 2329 | POST | `/squad-player-coordination/availability` | 400 | {"error":"Unknown availability status: demo availabilityStatus","code":"SQUAD_VALIDATION_ERROR","requestId":"c7aaa842-0105-42d4-9758-4a643e7d36b9"} |
+| 2330 | GET | `/squad-player-coordination/availability/:id` | 404 | {"error":"Availability record not found","code":"SQUAD_AVAILABILITY_NOT_FOUND","details":{"availabilityId":"6cb2690d-8afe-4d37-a18f-6a9f61c55711"},"requestId":"88ecbcb7-207d-4e43-b064-55710e6eb3b4"} |
+| 2331 | PATCH | `/squad-player-coordination/availability/:id` | 404 | {"error":"Availability record not found","code":"SQUAD_AVAILABILITY_NOT_FOUND","details":{"availabilityId":"6cb2690d-8afe-4d37-a18f-6a9f61c55711"},"requestId":"5ea274a4-15ea-4101-963a-bbcebe063be5"} |
 | 2335 | GET | `/squad-player-coordination/calendars` | 200 |  |
-| 2336 | POST | `/squad-player-coordination/calendars` | 404 | {"error":"Player not found","code":"SQUAD_CALENDAR_PLAYER_NOT_FOUND","details":{"playerId":"22222222-2222-4222-8222-222222222201"},"requestId":"4be1ca92-7a60-4b2a-82f6-857ff20b1103"} |
-| 2337 | GET | `/squad-player-coordination/calendars/:id` | 404 | {"error":"Calendar entry not found","code":"SQUAD_CALENDAR_NOT_FOUND","details":{"entryId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"fdd23601-f930-46cd-9f15-15a114247bfd"} |
-| 2338 | PATCH | `/squad-player-coordination/calendars/:id` | 404 | {"error":"Calendar entry not found","code":"SQUAD_CALENDAR_NOT_FOUND","details":{"entryId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"b32ce716-df49-4759-96ba-04a6d6c8ff43"} |
+| 2336 | POST | `/squad-player-coordination/calendars` | 404 | {"error":"Player not found","code":"SQUAD_CALENDAR_PLAYER_NOT_FOUND","details":{"playerId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"9d4e762e-d773-484d-ba8a-23e497d5104f"} |
+| 2337 | GET | `/squad-player-coordination/calendars/:id` | 404 | {"error":"Calendar entry not found","code":"SQUAD_CALENDAR_NOT_FOUND","details":{"entryId":"6cb2690d-8afe-4d37-a18f-6a9f61c55711"},"requestId":"651deca1-c67e-4e33-aaed-5847f74063eb"} |
+| 2338 | PATCH | `/squad-player-coordination/calendars/:id` | 404 | {"error":"Calendar entry not found","code":"SQUAD_CALENDAR_NOT_FOUND","details":{"entryId":"6cb2690d-8afe-4d37-a18f-6a9f61c55711"},"requestId":"d0b9675e-31de-4916-aa76-c7476872d578"} |
 | 2342 | GET | `/squad-player-coordination/emergency-contacts` | 200 |  |
-| 2343 | POST | `/squad-player-coordination/emergency-contacts` | 404 | {"error":"Player not found","code":"SQUAD_EMERGENCY_CONTACT_PLAYER_NOT_FOUND","details":{"playerId":"22222222-2222-4222-8222-222222222201"},"requestId":"db15663e-1819-483c-b614-7a29c38acd8f"} |
-| 2344 | GET | `/squad-player-coordination/emergency-contacts/:id` | 404 | {"error":"Emergency contact not found","code":"SQUAD_EMERGENCY_CONTACT_NOT_FOUND","details":{"contactId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"f06534ad-464b-4adc-b0a0-8f315f8b0258"} |
-| 2345 | PATCH | `/squad-player-coordination/emergency-contacts/:id` | 404 | {"error":"Emergency contact not found","code":"SQUAD_EMERGENCY_CONTACT_NOT_FOUND","details":{"contactId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"8fc7dd84-54a0-4a83-bf83-2579d2df2f80"} |
+| 2343 | POST | `/squad-player-coordination/emergency-contacts` | 404 | {"error":"Player not found","code":"SQUAD_EMERGENCY_CONTACT_PLAYER_NOT_FOUND","details":{"playerId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"18453989-1b0e-4770-84f7-de0feefd8173"} |
+| 2344 | GET | `/squad-player-coordination/emergency-contacts/:id` | 404 | {"error":"Emergency contact not found","code":"SQUAD_EMERGENCY_CONTACT_NOT_FOUND","details":{"contactId":"6cb2690d-8afe-4d37-a18f-6a9f61c55711"},"requestId":"c2c7b033-b5bd-4468-a66c-8503b1ffc457"} |
+| 2345 | PATCH | `/squad-player-coordination/emergency-contacts/:id` | 404 | {"error":"Emergency contact not found","code":"SQUAD_EMERGENCY_CONTACT_NOT_FOUND","details":{"contactId":"6cb2690d-8afe-4d37-a18f-6a9f61c55711"},"requestId":"36c37a72-baee-40a9-a580-8d24136b7316"} |
 | 2349 | GET | `/squad-player-coordination/memberships` | 200 |  |
-| 2350 | POST | `/squad-player-coordination/memberships` | 404 | {"error":"Squad not found","code":"SQUAD_NOT_FOUND","details":{"squadId":"22222222-2222-4222-8222-222222222201"},"requestId":"74836634-403d-471d-bc13-bda231156d96"} |
+| 2350 | POST | `/squad-player-coordination/memberships` | 404 | {"error":"Squad not found","code":"SQUAD_NOT_FOUND","details":{"squadId":"6cb2690d-8afe-4d37-a18f-6a9f61c55711"},"requestId":"e2f1514d-613d-47e9-bc80-2135a06a0d25"} |
 | 2351 | GET | `/squad-player-coordination/memberships/:id` | 200 |  |
 | 2352 | PATCH | `/squad-player-coordination/memberships/:id` | 200 |  |
 | 2356 | GET | `/squad-player-coordination/onboarding-tasks` | 200 |  |
-| 2357 | POST | `/squad-player-coordination/onboarding-tasks` | 404 | {"error":"Player not found","code":"SQUAD_ONBOARDING_TASK_PLAYER_NOT_FOUND","details":{"playerId":"22222222-2222-4222-8222-222222222201"},"requestId":"797eee0e-76e6-4184-a5df-e7e832b2c10e"} |
-| 2358 | GET | `/squad-player-coordination/onboarding-tasks/:id` | 404 | {"error":"Onboarding task not found","code":"SQUAD_ONBOARDING_TASK_NOT_FOUND","details":{"taskId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"6e40a761-4a0b-4a5f-9cef-461467d91085"} |
-| 2359 | PATCH | `/squad-player-coordination/onboarding-tasks/:id` | 404 | {"error":"Onboarding task not found","code":"SQUAD_ONBOARDING_TASK_NOT_FOUND","details":{"taskId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"a3b48c84-1109-4e1c-af50-8c03413ab159"} |
+| 2357 | POST | `/squad-player-coordination/onboarding-tasks` | 404 | {"error":"Player not found","code":"SQUAD_ONBOARDING_TASK_PLAYER_NOT_FOUND","details":{"playerId":"6cb2690d-8afe-4d37-a18f-6a9f61c55711"},"requestId":"a688c6d1-bfa8-40d7-a8c6-c3e3d713ad7b"} |
+| 2358 | GET | `/squad-player-coordination/onboarding-tasks/:id` | 404 | {"error":"Onboarding task not found","code":"SQUAD_ONBOARDING_TASK_NOT_FOUND","details":{"taskId":"6cb2690d-8afe-4d37-a18f-6a9f61c55711"},"requestId":"81acba65-5006-4695-8bd2-eb55efa74324"} |
+| 2359 | PATCH | `/squad-player-coordination/onboarding-tasks/:id` | 404 | {"error":"Onboarding task not found","code":"SQUAD_ONBOARDING_TASK_NOT_FOUND","details":{"taskId":"6cb2690d-8afe-4d37-a18f-6a9f61c55711"},"requestId":"1d091ac6-ac36-4902-af7c-960e0136d860"} |
 | 2363 | GET | `/squad-player-coordination/players` | 200 |  |
 | 2364 | POST | `/squad-player-coordination/players` | 201 |  |
 | 2365 | GET | `/squad-player-coordination/players/:id` | 200 |  |
 | 2366 | PATCH | `/squad-player-coordination/players/:id` | 200 |  |
 | 2370 | GET | `/squad-player-coordination/selections` | 200 |  |
-| 2371 | POST | `/squad-player-coordination/selections` | 404 | {"error":"Player not found","code":"SQUAD_SELECTION_PLAYER_NOT_FOUND","details":{"playerId":"22222222-2222-4222-8222-222222222201"},"requestId":"b0de41de-1b0b-4e89-b202-85166443a5f3"} |
-| 2372 | GET | `/squad-player-coordination/selections/:id` | 404 | {"error":"Squad selection not found","code":"SQUAD_SELECTION_NOT_FOUND","details":{"selectionId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"e6c8b52f-2e37-499a-9713-5305f50a55f4"} |
-| 2373 | PATCH | `/squad-player-coordination/selections/:id` | 404 | {"error":"Squad selection not found","code":"SQUAD_SELECTION_NOT_FOUND","details":{"selectionId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"7ce197bd-b35f-4789-aaa4-cbb290c4d4f4"} |
-| 2374 | POST | `/squad-player-coordination/selections/:id/approve` | 404 | {"error":"Squad selection not found","code":"SQUAD_SELECTION_NOT_FOUND","details":{"selectionId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"0bdfdcc6-3e1f-4516-9dca-31baf05685ca"} |
-| 2375 | POST | `/squad-player-coordination/selections/:id/reject` | 404 | {"error":"Squad selection not found","code":"SQUAD_SELECTION_NOT_FOUND","details":{"selectionId":"c66212a2-0bbc-4eff-aae1-1df796ba052e"},"requestId":"d24e2503-0f19-4e87-9776-bb03d7417cb8"} |
+| 2371 | POST | `/squad-player-coordination/selections` | 201 |  |
+| 2372 | GET | `/squad-player-coordination/selections/:id` | 200 |  |
+| 2373 | PATCH | `/squad-player-coordination/selections/:id` | 200 |  |
+| 2374 | POST | `/squad-player-coordination/selections/:id/approve` | 200 |  |
+| 2375 | POST | `/squad-player-coordination/selections/:id/reject` | 422 | {"error":"Invalid selection status transition","code":"SQUAD_SELECTION_INVALID_STATUS","details":{"from":"confirmed","to":"rejected"},"requestId":"a8853aea-1736-44fb-9390-c606b36b2c08"} |
 | 2379 | GET | `/squad-player-coordination/squads` | 200 |  |
-| 2380 | POST | `/squad-player-coordination/squads` | 409 | {"error":"A squad with this name already exists for the season","code":"SQUAD_DUPLICATE","details":{"name":"demo name","season":"demo season"},"requestId":"048bc441-0539-418d-9182-45a9dba0bb3e"} |
+| 2380 | POST | `/squad-player-coordination/squads` | 409 | {"error":"A squad with this name already exists for the season","code":"SQUAD_DUPLICATE","details":{"name":"demo name","season":"demo season"},"requestId":"46e4c773-c673-47f6-9694-dcf32bb0d19b"} |
 | 2381 | GET | `/squad-player-coordination/squads/:id` | 200 |  |
 | 2382 | PATCH | `/squad-player-coordination/squads/:id` | 200 |  |
 
@@ -1660,11 +1660,11 @@
 | # | Method | Path | Status | Detail |
 |---|---|---|---|---|
 | 2487 | GET | `/suspension-player-eligibility-management/appeals` | 200 |  |
-| 2488 | POST | `/suspension-player-eligibility-management/appeals` | 404 | {"error":"Suspension not found","code":"ELIG_SUSPENSION_NOT_FOUND","details":{"suspensionId":"22222222-2222-4222-8222-222222222201"},"requestId":"14ffacf4-6f85-4ea0-ae42-3995d4ca8c5d"} |
+| 2488 | POST | `/suspension-player-eligibility-management/appeals` | 404 | {"error":"Suspension not found","code":"ELIG_SUSPENSION_NOT_FOUND","details":{"suspensionId":"dfd1a166-40fe-46f6-8aeb-debe22499e85"},"requestId":"f1bcb1aa-bc1f-4b29-bbda-2df23f272ece"} |
 | 2489 | GET | `/suspension-player-eligibility-management/appeals/:id` | 200 |  |
 | 2490 | PATCH | `/suspension-player-eligibility-management/appeals/:id` | 200 |  |
 | 2494 | GET | `/suspension-player-eligibility-management/card-events` | 200 |  |
-| 2495 | POST | `/suspension-player-eligibility-management/card-events` | 400 | {"error":"Unknown card type: demo cardType","code":"ELIG_VALIDATION_ERROR","requestId":"620edde8-a2fb-447c-bdc9-7399d54d027b"} |
+| 2495 | POST | `/suspension-player-eligibility-management/card-events` | 400 | {"error":"Unknown card type: demo cardType","code":"ELIG_VALIDATION_ERROR","requestId":"32580476-a502-4306-9421-144e84886588"} |
 | 2496 | GET | `/suspension-player-eligibility-management/card-events/:id` | 200 |  |
 | 2497 | PATCH | `/suspension-player-eligibility-management/card-events/:id` | 200 |  |
 | 2501 | GET | `/suspension-player-eligibility-management/eligibility-checks` | 200 |  |
@@ -1676,44 +1676,44 @@
 | 2510 | GET | `/suspension-player-eligibility-management/internal-restrictions/:id` | 200 |  |
 | 2511 | PATCH | `/suspension-player-eligibility-management/internal-restrictions/:id` | 200 |  |
 | 2512 | POST | `/suspension-player-eligibility-management/internal-restrictions/:id/approve` | 200 |  |
-| 2513 | POST | `/suspension-player-eligibility-management/internal-restrictions/:id/reject` | 422 | {"error":"Invalid internal restriction status transition","code":"ELIG_INTERNAL_RESTRICTION_INVALID_TRANSITION","details":{"from":"approved","to":"rejected"},"requestId":"eba49dd5-b969-4b65-b472-1b1ac051b91f"} |
+| 2513 | POST | `/suspension-player-eligibility-management/internal-restrictions/:id/reject` | 422 | {"error":"Invalid internal restriction status transition","code":"ELIG_INTERNAL_RESTRICTION_INVALID_TRANSITION","details":{"from":"approved","to":"rejected"},"requestId":"fef828a0-0fda-488b-8fcf-3e379aea3724"} |
 | 2517 | GET | `/suspension-player-eligibility-management/reports` | 200 |  |
 | 2518 | POST | `/suspension-player-eligibility-management/reports` | 201 |  |
 | 2519 | GET | `/suspension-player-eligibility-management/reports/:id` | 200 |  |
 | 2520 | PATCH | `/suspension-player-eligibility-management/reports/:id` | 200 |  |
 | 2524 | GET | `/suspension-player-eligibility-management/squad-alerts` | 200 |  |
-| 2525 | POST | `/suspension-player-eligibility-management/squad-alerts` | 409 | {"error":"An open squad alert already exists for this fixture and player","code":"ELIG_SQUAD_ALERT_DUPLICATE","details":{"fixtureId":"22222222-2222-4222-8222-222222222201","playerId":"22222222-2222-4222-8222-222222222201 |
+| 2525 | POST | `/suspension-player-eligibility-management/squad-alerts` | 409 | {"error":"An open squad alert already exists for this fixture and player","code":"ELIG_SQUAD_ALERT_DUPLICATE","details":{"fixtureId":"dfd1a166-40fe-46f6-8aeb-debe22499e85","playerId":"dfd1a166-40fe-46f6-8aeb-debe22499e85 |
 | 2526 | GET | `/suspension-player-eligibility-management/squad-alerts/:id` | 200 |  |
 | 2527 | PATCH | `/suspension-player-eligibility-management/squad-alerts/:id` | 200 |  |
 | 2531 | GET | `/suspension-player-eligibility-management/suspension-matches` | 200 |  |
-| 2532 | POST | `/suspension-player-eligibility-management/suspension-matches` | 404 | {"error":"Suspension not found","code":"ELIG_SUSPENSION_NOT_FOUND","details":{"suspensionId":"22222222-2222-4222-8222-222222222201"},"requestId":"1323bed7-9930-49ad-94d6-dd91a3a41652"} |
+| 2532 | POST | `/suspension-player-eligibility-management/suspension-matches` | 404 | {"error":"Suspension not found","code":"ELIG_SUSPENSION_NOT_FOUND","details":{"suspensionId":"42dab1ca-03e7-4157-a876-1e77b8692e0a"},"requestId":"37e09a35-988d-45b0-a23f-a2172787db1e"} |
 | 2533 | GET | `/suspension-player-eligibility-management/suspension-matches/:id` | 200 |  |
 | 2534 | PATCH | `/suspension-player-eligibility-management/suspension-matches/:id` | 200 |  |
 | 2538 | GET | `/suspension-player-eligibility-management/suspensions` | 200 |  |
 | 2539 | POST | `/suspension-player-eligibility-management/suspensions` | 201 |  |
-| 2540 | GET | `/suspension-player-eligibility-management/suspensions/:id` | 404 | {"error":"Suspension not found","code":"ELIG_SUSPENSION_NOT_FOUND","details":{"suspensionId":"42dab1ca-03e7-4157-a876-1e77b8692e0a"},"requestId":"95bd799e-5194-40c7-9845-5908325c2dc9"} |
-| 2541 | PATCH | `/suspension-player-eligibility-management/suspensions/:id` | 404 | {"error":"Suspension not found","code":"ELIG_SUSPENSION_NOT_FOUND","details":{"suspensionId":"42dab1ca-03e7-4157-a876-1e77b8692e0a"},"requestId":"3294aa22-84b4-463f-a243-742ed742789e"} |
+| 2540 | GET | `/suspension-player-eligibility-management/suspensions/:id` | 404 | {"error":"Suspension not found","code":"ELIG_SUSPENSION_NOT_FOUND","details":{"suspensionId":"42dab1ca-03e7-4157-a876-1e77b8692e0a"},"requestId":"a3d6b010-5b0a-4928-85c2-c5658246e7b8"} |
+| 2541 | PATCH | `/suspension-player-eligibility-management/suspensions/:id` | 404 | {"error":"Suspension not found","code":"ELIG_SUSPENSION_NOT_FOUND","details":{"suspensionId":"42dab1ca-03e7-4157-a876-1e77b8692e0a"},"requestId":"8e5aab6d-e667-410f-a4f3-a7c39ab04c34"} |
 | 2545 | GET | `/suspension-player-eligibility-management/threshold-rules` | 200 |  |
-| 2546 | POST | `/suspension-player-eligibility-management/threshold-rules` | 409 | {"error":"An active threshold rule already exists for this competition version","code":"ELIG_THRESHOLD_RULE_VERSION_CONFLICT","details":{"competition":"demo competition","ruleVersion":"demo ruleVersion"},"requestId":"08b |
+| 2546 | POST | `/suspension-player-eligibility-management/threshold-rules` | 409 | {"error":"An active threshold rule already exists for this competition version","code":"ELIG_THRESHOLD_RULE_VERSION_CONFLICT","details":{"competition":"demo competition","ruleVersion":"demo ruleVersion"},"requestId":"6dc |
 | 2547 | GET | `/suspension-player-eligibility-management/threshold-rules/:id` | 200 |  |
-| 2548 | PATCH | `/suspension-player-eligibility-management/threshold-rules/:id` | 422 | {"error":"Invalid threshold rule status transition","code":"ELIG_THRESHOLD_RULE_INVALID_TRANSITION","details":{"reason":"Threshold rule is active"},"requestId":"d16a6365-aa62-4af1-9d9d-e718fff49f98"} |
-| 2549 | POST | `/suspension-player-eligibility-management/threshold-rules/:id/approve` | 422 | {"error":"Invalid threshold rule status transition","code":"ELIG_THRESHOLD_RULE_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"f89277f0-ae11-425c-82ea-eeef9d62c97f"} |
-| 2550 | POST | `/suspension-player-eligibility-management/threshold-rules/:id/reject` | 422 | {"error":"Invalid threshold rule status transition","code":"ELIG_THRESHOLD_RULE_INVALID_TRANSITION","details":{"from":"active","to":"rejected"},"requestId":"fce003f8-feb5-4fb0-bd88-ccb51a4a262d"} |
+| 2548 | PATCH | `/suspension-player-eligibility-management/threshold-rules/:id` | 422 | {"error":"Invalid threshold rule status transition","code":"ELIG_THRESHOLD_RULE_INVALID_TRANSITION","details":{"reason":"Threshold rule is active"},"requestId":"fad89941-0a83-4110-a057-5c68be65662c"} |
+| 2549 | POST | `/suspension-player-eligibility-management/threshold-rules/:id/approve` | 422 | {"error":"Invalid threshold rule status transition","code":"ELIG_THRESHOLD_RULE_INVALID_TRANSITION","details":{"from":"active","to":"active"},"requestId":"aa96008d-1365-49e5-8542-21425b642d7c"} |
+| 2550 | POST | `/suspension-player-eligibility-management/threshold-rules/:id/reject` | 422 | {"error":"Invalid threshold rule status transition","code":"ELIG_THRESHOLD_RULE_INVALID_TRANSITION","details":{"from":"active","to":"rejected"},"requestId":"0d786789-7770-48ee-9977-a0511d9961d4"} |
 
 ### tactical-strategy-decision-management
 
 | # | Method | Path | Status | Detail |
 |---|---|---|---|---|
 | 2557 | GET | `/tactical-strategy-decision-management/decision-options` | 200 |  |
-| 2558 | POST | `/tactical-strategy-decision-management/decision-options` | 404 | {"error":"Decision not found","code":"TACT_DECISION_NOT_FOUND","details":{"decisionId":"22222222-2222-4222-8222-222222222201"},"requestId":"80414340-4e4d-4712-a4e6-57da14b0f8a0"} |
-| 2559 | GET | `/tactical-strategy-decision-management/decision-options/:id` | 404 | {"error":"Decision option not found","code":"TACT_DECISION_OPTION_NOT_FOUND","details":{"optionId":"72b7f4f4-c074-4769-bd02-415e95358b27"},"requestId":"67cc9492-6023-4b9a-b629-37ac4ed889b6"} |
-| 2560 | PATCH | `/tactical-strategy-decision-management/decision-options/:id` | 404 | {"error":"Decision option not found","code":"TACT_DECISION_OPTION_NOT_FOUND","details":{"optionId":"72b7f4f4-c074-4769-bd02-415e95358b27"},"requestId":"d04d260b-fec3-4ddb-b575-2d836a305338"} |
+| 2558 | POST | `/tactical-strategy-decision-management/decision-options` | 404 | {"error":"Decision not found","code":"TACT_DECISION_NOT_FOUND","details":{"decisionId":"a9c52118-0d06-4891-bead-80b39ee3247e"},"requestId":"8bf0a88d-dcf8-472a-a1b9-b750593b4d3e"} |
+| 2559 | GET | `/tactical-strategy-decision-management/decision-options/:id` | 404 | {"error":"Decision option not found","code":"TACT_DECISION_OPTION_NOT_FOUND","details":{"optionId":"79e66e0b-97e3-4fec-b65b-b0e0294a573e"},"requestId":"2cffb9e1-a2df-4310-9d60-826684b0339a"} |
+| 2560 | PATCH | `/tactical-strategy-decision-management/decision-options/:id` | 404 | {"error":"Decision option not found","code":"TACT_DECISION_OPTION_NOT_FOUND","details":{"optionId":"79e66e0b-97e3-4fec-b65b-b0e0294a573e"},"requestId":"a7ca9fb5-78d4-434e-a0f4-4aa6de035cd4"} |
 | 2564 | GET | `/tactical-strategy-decision-management/decisions` | 200 |  |
 | 2565 | POST | `/tactical-strategy-decision-management/decisions` | 201 |  |
 | 2566 | GET | `/tactical-strategy-decision-management/decisions/:id` | 200 |  |
 | 2567 | PATCH | `/tactical-strategy-decision-management/decisions/:id` | 200 |  |
 | 2568 | POST | `/tactical-strategy-decision-management/decisions/:id/approve` | 200 |  |
-| 2569 | POST | `/tactical-strategy-decision-management/decisions/:id/reject` | 422 | {"error":"Invalid decision status transition","code":"TACT_DECISION_INVALID_TRANSITION","details":{"from":"approved","to":"rejected"},"requestId":"4c75e422-6bef-49dc-9b2e-452e9175d133"} |
+| 2569 | POST | `/tactical-strategy-decision-management/decisions/:id/reject` | 422 | {"error":"Invalid decision status transition","code":"TACT_DECISION_INVALID_TRANSITION","details":{"from":"approved","to":"rejected"},"requestId":"c0dfa4d7-32c2-4afe-9a1f-88cd9afd3851"} |
 | 2573 | GET | `/tactical-strategy-decision-management/formations` | 200 |  |
 | 2574 | POST | `/tactical-strategy-decision-management/formations` | 201 |  |
 | 2575 | GET | `/tactical-strategy-decision-management/formations/:id` | 200 |  |
@@ -1725,19 +1725,19 @@
 | 2584 | POST | `/tactical-strategy-decision-management/game-plans/:id/approve` | 200 |  |
 | 2585 | POST | `/tactical-strategy-decision-management/game-plans/:id/reject` | 200 |  |
 | 2589 | GET | `/tactical-strategy-decision-management/lineups` | 200 |  |
-| 2590 | POST | `/tactical-strategy-decision-management/lineups` | 404 | {"error":"Game plan not found","code":"TACT_GAME_PLAN_NOT_FOUND","details":{"gamePlanId":"22222222-2222-4222-8222-222222222201"},"requestId":"e1ca4752-adcd-4bcc-8e42-ba9d5bbbb598"} |
-| 2591 | GET | `/tactical-strategy-decision-management/lineups/:id` | 404 | {"error":"Lineup not found","code":"TACT_LINEUP_NOT_FOUND","details":{"lineupId":"72b7f4f4-c074-4769-bd02-415e95358b27"},"requestId":"6d6da359-18cf-49a6-917f-6d843960d5a7"} |
-| 2592 | PATCH | `/tactical-strategy-decision-management/lineups/:id` | 404 | {"error":"Lineup not found","code":"TACT_LINEUP_NOT_FOUND","details":{"lineupId":"72b7f4f4-c074-4769-bd02-415e95358b27"},"requestId":"95db3ea8-7ee9-41b9-be61-5a2e4275627a"} |
-| 2593 | POST | `/tactical-strategy-decision-management/lineups/:id/approve` | 404 | {"error":"Lineup not found","code":"TACT_LINEUP_NOT_FOUND","details":{"lineupId":"72b7f4f4-c074-4769-bd02-415e95358b27"},"requestId":"57bf3437-4174-4ae0-8d37-33a6f98fdf08"} |
-| 2594 | POST | `/tactical-strategy-decision-management/lineups/:id/reject` | 404 | {"error":"Lineup not found","code":"TACT_LINEUP_NOT_FOUND","details":{"lineupId":"72b7f4f4-c074-4769-bd02-415e95358b27"},"requestId":"4359d231-7ca2-43fc-8090-fbd1d7963d97"} |
+| 2590 | POST | `/tactical-strategy-decision-management/lineups` | 404 | {"error":"Game plan not found","code":"TACT_GAME_PLAN_NOT_FOUND","details":{"gamePlanId":"79e66e0b-97e3-4fec-b65b-b0e0294a573e"},"requestId":"8e1f165e-25a8-4e7c-9d38-f08d2f97665c"} |
+| 2591 | GET | `/tactical-strategy-decision-management/lineups/:id` | 404 | {"error":"Lineup not found","code":"TACT_LINEUP_NOT_FOUND","details":{"lineupId":"79e66e0b-97e3-4fec-b65b-b0e0294a573e"},"requestId":"6968774e-5241-448a-8fa4-8c48570a52ad"} |
+| 2592 | PATCH | `/tactical-strategy-decision-management/lineups/:id` | 404 | {"error":"Lineup not found","code":"TACT_LINEUP_NOT_FOUND","details":{"lineupId":"79e66e0b-97e3-4fec-b65b-b0e0294a573e"},"requestId":"30c0e086-02c8-44ab-8280-f853b02bd20e"} |
+| 2593 | POST | `/tactical-strategy-decision-management/lineups/:id/approve` | 404 | {"error":"Lineup not found","code":"TACT_LINEUP_NOT_FOUND","details":{"lineupId":"79e66e0b-97e3-4fec-b65b-b0e0294a573e"},"requestId":"515e6071-ab56-4f52-b911-f95393755d6e"} |
+| 2594 | POST | `/tactical-strategy-decision-management/lineups/:id/reject` | 404 | {"error":"Lineup not found","code":"TACT_LINEUP_NOT_FOUND","details":{"lineupId":"79e66e0b-97e3-4fec-b65b-b0e0294a573e"},"requestId":"0bb7fd54-4bb5-47d4-bfc3-22c54ddf341d"} |
 | 2598 | GET | `/tactical-strategy-decision-management/opposition-analyses` | 200 |  |
 | 2599 | POST | `/tactical-strategy-decision-management/opposition-analyses` | 201 |  |
 | 2600 | GET | `/tactical-strategy-decision-management/opposition-analyses/:id` | 200 |  |
 | 2601 | PATCH | `/tactical-strategy-decision-management/opposition-analyses/:id` | 200 |  |
 | 2605 | GET | `/tactical-strategy-decision-management/player-roles` | 200 |  |
-| 2606 | POST | `/tactical-strategy-decision-management/player-roles` | 404 | {"error":"Game plan not found","code":"TACT_GAME_PLAN_NOT_FOUND","details":{"gamePlanId":"22222222-2222-4222-8222-222222222201"},"requestId":"172dd018-7fd4-45ec-a630-f4bf1d793183"} |
-| 2607 | GET | `/tactical-strategy-decision-management/player-roles/:id` | 404 | {"error":"Player role not found","code":"TACT_PLAYER_ROLE_NOT_FOUND","details":{"roleId":"72b7f4f4-c074-4769-bd02-415e95358b27"},"requestId":"6fa67bae-3801-4820-88e4-e267cef026af"} |
-| 2608 | PATCH | `/tactical-strategy-decision-management/player-roles/:id` | 404 | {"error":"Player role not found","code":"TACT_PLAYER_ROLE_NOT_FOUND","details":{"roleId":"72b7f4f4-c074-4769-bd02-415e95358b27"},"requestId":"56933ef0-89d1-4753-8af5-ee2300b4566f"} |
+| 2606 | POST | `/tactical-strategy-decision-management/player-roles` | 404 | {"error":"Game plan not found","code":"TACT_GAME_PLAN_NOT_FOUND","details":{"gamePlanId":"79e66e0b-97e3-4fec-b65b-b0e0294a573e"},"requestId":"c85d745a-6265-4591-b433-d21fda553e50"} |
+| 2607 | GET | `/tactical-strategy-decision-management/player-roles/:id` | 404 | {"error":"Player role not found","code":"TACT_PLAYER_ROLE_NOT_FOUND","details":{"roleId":"79e66e0b-97e3-4fec-b65b-b0e0294a573e"},"requestId":"263624dc-a0ab-41f2-bcbc-ac046e2f43fb"} |
+| 2608 | PATCH | `/tactical-strategy-decision-management/player-roles/:id` | 404 | {"error":"Player role not found","code":"TACT_PLAYER_ROLE_NOT_FOUND","details":{"roleId":"79e66e0b-97e3-4fec-b65b-b0e0294a573e"},"requestId":"fd6b303f-5203-4692-b7a8-a9dac3d9c586"} |
 | 2612 | GET | `/tactical-strategy-decision-management/set-pieces` | 200 |  |
 | 2613 | POST | `/tactical-strategy-decision-management/set-pieces` | 201 |  |
 | 2614 | GET | `/tactical-strategy-decision-management/set-pieces/:id` | 200 |  |
@@ -1822,14 +1822,14 @@
 | 2740 | PATCH | `/travel-accommodation-relocation/relocation-cases/:id` | 200 |  |
 | 2744 | GET | `/travel-accommodation-relocation/relocation-tasks` | 200 |  |
 | 2745 | POST | `/travel-accommodation-relocation/relocation-tasks` | 201 |  |
-| 2746 | GET | `/travel-accommodation-relocation/relocation-tasks/:id` | 404 | {"error":"RelocationTasks not found","code":"ACCOM_RELOCATION_TASKS_NOT_FOUND","details":{"relocation_tasksId":"3b93dc76-58d1-43f8-b0a9-21a00a53d207"},"requestId":"1966afe8-916f-459d-8e86-2f16152bbb0a"} |
-| 2747 | PATCH | `/travel-accommodation-relocation/relocation-tasks/:id` | 404 | {"error":"RelocationTasks not found","code":"ACCOM_RELOCATION_TASKS_NOT_FOUND","details":{"relocation_tasksId":"3b93dc76-58d1-43f8-b0a9-21a00a53d207"},"requestId":"d38cc84a-985f-4623-9a1d-8707b0e0610f"} |
+| 2746 | GET | `/travel-accommodation-relocation/relocation-tasks/:id` | 404 | {"error":"RelocationTasks not found","code":"ACCOM_RELOCATION_TASKS_NOT_FOUND","details":{"relocation_tasksId":"1cf2094e-e9d4-4e56-b25f-adc4c2617dbf"},"requestId":"cb88025b-244b-4a39-91b2-9528e82508c4"} |
+| 2747 | PATCH | `/travel-accommodation-relocation/relocation-tasks/:id` | 404 | {"error":"RelocationTasks not found","code":"ACCOM_RELOCATION_TASKS_NOT_FOUND","details":{"relocation_tasksId":"1cf2094e-e9d4-4e56-b25f-adc4c2617dbf"},"requestId":"0fa48627-477b-40c5-8e7b-d0ce9f6bc467"} |
 | 2751 | GET | `/travel-accommodation-relocation/reservations` | 200 |  |
 | 2752 | POST | `/travel-accommodation-relocation/reservations` | 201 |  |
 | 2753 | GET | `/travel-accommodation-relocation/reservations/:id` | 200 |  |
 | 2754 | PATCH | `/travel-accommodation-relocation/reservations/:id` | 200 |  |
 | 2755 | POST | `/travel-accommodation-relocation/reservations/:id/approve` | 200 |  |
-| 2756 | POST | `/travel-accommodation-relocation/reservations/:id/reject` | 422 | {"error":"Invalid reservations status transition","code":"ACCOM_RESERVATIONS_INVALID_TRANSITION","details":{"from":"cancelled","to":"cancelled"},"requestId":"c2e7c325-0634-4fbe-8119-0615c0570b22"} |
+| 2756 | POST | `/travel-accommodation-relocation/reservations/:id/reject` | 422 | {"error":"Invalid reservations status transition","code":"ACCOM_RESERVATIONS_INVALID_TRANSITION","details":{"from":"cancelled","to":"cancelled"},"requestId":"72ad1fc5-6e79-467b-9cc5-a9a8171a05e5"} |
 | 2760 | GET | `/travel-accommodation-relocation/room-allocations` | 200 |  |
 | 2761 | POST | `/travel-accommodation-relocation/room-allocations` | 201 |  |
 | 2762 | GET | `/travel-accommodation-relocation/room-allocations/:id` | 200 |  |
@@ -1869,14 +1869,14 @@
 | 2815 | PATCH | `/travel-logistics-management/travel-documents/:id` | 200 |  |
 | 2819 | GET | `/travel-logistics-management/travel-safety-plans` | 200 |  |
 | 2820 | POST | `/travel-logistics-management/travel-safety-plans` | 201 |  |
-| 2821 | GET | `/travel-logistics-management/travel-safety-plans/:id` | 404 | {"error":"TravelSafetyPlans not found","code":"LOGI_TRAVEL_SAFETY_PLANS_NOT_FOUND","details":{"travel_safety_plansId":"3324bbc2-99c5-4445-87de-28a6e37c05e3"},"requestId":"ffa6503d-736a-4fc1-9ed8-db6a438bcee3"} |
-| 2822 | PATCH | `/travel-logistics-management/travel-safety-plans/:id` | 404 | {"error":"TravelSafetyPlans not found","code":"LOGI_TRAVEL_SAFETY_PLANS_NOT_FOUND","details":{"travel_safety_plansId":"3324bbc2-99c5-4445-87de-28a6e37c05e3"},"requestId":"93450bb8-f474-49be-8de7-72f11245d3ac"} |
-| 2823 | POST | `/travel-logistics-management/travel-safety-plans/:id/approve` | 404 | {"error":"TravelSafetyPlans not found","code":"LOGI_TRAVEL_SAFETY_PLANS_NOT_FOUND","details":{"travel_safety_plansId":"3324bbc2-99c5-4445-87de-28a6e37c05e3"},"requestId":"8c74dae7-e2bd-4d30-935b-68703d86d239"} |
-| 2824 | POST | `/travel-logistics-management/travel-safety-plans/:id/reject` | 404 | {"error":"TravelSafetyPlans not found","code":"LOGI_TRAVEL_SAFETY_PLANS_NOT_FOUND","details":{"travel_safety_plansId":"3324bbc2-99c5-4445-87de-28a6e37c05e3"},"requestId":"4cb05507-8961-4c4e-93e1-0dc7d478e22b"} |
+| 2821 | GET | `/travel-logistics-management/travel-safety-plans/:id` | 404 | {"error":"TravelSafetyPlans not found","code":"LOGI_TRAVEL_SAFETY_PLANS_NOT_FOUND","details":{"travel_safety_plansId":"deda8e61-1220-4412-9afb-7ab49eeff3d4"},"requestId":"f474ba61-ebe0-472e-b61e-7fab23dc17ae"} |
+| 2822 | PATCH | `/travel-logistics-management/travel-safety-plans/:id` | 404 | {"error":"TravelSafetyPlans not found","code":"LOGI_TRAVEL_SAFETY_PLANS_NOT_FOUND","details":{"travel_safety_plansId":"deda8e61-1220-4412-9afb-7ab49eeff3d4"},"requestId":"34bddf11-cc17-4fe5-af61-26f0c2ec73b4"} |
+| 2823 | POST | `/travel-logistics-management/travel-safety-plans/:id/approve` | 404 | {"error":"TravelSafetyPlans not found","code":"LOGI_TRAVEL_SAFETY_PLANS_NOT_FOUND","details":{"travel_safety_plansId":"deda8e61-1220-4412-9afb-7ab49eeff3d4"},"requestId":"1d87fbe4-c55a-4fcc-a016-ca371b31b6be"} |
+| 2824 | POST | `/travel-logistics-management/travel-safety-plans/:id/reject` | 404 | {"error":"TravelSafetyPlans not found","code":"LOGI_TRAVEL_SAFETY_PLANS_NOT_FOUND","details":{"travel_safety_plansId":"deda8e61-1220-4412-9afb-7ab49eeff3d4"},"requestId":"d229f356-ac7f-453f-a40a-2b7f43b65d47"} |
 | 2828 | GET | `/travel-logistics-management/traveller-manifest` | 200 |  |
 | 2829 | POST | `/travel-logistics-management/traveller-manifest` | 201 |  |
-| 2830 | GET | `/travel-logistics-management/traveller-manifest/:id` | 404 | {"error":"TravellerManifest not found","code":"LOGI_TRAVELLER_MANIFEST_NOT_FOUND","details":{"traveller_manifestId":"3324bbc2-99c5-4445-87de-28a6e37c05e3"},"requestId":"91d8ee61-b3a9-49bd-9ef3-3355bf8cd9ec"} |
-| 2831 | PATCH | `/travel-logistics-management/traveller-manifest/:id` | 404 | {"error":"TravellerManifest not found","code":"LOGI_TRAVELLER_MANIFEST_NOT_FOUND","details":{"traveller_manifestId":"3324bbc2-99c5-4445-87de-28a6e37c05e3"},"requestId":"95b38e35-4f1e-4499-bb1c-2c163ae2d3b1"} |
+| 2830 | GET | `/travel-logistics-management/traveller-manifest/:id` | 404 | {"error":"TravellerManifest not found","code":"LOGI_TRAVELLER_MANIFEST_NOT_FOUND","details":{"traveller_manifestId":"deda8e61-1220-4412-9afb-7ab49eeff3d4"},"requestId":"07ccddf5-3df7-4d90-ac04-d14d19ae5019"} |
+| 2831 | PATCH | `/travel-logistics-management/traveller-manifest/:id` | 404 | {"error":"TravellerManifest not found","code":"LOGI_TRAVELLER_MANIFEST_NOT_FOUND","details":{"traveller_manifestId":"deda8e61-1220-4412-9afb-7ab49eeff3d4"},"requestId":"cbcc71a1-8fcf-45d7-a842-d3c8ee70d1b3"} |
 | 2835 | GET | `/travel-logistics-management/trips` | 200 |  |
 | 2836 | POST | `/travel-logistics-management/trips` | 201 |  |
 | 2837 | GET | `/travel-logistics-management/trips/:id` | 200 |  |

@@ -43,6 +43,10 @@ PARAM_RE = re.compile(r":([a-zA-Z][a-zA-Z0-9]*)")
 UUID_RE = re.compile(
     r'"id"\s*:\s*"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"'
 )
+UUID_VAL_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+BODY_RE = re.compile(r"(-d\s+')([^']*)(')")
 ID_IN_BODY_RE = re.compile(
     r'"([a-zA-Z_]*[Ii]d)"\s*:\s*"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"'
 )
@@ -166,38 +170,44 @@ class IdPools:
 
     @staticmethod
     def _words_for(param: str, prev_seg: str) -> list[str]:
+        words: list[str] = []
         if param == "id":
-            return [prev_seg]
-        if param.endswith("Id") and len(param) > 2:
-            return [param[:-2]]
-        return []
+            words.append(prev_seg)
+        elif param.endswith("Id") and len(param) > 2:
+            words.append(param[:-2])
+        # The preceding path segment usually names the resource
+        # (e.g. /contracts/:agreementId -> "contracts"), which covers
+        # params whose name differs from the resource segment.
+        if prev_seg and prev_seg.lower() not in {w.lower() for w in words}:
+            words.append(prev_seg)
+        return words
 
     def resolve(self, param: str, prev_seg: str, module: str) -> str | None:
         """Return substitution value or None to leave literal."""
         if param in VALUE_PARAMS:
             return VALUE_PARAMS[param]
-        words = self._words_for(param, prev_seg)
-        if not words:
-            return VALUE_PARAMS.get(param, "demo")
-        word = words[0].lower()
-        # exact/substring resource match in same module
-        for res, ids in self.by_resource[module].items():
-            rl = res.lower()
-            if not ids:
+        for word in self._words_for(param, prev_seg):
+            word = word.lower()
+            if not word:
                 continue
-            variants = {word, word + "s", word + "es"}
-            if word.endswith("y"):
-                variants.add(word[:-1] + "ies")
-            if word.endswith("s"):
-                variants.add(word[:-1])
-            for v in variants:
-                if v and (v in rl or rl in v or (len(v) >= 5 and v[:5] in rl)):
+            # exact/substring resource match in same module
+            for res, ids in self.by_resource[module].items():
+                rl = res.lower()
+                if not ids:
+                    continue
+                variants = {word, word + "s", word + "es"}
+                if word.endswith("y"):
+                    variants.add(word[:-1] + "ies")
+                if word.endswith("s"):
+                    variants.add(word[:-1])
+                for v in variants:
+                    if v and (v in rl or rl in v or (len(v) >= 5 and v[:5] in rl)):
+                        return ids[0]
+            # prefix fallback: first 5 chars
+            for res, ids in self.by_resource[module].items():
+                rl = res.lower()
+                if ids and len(word) >= 5 and word[:5] in rl:
                     return ids[0]
-        # prefix fallback: first 5 chars
-        for res, ids in self.by_resource[module].items():
-            rl = res.lower()
-            if ids and len(word) >= 5 and word[:5] in rl:
-                return ids[0]
         # module pool, then global
         if self.by_module[module]:
             return self.by_module[module][0]
@@ -228,6 +238,61 @@ def substitute(line: str, pools: IdPools) -> str:
         return "/".join(out)
 
     return URL_TOKEN_RE.sub(repl, line, count=1)
+
+
+def substitute_body(line: str, pools: IdPools) -> str:
+    """Replace placeholder ids inside `-d '{...}'` JSON bodies with
+    UUIDs harvested from earlier responses, so POST/PATCH bodies
+    reference real records instead of "demo playerId" strings."""
+    module = module_of(line)
+    m = BODY_RE.search(line)
+    if not m:
+        return line
+    try:
+        payload = json.loads(m.group(2))
+    except Exception:
+        return line
+
+    changed = False
+
+    def fix_value(value: str, key: str) -> str:
+        nonlocal changed
+        looks_like_id = (
+            key.lower().endswith("id")
+            or value == PLACEHOLDER_UUID
+            or bool(UUID_VAL_RE.fullmatch(value))
+        )
+        if not looks_like_id:
+            return value
+        if not (
+            value.startswith("demo")
+            or value == PLACEHOLDER_UUID
+            or UUID_VAL_RE.fullmatch(value)
+        ):
+            return value
+        rep = pools.resolve(key, "", module)
+        if rep and rep != value:
+            changed = True
+            return rep
+        return value
+
+    def walk(node: object, key: str = "") -> object:
+        if isinstance(node, dict):
+            return {k: walk(v, str(k)) for k, v in node.items()}
+        if isinstance(node, list):
+            return [walk(v, key) for v in node]
+        if isinstance(node, str):
+            return fix_value(node, key)
+        return node
+
+    new_payload = walk(payload)
+    if not changed:
+        return line
+    return (
+        line[: m.start(2)]
+        + json.dumps(new_payload, separators=(",", ":"))
+        + line[m.end(2) :]
+    )
 
 
 def path_for_report(line: str) -> str:
@@ -263,13 +328,13 @@ def main() -> int:
 
     # Pass A: parameter-free endpoints (also harvests ids)
     for number, line in plain:
-        code, body = run_line(line)
+        code, body = run_line(substitute_body(line, pools))
         record(number, line, code, body)
 
     # Pass B: parameterized endpoints with substituted ids
     for number, line in parameterized:
         sub = substitute(line, pools)
-        code, body = run_line(sub)
+        code, body = run_line(substitute_body(sub, pools))
         # record original catalog path for readability
         record(number, line, code, body)
 
