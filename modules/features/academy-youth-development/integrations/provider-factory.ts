@@ -18,12 +18,16 @@ import {
   type AthleteManagementPort,
 } from "./performance/ports.ts";
 
+import { PolarWearableProvider } from "./performance/polar.client.ts";
+
 import {
   UnconfiguredGoverningBodyProvider,
   UnconfiguredCompetitionProvider,
   type GoverningBodyPort,
   type CompetitionPort,
 } from "./football/ports.ts";
+
+import { FootballDataCompetitionProvider } from "./football/football-data.client.ts";
 
 import {
   UnconfiguredDbsProvider,
@@ -99,6 +103,10 @@ export type AcademyProviderMode = "contract" | "local";
  * calendar, payments, maps, football data, video) are created
  * by createAcademyIntegrations() in factory.ts instead.
  */
+function allSet(...names: string[]): boolean {
+  return names.every((name) => Boolean(optionalEnv(name)));
+}
+
 export function academyProviderMode(): AcademyProviderMode {
   const mode = optionalEnv("ACADEMY_PROVIDER_MODE");
   if (mode === "local") {
@@ -165,11 +173,19 @@ export function createAcademyProviderPorts(): AcademyProviderPorts {
     medicalAvailability: new UnconfiguredMedicalProvider(),
     rehabilitation: new UnconfiguredRehabilitationProvider(),
     wellness: new UnconfiguredWellnessProvider(),
-    wearables: new UnconfiguredWearableProvider(),
+    wearables: allSet(
+      "POLAR_CLIENT_ID",
+      "POLAR_CLIENT_SECRET",
+      "POLAR_REDIRECT_URL",
+    )
+      ? new PolarWearableProvider()
+      : new UnconfiguredWearableProvider(),
     testingEquipment: new UnconfiguredTestingEquipmentProvider(),
     athleteManagement: new UnconfiguredAthleteManagementProvider(),
     governingBody: new UnconfiguredGoverningBodyProvider(),
-    competition: new UnconfiguredCompetitionProvider(),
+    competition: allSet("FOOTBALL_DATA_API_KEY")
+      ? new FootballDataCompetitionProvider()
+      : new UnconfiguredCompetitionProvider(),
     dbsChecks: new UnconfiguredDbsProvider(),
     qualificationVerification: new UnconfiguredQualificationProvider(),
     nutrition: new UnconfiguredNutritionProvider(),

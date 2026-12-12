@@ -16,11 +16,13 @@ export * from "./documents/esignature/docusign.client.ts";
 export * from "./documents/verification.port.ts";
 
 export * from "./football/sportmonks.client.ts";
+export * from "./football/football-data.client.ts";
 export * from "./football/ports.ts";
 
 export * from "./staff-verification/ports.ts";
 
 export * from "./performance/veo.client.ts";
+export * from "./performance/polar.client.ts";
 export * from "./performance/ports.ts";
 
 export * from "./medical/ports.ts";
