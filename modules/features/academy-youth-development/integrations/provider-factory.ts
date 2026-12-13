@@ -107,6 +107,32 @@ function allSet(...names: string[]): boolean {
   return names.every((name) => Boolean(optionalEnv(name)));
 }
 
+let providerSelectionLogged = false;
+
+function selectionLabel(provider: unknown): string {
+  if (
+    provider instanceof UnconfiguredWearableProvider ||
+    provider instanceof UnconfiguredCompetitionProvider
+  ) {
+    return "unconfigured";
+  }
+
+  return (provider as { provider?: string }).provider ?? "unknown";
+}
+
+function logProviderSelectionOnce(ports: AcademyProviderPorts): void {
+  if (providerSelectionLogged) {
+    return;
+  }
+  providerSelectionLogged = true;
+
+  console.log(
+    `academy-youth-development provider selection: ` +
+      `wearables=${selectionLabel(ports.wearables)} ` +
+      `competition=${selectionLabel(ports.competition)}`,
+  );
+}
+
 export function academyProviderMode(): AcademyProviderMode {
   const mode = optionalEnv("ACADEMY_PROVIDER_MODE");
   if (mode === "local") {
@@ -145,7 +171,7 @@ export interface AcademyProviderPorts {
 
 export function createAcademyProviderPorts(): AcademyProviderPorts {
   if (academyProviderMode() === "local") {
-    return {
+    const ports: AcademyProviderPorts = {
       medicalAvailability: new LocalMedicalAvailabilityProvider(),
       rehabilitation: new LocalRehabilitationProvider(),
       wellness: new LocalWellnessProvider(),
@@ -167,9 +193,12 @@ export function createAcademyProviderPorts(): AcademyProviderPorts {
       aiSummary: new LocalAiSummaryProvider(),
       documentVerification: new LocalDocumentVerificationProvider(),
     };
+
+    logProviderSelectionOnce(ports);
+    return ports;
   }
 
-  return {
+  const ports: AcademyProviderPorts = {
     medicalAvailability: new UnconfiguredMedicalProvider(),
     rehabilitation: new UnconfiguredRehabilitationProvider(),
     wellness: new UnconfiguredWellnessProvider(),
@@ -200,4 +229,7 @@ export function createAcademyProviderPorts(): AcademyProviderPorts {
     documentVerification:
       new UnconfiguredDocumentVerificationProvider(),
   };
+
+  logProviderSelectionOnce(ports);
+  return ports;
 }
