@@ -1,6 +1,7 @@
 // DEV ONLY - static bearer token for local curl testing. Never ship to production.
 // Wires a token verifier + allow-all permission check into every module (each module has its own copy of the auth middleware).
 import type { AuthPrincipal } from "./features/injury-management-rehabilitation/middleware/authenticate.ts";
+import { verifyForgePrincipal } from "./forge/forge-principal.ts";
 
 import * as m0 from "./features/academy-youth-development/middleware/index.ts";
 import * as m1 from "./features/ai-football-operations-intelligence/middleware/index.ts";
@@ -49,11 +50,65 @@ export const DEV_TOKEN = process.env.DEV_TOKEN ?? "dev-token";
 const principal: AuthPrincipal = { userId: "33333333-3333-4333-8333-333333333333", clubId: DEV_CLUB_ID, clubIds: [DEV_CLUB_ID], roles: ["admin"], permissions: ["academy.players.read", "academy.players.manage", "academy.guardians.read", "academy.guardians.manage", "academy.consents.read", "academy.consents.manage"] };
 
 const mods = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39];
-if (process.env.NODE_ENV !== "production") {
-  for (const m of mods) {
-    m.configureAuthentication({ async verify(t: string) { return t === DEV_TOKEN ? { ...principal } : null; } });
-    m.configureAuthorization(() => true);
-    m.configureClubAccess((p: AuthPrincipal, clubId: string) => p.clubId === clubId);
-  }
-  console.warn(`[dev-auth] enabled: Authorization: Bearer ${DEV_TOKEN}, club ${DEV_CLUB_ID}`);
+
+const developmentPrincipal: AuthPrincipal = {
+  ...principal,
+  permissions: ["*"],
+};
+
+const devAuthAllowed =
+  process.env.NODE_ENV !== "production" &&
+  process.env.ALLOW_DEV_AUTH === "true";
+
+for (const module of mods) {
+  module.configureAuthentication({
+    async verify(token: string) {
+      // Local curl authentication is opt-in.
+      // Never enable it on a publicly exposed server.
+      if (devAuthAllowed && token === DEV_TOKEN) {
+        return { ...developmentPrincipal };
+      }
+
+      // All Forge requests must pass FIT verification
+      // and internal user/club mapping. A verification or
+      // mapping failure resolves to null so the module
+      // middleware answers 401 rather than 500.
+      try {
+        return await verifyForgePrincipal(token);
+      } catch {
+        return null;
+      }
+    },
+  });
+
+  module.configureAuthorization(
+    (
+      auth: AuthPrincipal,
+      permission: string,
+    ) => {
+      const permissions = auth.permissions ?? [];
+      return (
+        permissions.includes("*") ||
+        permissions.includes(permission)
+      );
+    },
+  );
+
+  module.configureClubAccess(
+    (
+      auth: AuthPrincipal,
+      clubId: string,
+    ) => {
+      return (
+        auth.clubId === clubId ||
+        (auth.clubIds ?? []).includes(clubId)
+      );
+    },
+  );
+}
+
+if (devAuthAllowed) {
+  console.warn(
+    "[dev-auth] development-only authentication is enabled",
+  );
 }

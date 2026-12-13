@@ -1,16 +1,40 @@
-import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Text } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import React, { useEffect, useState } from "react";
+import ForgeReconciler, { Text } from "@forge/react";
+import { apiRequest } from "./api";
 
 const App = () => {
-  const [data, setData] = useState(null);
+  const [status, setStatus] = useState(
+    "Checking backend connection...",
+  );
+
   useEffect(() => {
-    invoke('getText', { example: 'my-invoke-variable' }).then(setData);
+    let active = true;
+
+    async function checkConnection() {
+      try {
+        await apiRequest("/health");
+
+        if (!active) return;
+
+        setStatus("MATCHDAY OS backend is online");
+      } catch (error) {
+        if (!active) return;
+
+        setStatus(`Backend connection failed: ${error.message}`);
+      }
+    }
+
+    void checkConnection();
+
+    return () => {
+      active = false;
+    };
   }, []);
+
   return (
     <>
-      <Text>Hello world!</Text>
-      <Text>{data ? data : 'Loading...'}</Text>
+      <Text>MATCHDAY OS</Text>
+      <Text>{status}</Text>
     </>
   );
 };
@@ -18,5 +42,5 @@ const App = () => {
 ForgeReconciler.render(
   <React.StrictMode>
     <App />
-  </React.StrictMode>
+  </React.StrictMode>,
 );

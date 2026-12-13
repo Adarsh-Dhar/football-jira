@@ -3,28 +3,31 @@ modules:
     - key: jira-global-page
       resource: main-ui-kit/entry
       resolver:
-        function: resolver
+        endpoint: matchday-api-endpoint
       render: native
-      title: Global page
+      title: MATCHDAY OS
   jira:issuePanel:
     - key: jira-issue-panel
       resource: main-ui-kit/entry-2
       resolver:
-        function: resolver-2
+        endpoint: matchday-api-endpoint
       render: native
-      title: Issue panel
+      title: MATCHDAY OS
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
-  function:
-    - key: resolver
-      handler: jira-global-page.handler
-    - key: resolver-2
-      handler: jira-issue-panel.handler
+  endpoint:
+    - key: matchday-api-endpoint
+      remote: matchday-api
 resources:
   - key: main-ui-kit
     path: src/frontend/main-ui-kit
     entry:
       entry: jira-global-page.jsx
       entry-2: jira-issue-panel.jsx
+remotes:
+  - key: matchday-api
+    baseUrl: https://YOUR-PUBLIC-HTTPS-BACKEND
+    operations:
+      - compute
 app:
   runtime:
     name: nodejs24.x

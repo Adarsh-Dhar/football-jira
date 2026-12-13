@@ -35,6 +35,7 @@ import {
   createPgDatabase,
   pgConfigFromEnv,
 } from "./shared/database/index.ts";
+import { verifyForgeInvocationToken } from "./forge/forge-invocation-token.ts";
 import aiFootballOperationsIntelligence, {
   configureAiopsAccess,
   createAiopsJobSystem,
@@ -309,6 +310,43 @@ app.get("/health", async (_req, res) => {
   res
     .status(ok ? 200 : 503)
     .json({ status: ok ? "ok" : "unavailable", database: ok ? "up" : "down" });
+});
+
+function getBearerToken(
+  header: string | undefined,
+): string | null {
+  if (!header) return null;
+
+  const match = header.match(/^Bearer\s+(.+)$/i);
+
+  return match?.[1]?.trim() ?? null;
+}
+
+// Temporary diagnostic endpoint: returns the verified Forge
+// identity (installation, cloud, account) so the first
+// platform_forge_user_access row can be registered. It exposes
+// no club or player data, and never echoes the token back.
+app.get("/forge/bootstrap", async (req, res) => {
+  const token = getBearerToken(req.headers.authorization);
+
+  if (!token) {
+    res.status(401).json({
+      error: "Missing Forge invocation token",
+    });
+    return;
+  }
+
+  try {
+    const identity =
+      await verifyForgeInvocationToken(token);
+
+    res.status(200).json(identity);
+  } catch {
+    // Never log or return the supplied FIT token.
+    res.status(401).json({
+      error: "Forge invocation verification failed",
+    });
+  }
 });
 
 app.use("/modules/academy-youth-development", academyYouthDevelopment);

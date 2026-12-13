@@ -1,17 +1,49 @@
-import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Text } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import React, { useEffect, useState } from "react";
+import ForgeReconciler, { Text } from "@forge/react";
+import { apiRequest } from "./api";
 
 const App = () => {
-  const [data, setData] = useState(null);
+  const [status, setStatus] = useState(
+    "Connecting to MATCHDAY OS...",
+  );
+  const [identity, setIdentity] = useState(null);
+
   useEffect(() => {
-    invoke('getText', { example: 'my-invoke-variable' }).then(setData);
+    let active = true;
+
+    async function connect() {
+      try {
+        const result = await apiRequest("/forge/bootstrap");
+
+        if (!active) return;
+
+        setIdentity(result);
+        setStatus("Connected successfully");
+      } catch (error) {
+        if (!active) return;
+
+        setStatus(`Connection failed: ${error.message}`);
+      }
+    }
+
+    void connect();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
     <>
-      <Text>Hello world!</Text>
-      <Text>{data ? data : 'Loading...'}</Text>
+      <Text>MATCHDAY OS</Text>
+      <Text>{status}</Text>
+      {identity && (
+        <>
+          <Text>Account: {identity.accountId}</Text>
+          <Text>Cloud ID: {identity.cloudId}</Text>
+          <Text>Installation: {identity.installationId}</Text>
+        </>
+      )}
     </>
   );
 };
@@ -19,5 +51,5 @@ const App = () => {
 ForgeReconciler.render(
   <React.StrictMode>
     <App />
-  </React.StrictMode>
+  </React.StrictMode>,
 );
