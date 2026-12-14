@@ -51,6 +51,13 @@ export interface ForgeInvocationContext {
   environment?: string;
 }
 
+export class InvalidForgeInvocationTokenError extends Error {
+  constructor(message = "Invalid Forge Invocation Token") {
+    super(message);
+    this.name = "InvalidForgeInvocationTokenError";
+  }
+}
+
 export async function verifyForgeInvocationToken(
   token: string,
 ): Promise<ForgeInvocationContext> {
@@ -59,19 +66,51 @@ export async function verifyForgeInvocationToken(
   }
 
   if (!token) {
-    throw new Error("Forge Invocation Token is missing");
+    throw new InvalidForgeInvocationTokenError(
+      "Forge Invocation Token is missing",
+    );
   }
 
-  const { payload } = await jwtVerify(token, JWKS, {
-    issuer: "forge/invocation-token",
-    audience: APP_ID,
-  });
+  let payload;
+
+  try {
+    const verified = await jwtVerify(
+      token,
+      JWKS,
+      {
+        issuer: "forge/invocation-token",
+        audience: APP_ID,
+        // FIT tokens are short-lived (~25s) but Forge's remote
+        // proxy can delay or retry delivery well past expiry.
+        // Observed invocations arrived ~80s after issuance, so
+        // allow a generous skew window. The FIT carries identity
+        // claims only (no OAuth tokens), so a wider replay window
+        // is an acceptable trade-off for this app.
+        clockTolerance: "2m",
+      },
+    );
+
+    payload = verified.payload;
+  } catch (error) {
+    // Log the jose error for diagnosis (never the token).
+    console.error(
+      "[forge] FIT verification failed:",
+      error instanceof Error ? error.message : error,
+    );
+    throw new InvalidForgeInvocationTokenError();
+  }
 
   const app = payload.app as ForgeAppClaim | undefined;
   const context = payload.context as ForgeContextClaim | undefined;
 
   if (!app || app.id !== APP_ID) {
-    throw new Error("Forge application ID does not match");
+    console.error(
+      "[forge] FIT app claim mismatch:",
+      JSON.stringify({ appId: app?.id, expected: APP_ID }),
+    );
+    throw new InvalidForgeInvocationTokenError(
+      "Forge app ID does not match",
+    );
   }
 
   const installationId = app.installationId ?? app.installation?.id;
@@ -83,8 +122,17 @@ export async function verifyForgeInvocationToken(
     typeof payload.principal === "string" ? payload.principal : undefined;
 
   if (!installationId || !cloudId || !accountId) {
-    throw new Error(
-      "Forge invocation is missing required identity context",
+    console.error(
+      "[forge] FIT missing identity claims:",
+      JSON.stringify({
+        hasInstallationId: Boolean(installationId),
+        hasCloudId: Boolean(cloudId),
+        hasAccountId: Boolean(accountId),
+        payloadKeys: Object.keys(payload),
+      }),
+    );
+    throw new InvalidForgeInvocationTokenError(
+      "Required Forge identity claims are missing",
     );
   }
 

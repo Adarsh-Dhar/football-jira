@@ -55,6 +55,18 @@ export function createPgDatabase(config: PgConfig): PgDatabase {
     console.error("[db] idle client error", err.message);
   });
 
+  // 'connect' fires once per physical client when the pool creates
+  // it. A checked-out client can still emit 'error' mid-query (e.g.
+  // the server drops the connection); without a listener Node treats
+  // it as an unhandled error event and crashes the process. Attach
+  // the handler here so it is registered exactly once per client
+  // rather than on every checkout.
+  pool.on("connect", (client) => {
+    client.on("error", (err) => {
+      console.error("[db] client error", err.message);
+    });
+  });
+
   const txClient = (conn: pg.PoolClient): SqlClient => ({
     query: async <TRow = Row>(text: string, params?: unknown[]) =>
       toResult<TRow>(await conn.query(text, params as unknown[])),

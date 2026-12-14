@@ -3,5 +3,15 @@ import { migration as m002 } from "./002_rls_helpers.ts";
 import { migration as m003 } from "./003_clubs_rls.ts";
 import { migration as m004 } from "./004_create_processed_events.ts";
 import { migration as m005 } from "./005_create_forge_user_access.ts";
+import { migration as m006 } from "./006_one_active_club_per_forge_user.ts";
+import { migration as m007 } from "./007_forge_club_linking.ts";
 
-export const migrations = [m001, m002, m003, m004, m005];
+export const migrations = [
+  m001,
+  m002,
+  m003,
+  m004,
+  m005,
+  m006,
+  m007,
+];

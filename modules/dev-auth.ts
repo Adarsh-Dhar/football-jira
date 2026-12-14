@@ -70,14 +70,10 @@ for (const module of mods) {
       }
 
       // All Forge requests must pass FIT verification
-      // and internal user/club mapping. A verification or
-      // mapping failure resolves to null so the module
-      // middleware answers 401 rather than 500.
-      try {
-        return await verifyForgePrincipal(token);
-      } catch {
-        return null;
-      }
+      // and internal user/club mapping. An invalid FIT
+      // resolves to null so the module middleware answers 401.
+      // Database and mapping errors propagate as server errors.
+      return verifyForgePrincipal(token);
     },
   });
 

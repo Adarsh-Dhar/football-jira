@@ -25,9 +25,12 @@ resources:
       entry-2: jira-issue-panel.jsx
 remotes:
   - key: matchday-api
-    baseUrl: https://YOUR-PUBLIC-HTTPS-BACKEND
+    baseUrl: https://354d-103-196-217-3.ngrok-free.app
     operations:
       - compute
+      - storage
+    storage:
+      inScopeEUD: true
 app:
   runtime:
     name: nodejs24.x

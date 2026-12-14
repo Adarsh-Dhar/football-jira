@@ -5,7 +5,9 @@
 // know about MATCHDAY OS users, clubs, roles or permissions. The
 // platform_forge_user_access table bridges that gap: it maps
 // (installation, cloud, Atlassian accountId) to an internal user
-// and club membership.
+// and a single active club membership.
+import { createHash } from "node:crypto";
+
 import {
   getDatabaseClient,
 } from "../features/academy-youth-development/database/index.ts";
@@ -15,6 +17,7 @@ import type {
 } from "../features/club-command-centre/middleware/authenticate.ts";
 
 import {
+  InvalidForgeInvocationTokenError,
   verifyForgeInvocationToken,
 } from "./forge-invocation-token.ts";
 
@@ -25,11 +28,60 @@ interface ForgeAccessRow {
   permissions: string[] | null;
 }
 
+/**
+ * An Atlassian user who has a valid Forge token but has not
+ * been provisioned in MATCHDAY OS receives an identity with
+ * no club membership and no permissions.
+ *
+ * This allows the module's club-access middleware to return
+ * 403 rather than treating a valid Forge token as invalid.
+ */
+export function unprovisionedUserId(
+  installationId: string,
+  cloudId: string,
+  accountId: string,
+): string {
+  const bytes = createHash("sha256")
+    .update(
+      `${installationId}:${cloudId}:${accountId}`,
+    )
+    .digest()
+    .subarray(0, 16);
+
+  // Set UUID version 5 and RFC 4122 variant bits.
+  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+
+  const hex = bytes.toString("hex");
+
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20, 32),
+  ].join("-");
+}
+
 export async function verifyForgePrincipal(
   token: string,
 ): Promise<AuthPrincipal | null> {
-  const identity =
-    await verifyForgeInvocationToken(token);
+  let identity;
+
+  // Invalid FIT => null => authentication middleware returns 401.
+  // Database or configuration problems must not be disguised
+  // as invalid credentials.
+  try {
+    identity = await verifyForgeInvocationToken(token);
+  } catch (error) {
+    if (
+      error instanceof InvalidForgeInvocationTokenError
+    ) {
+      return null;
+    }
+
+    throw error;
+  }
 
   const db = await getDatabaseClient();
 
@@ -48,6 +100,8 @@ export async function verifyForgePrincipal(
         AND cloud_id = $2
         AND atlassian_account_id = $3
         AND is_active = true
+
+      LIMIT 2
       `,
       [
         identity.installationId,
@@ -58,53 +112,41 @@ export async function verifyForgePrincipal(
 
   const rows = result.rows;
 
+  // Valid Forge identity, but not yet provisioned in MATCHDAY OS.
   if (rows.length === 0) {
-    return null;
+    return {
+      userId: unprovisionedUserId(
+        identity.installationId,
+        identity.cloudId,
+        identity.accountId,
+      ),
+
+      roles: [],
+      permissions: [],
+      clubIds: [],
+    };
   }
 
-  const userIds = [
-    ...new Set(
-      rows.map((row) => row.internal_user_id),
-    ),
-  ];
-
-  if (userIds.length !== 1) {
+  // Never merge permissions from multiple club memberships.
+  if (rows.length !== 1) {
     throw new Error(
-      "Conflicting internal user mappings for Forge identity",
+      "Multiple active club mappings exist for this Forge identity",
     );
   }
 
-  const clubIds = [
-    ...new Set(
-      rows.map((row) => row.club_ref),
-    ),
-  ];
-
-  const roles = [
-    ...new Set(
-      rows.flatMap(
-        (row) => row.roles ?? [],
-      ),
-    ),
-  ];
-
-  const permissions = [
-    ...new Set(
-      rows.flatMap(
-        (row) => row.permissions ?? [],
-      ),
-    ),
-  ];
+  const row = rows[0]!;
 
   return {
-    userId: userIds[0]!,
+    userId: row.internal_user_id,
 
-    clubId: clubIds[0],
+    clubId: row.club_ref,
 
-    clubIds,
+    clubIds: [
+      row.club_ref,
+    ],
 
-    roles,
+    roles: row.roles ?? [],
 
-    permissions,
+    permissions: row.permissions ?? [],
   };
 }

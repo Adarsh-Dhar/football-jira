@@ -1,32 +1,111 @@
 import { invokeRemote } from "@forge/bridge";
 
-// Thin wrapper around Forge Remote invokeRemote(). Forge injects
-// the Forge Invocation Token automatically, so callers never set
-// an Authorization header themselves.
+// The active club is resolved from the authenticated Forge user's
+// MATCHDAY OS memberships during /forge/bootstrap. The frontend never
+// decides which clubs a user is allowed to access.
+let activeClubId = null;
+
+export function setActiveClubId(clubId) {
+  activeClubId = clubId || null;
+}
+
+export function getActiveClubId() {
+  return activeClubId;
+}
+
+function createIdempotencyKey() {
+  return `forge-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 export async function apiRequest(path, options = {}) {
-  const { method = "GET", body, headers = {} } = options;
+  const {
+    method = "GET",
+    body,
+    headers = {},
+    skipClubContext = false,
+    idempotencyKey,
+  } = options;
+
+  const requestHeaders = {
+    accept: "application/json",
+    ...(body !== undefined
+      ? { "content-type": "application/json" }
+      : {}),
+    ...headers,
+  };
+
+  // Club context is always supplied by the app's authenticated membership
+  // selection. The backend independently verifies membership and RLS.
+  if (!skipClubContext && activeClubId && !requestHeaders["x-club-id"]) {
+    requestHeaders["x-club-id"] = activeClubId;
+  }
+
+  // The backend uses idempotency middleware on create operations. Supplying
+  // a unique key for POST requests makes safe retries possible.
+  if (method.toUpperCase() === "POST" && !requestHeaders["Idempotency-Key"]) {
+    requestHeaders["Idempotency-Key"] =
+      idempotencyKey || createIdempotencyKey();
+  }
 
   const response = await invokeRemote({
     path,
     method,
-    headers: {
-      accept: "application/json",
-      ...(body !== undefined
-        ? { "content-type": "application/json" }
-        : {}),
-      ...headers,
-    },
+    headers: requestHeaders,
     ...(body !== undefined ? { body } : {}),
   });
 
-  if (response.status < 200 || response.status >= 300) {
+  if (!response || response.status < 200 || response.status >= 300) {
+    const status = response?.status ?? 0;
     const message =
-      response.body?.error ??
-      response.body?.message ??
-      `API request failed: ${response.status}`;
+      response?.body?.error ??
+      response?.body?.message ??
+      `API request failed${status ? ` (${status})` : ""}`;
 
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = status;
+    error.response = response?.body;
+    throw error;
   }
 
   return response.body;
+}
+
+export function toQueryString(parameters = {}) {
+  const query = Object.entries(parameters)
+    .filter(([, value]) => value !== undefined && value !== null && value !== "")
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+    .join("&");
+
+  return query ? `?${query}` : "";
+}
+
+export function extractCollection(payload) {
+  if (Array.isArray(payload)) {
+    return { items: payload, meta: { total: payload.length } };
+  }
+
+  if (payload && Array.isArray(payload.data)) {
+    return {
+      items: payload.data,
+      meta: payload.meta || { total: payload.data.length },
+    };
+  }
+
+  if (payload && payload.data && Array.isArray(payload.data.items)) {
+    return {
+      items: payload.data.items,
+      meta: payload.meta || payload.data.meta || {
+        total: payload.data.items.length,
+      },
+    };
+  }
+
+  if (payload && Array.isArray(payload.items)) {
+    return {
+      items: payload.items,
+      meta: payload.meta || { total: payload.items.length },
+    };
+  }
+
+  return { items: [], meta: payload?.meta || { total: 0 } };
 }
