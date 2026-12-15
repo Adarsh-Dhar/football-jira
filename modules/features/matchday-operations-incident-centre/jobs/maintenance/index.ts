@@ -1,5 +1,6 @@
 import {
   DAY,
+  HOUR,
   MINUTE,
   defineMdayJob,
 } from "../job.types.ts";
@@ -31,5 +32,15 @@ export const maintenanceJobs = [
     description:
       "Weekly count of audit log volume for capacity review.",
     intervalMs: DAY,
+  }),
+
+  defineMdayJob({
+    id: "maintenance.foreign-outbox-drain",
+    category: "maintenance",
+    task: "maintenance.foreign-outbox-drain",
+    description:
+      "Drain sibling-module outboxes (fixtures, matchday squads) for operations review signals.",
+    intervalMs: HOUR,
+    maxAttempts: 1,
   }),
 ];

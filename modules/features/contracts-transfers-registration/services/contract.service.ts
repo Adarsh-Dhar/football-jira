@@ -12,6 +12,10 @@ import {
 import { invalidInput } from "../errors/index.ts";
 import { createContractEvent } from "../events/index.ts";
 import {
+  assertSquadPlayerExists,
+  DomainReferenceError,
+} from "../../../shared/domain-references/index.ts";
+import {
   CONTRACT_STATUSES,
   CONTRACT_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -89,6 +93,17 @@ export class ContractService {
     input: CreateContractInput,
     correlationId?: string,
   ) {
+    if (input.playerId) {
+      try {
+        await assertSquadPlayerExists(this.db, clubId, input.playerId);
+      } catch (error) {
+        if (error instanceof DomainReferenceError) {
+          throw invalidInput(error.message);
+        }
+        throw error;
+      }
+    }
+
     const contract = await withTransaction(this.db, async (tx) => {
       const repo = new ContractRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -124,6 +139,17 @@ export class ContractService {
     const existing = await this.contracts.findById(clubId, contractId);
     if (!existing) {
       throw contractNotFound(contractId);
+    }
+
+    if (fields.playerId) {
+      try {
+        await assertSquadPlayerExists(this.db, clubId, fields.playerId);
+      } catch (error) {
+        if (error instanceof DomainReferenceError) {
+          throw invalidInput(error.message);
+        }
+        throw error;
+      }
     }
 
     if (fields.status !== undefined) {

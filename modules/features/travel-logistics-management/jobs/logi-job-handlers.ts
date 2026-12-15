@@ -176,6 +176,22 @@ const auditLogReview: LogiJobTaskHandler = async (ctx) => {
 };
 
 
+
+const foreignOutboxDrain: LogiJobTaskHandler = async (ctx) => {
+  const { createLogiEventRuntime } = await import(
+    "../events/outbox-runtime.ts"
+  );
+  const { getDatabaseClient } = await import(
+    "../../academy-youth-development/database/index.ts"
+  );
+  const runtime = createLogiEventRuntime(
+    await getDatabaseClient(),
+  );
+  const result = await runtime.drainForeign();
+  reportCount(ctx, "maintenance.foreign-outbox-drain.processed", result.processed);
+  reportCount(ctx, "maintenance.foreign-outbox-drain.failed", result.failed);
+};
+
 // ---------------------------------------------------------------------------
 // handler map
 // ---------------------------------------------------------------------------
@@ -192,5 +208,6 @@ export const logiJobHandlers: LogiJobTaskHandlerMap = {
   "trips.stale-record-review": TripsStaleRecordReview,
   "maintenance.outbox-backlog": outboxBacklog,
   "maintenance.outbox-dispatch": outboxDispatch,
+  "maintenance.foreign-outbox-drain": foreignOutboxDrain,
   "maintenance.audit-log-review": auditLogReview,
 };

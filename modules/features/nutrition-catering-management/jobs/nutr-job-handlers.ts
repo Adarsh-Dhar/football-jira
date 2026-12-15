@@ -151,6 +151,22 @@ const auditLogReview: NutrJobTaskHandler = async (ctx) => {
 };
 
 
+
+const foreignOutboxDrain: NutrJobTaskHandler = async (ctx) => {
+  const { createNutrEventRuntime } = await import(
+    "../events/outbox-runtime.ts"
+  );
+  const { getDatabaseClient } = await import(
+    "../../academy-youth-development/database/index.ts"
+  );
+  const runtime = createNutrEventRuntime(
+    await getDatabaseClient(),
+  );
+  const result = await runtime.drainForeign();
+  reportCount(ctx, "maintenance.foreign-outbox-drain.processed", result.processed);
+  reportCount(ctx, "maintenance.foreign-outbox-drain.failed", result.failed);
+};
+
 // ---------------------------------------------------------------------------
 // handler map
 // ---------------------------------------------------------------------------
@@ -166,5 +182,6 @@ export const nutrJobHandlers: NutrJobTaskHandlerMap = {
   "supplement-approvals.stale-record-review": SupplementapprovalsStaleRecordReview,
   "maintenance.outbox-backlog": outboxBacklog,
   "maintenance.outbox-dispatch": outboxDispatch,
+  "maintenance.foreign-outbox-drain": foreignOutboxDrain,
   "maintenance.audit-log-review": auditLogReview,
 };

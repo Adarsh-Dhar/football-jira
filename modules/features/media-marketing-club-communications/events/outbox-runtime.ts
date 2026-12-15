@@ -6,6 +6,7 @@ import { EventOutboxRelay } from "./event-outbox.ts";
 import { PostgresEventOutboxRepository } from "../repositories/event-outbox.repository.ts";
 import { registerAuditHandler } from "./handlers/audit.handler.ts";
 import { drainForeignOutboxes } from "./foreign-outbox.ts";
+import { registerFixtureEventConsumer } from "./handlers/fixture-events.consumer.ts";
 import type { MktgDomainEvent } from "./event.types.ts";
 
 /**
@@ -46,6 +47,40 @@ export function createMktgEventRuntime(db: SqlClient): {
       );
     },
   });
+
+
+  const fixtureReviewSink = {
+    requestReview: async (input: {
+      clubId: string;
+      reason: string;
+      sourceEventName: string;
+      sourceEventId?: string;
+      aggregateType?: string;
+      aggregateId?: string;
+      details?: Record<string, unknown>;
+    }) => {
+      await db.query(
+        `INSERT INTO mktg_audit_logs
+           (club_id, actor_id, action, resource_type,
+            resource_id, metadata)
+         VALUES ($1, NULL, $2, $3, $4, $5::jsonb)`,
+        [
+          input.clubId,
+          `review:${input.reason}`,
+          input.aggregateType ?? "fixture",
+          input.aggregateId ?? null,
+          JSON.stringify({
+            reason: input.reason,
+            sourceEventName: input.sourceEventName,
+            sourceEventId: input.sourceEventId ?? null,
+            details: input.details ?? {},
+          }),
+        ],
+      );
+    },
+  };
+
+  registerFixtureEventConsumer(registry, fixtureReviewSink);
 
   const dispatcher = new EventDispatcher(registry);
   const bus = new MktgEventBus(registry, dispatcher);

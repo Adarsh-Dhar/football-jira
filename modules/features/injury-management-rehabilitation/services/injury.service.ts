@@ -12,6 +12,10 @@ import {
 } from "../errors/index.ts";
 import { createInjuryEvent } from "../events/index.ts";
 import {
+  assertSquadPlayerExists,
+  DomainReferenceError,
+} from "../../../shared/domain-references/index.ts";
+import {
   INJURY_STATUSES,
   INJURY_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -73,6 +77,15 @@ export class InjuryService {
     input: CreateInjuryInput,
     correlationId?: string,
   ) {
+    try {
+      await assertSquadPlayerExists(this.db, clubId, input.playerId);
+    } catch (error) {
+      if (error instanceof DomainReferenceError) {
+        throw invalidInput(error.message);
+      }
+      throw error;
+    }
+
     const injury = await this.injuries.create({
       clubId,
       playerId: input.playerId,
@@ -100,6 +113,17 @@ export class InjuryService {
     const existing = await this.injuries.findById(clubId, injuryId);
     if (!existing) {
       throw injuryNotFound(injuryId);
+    }
+
+    if (fields.playerId) {
+      try {
+        await assertSquadPlayerExists(this.db, clubId, fields.playerId);
+      } catch (error) {
+        if (error instanceof DomainReferenceError) {
+          throw invalidInput(error.message);
+        }
+        throw error;
+      }
     }
 
     const currentTransitions = INJURY_STATUS_TRANSITIONS[existing.status];

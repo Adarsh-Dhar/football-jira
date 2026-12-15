@@ -1,0 +1,121 @@
+// Permission metadata for the dedicated MATCHDAY OS screens.
+//
+// The backend remains the authority: every route enforces its own
+// requirePermission(...) check and RLS scopes rows to the active
+// club. This file only decides what the UI *offers* to render, so a
+// user without a permission sees an explanation instead of a button
+// that is guaranteed to fail with 403.
+//
+// Roles come from /forge/bootstrap (activeClub.roles). Permission
+// strings mirror the backend Permission enum names; unknown or
+// missing roles simply hide the action.
+
+export const CLUB_ROLES = {
+  ADMIN: "admin",
+  STAFF: "staff",
+  COACH: "coach",
+  MEDICAL: "medical",
+  FINANCE: "finance",
+  MEDIA: "media",
+  VIEWER: "viewer",
+};
+
+/**
+ * Maps a page id to the roles allowed to see it at all. Pages not
+ * listed here are visible to any provisioned club member; sensitive
+ * pages (medical detail, welfare, finance) stay restricted.
+ */
+export const PAGE_PERMISSIONS = {
+  management: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  squad: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  matchweek: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  medical: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.MEDICAL],
+  training: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  tactical: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  eligibility: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  performance: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  "player-relations": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  contracts: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
+  recruitment: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  "club-operations": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  "people-academy": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  finance: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
+  governance: [CLUB_ROLES.ADMIN],
+  media: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.MEDIA],
+  intelligence: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  administration: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+};
+
+/**
+ * Resource-level action gates. `create`/`approve` list the roles
+ * that should see the corresponding buttons; the backend still
+ * enforces the real permission on every request.
+ */
+export const ACTION_PERMISSIONS = {
+  "squad-player-coordination/players": {
+    create: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  },
+  "squad-player-coordination/selections": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  },
+  "injury-management-rehabilitation/injuries": {
+    create: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.MEDICAL],
+  },
+  "injury-management-rehabilitation/clearances": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.MEDICAL],
+  },
+  "fixture-matchweek-manager/matchday-squads": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  },
+  "coaching-training-management/session-plans": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  },
+  "tactical-strategy-decision-management/game-plans": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  },
+  "tactical-strategy-decision-management/lineups": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
+  },
+  "contracts-transfers-registration/contracts": {
+    create: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
+  },
+  "contracts-transfers-registration/transfers": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
+  },
+  "finance-budgets-club-expenditure/budgets": {
+    create: [CLUB_ROLES.ADMIN, CLUB_ROLES.FINANCE],
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.FINANCE],
+  },
+  "finance-budgets-club-expenditure/purchase-requests": {
+    create: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.FINANCE],
+  },
+  "recruitment-scouting-talent-identification/approvals": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  },
+  "medical-performance-coordination/clearance-requests": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.MEDICAL],
+  },
+  "staff-management-human-resources/leave-requests": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  },
+};
+
+export function rolesForPage(pageId) {
+  return PAGE_PERMISSIONS[pageId] || null;
+}
+
+export function canSeePage(pageId, roles = []) {
+  const allowed = rolesForPage(pageId);
+  if (!allowed) return true;
+  return allowed.some((role) => roles.includes(role));
+}
+
+export function canPerform(resourceKey, action, roles = []) {
+  const gate = ACTION_PERMISSIONS[resourceKey]?.[action];
+  // No gate defined: let the backend decide (button renders, 403 is
+  // shown as a permission message rather than hidden silently).
+  if (!gate) return true;
+  return gate.some((role) => roles.includes(role));
+}

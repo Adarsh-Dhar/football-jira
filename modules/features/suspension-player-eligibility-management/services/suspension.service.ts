@@ -9,6 +9,10 @@ import { suspensionNotFound, suspensionInvalidTransition } from "../errors/index
 import { invalidInput } from "../errors/index.ts";
 import { createSuspensionEvent } from "../events/index.ts";
 import {
+  assertSquadPlayerExists,
+  DomainReferenceError,
+} from "../../../shared/domain-references/index.ts";
+import {
   SUSPENSION_STATUSES,
   SUSPENSION_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -98,6 +102,15 @@ export class SuspensionService {
       );
     }
 
+    try {
+      await assertSquadPlayerExists(this.db, clubId, input.playerId);
+    } catch (error) {
+      if (error instanceof DomainReferenceError) {
+        throw invalidInput(error.message);
+      }
+      throw error;
+    }
+
     const suspension = await withTransaction(this.db, async (tx) => {
       const repo = new SuspensionRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -143,6 +156,17 @@ export class SuspensionService {
 
     // Descriptive fields are frozen once the suspension leaves
     // the pending review state.
+    if (fields.playerId) {
+      try {
+        await assertSquadPlayerExists(this.db, clubId, fields.playerId);
+      } catch (error) {
+        if (error instanceof DomainReferenceError) {
+          throw invalidInput(error.message);
+        }
+        throw error;
+      }
+    }
+
     const editingFields =
       fields.playerId !== undefined ||
       fields.competition !== undefined ||

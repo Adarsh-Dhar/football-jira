@@ -7,4 +7,6 @@ import { migration as m5 } from "./006_create_dept_audit_logs.ts";
 import { migration as m6 } from "./007_create_dept_event_outbox.ts";
 import { migration as m7 } from "./008_create_dept_reference_data_and_outbox_columns.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7];
+import { migration as m8 } from "./009_reference_unique_constraints.ts";
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8
+];;

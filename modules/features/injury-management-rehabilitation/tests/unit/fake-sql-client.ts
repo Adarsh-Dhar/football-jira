@@ -308,6 +308,13 @@ export class FakeSqlClient implements SqlClient {
       return this.ok(this.applyOrder(sql, rows).map((r) => ({ ...r })));
     }
 
+    // Cross-module reference-owner checks (shared/domain-references):
+    // SELECT id FROM <owner_table> WHERE club_id = $1 AND id = $2
+    // The fake has no owner tables, so treat referenced ids as existing.
+    if (/^SELECT id FROM \w+ WHERE club_id = \$1 AND id = \$2$/.test(sql)) {
+      return this.ok([{ id: params[1] }]);
+    }
+
     throw new Error(`FakeSqlClient: unhandled SELECT: ${sql}`);
   }
 

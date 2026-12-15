@@ -33,6 +33,8 @@ import {
   WORKSPACE_MODULES,
 } from "./feature-catalog";
 
+import PageRouter from "./components/navigation/PageRouter";
+
 const API = {
   bootstrap: "/forge/bootstrap",
   kpis: "/modules/club-command-centre/kpis?page=1&pageSize=25",
@@ -775,6 +777,7 @@ const App = () => {
   // that belong to a previous club or request are discarded.
   const clubEpoch = useRef(0);
   const refreshSeq = useRef(0);
+  const [activePageId, setActivePageId] = useState("management");
 
   const [selectedGroupId, setSelectedGroupId] = useState("football");
   const [selectedModuleId, setSelectedModuleId] = useState("fixture-matchweek-manager");
@@ -1841,6 +1844,7 @@ const App = () => {
         <Tabs id="matchday-os-primary-navigation" selected={tabIndex} onChange={setTabIndex} shouldUnmountTabPanelOnChange>
           <TabList>
             <Tab>Overview</Tab>
+            <Tab>Club pages</Tab>
             <Tab>Workspaces</Tab>
             <Tab>Calendar</Tab>
             <Tab>Briefings</Tab>
@@ -1848,6 +1852,15 @@ const App = () => {
             <Tab>Settings</Tab>
           </TabList>
           <TabPanel>{renderDashboard()}</TabPanel>
+          <TabPanel>
+            <PageRouter
+              activePageId={activePageId}
+              onSelectPage={setActivePageId}
+              roles={activeClub?.roles || []}
+              dashboard={dashboard}
+              clubEpochRef={clubEpoch}
+            />
+          </TabPanel>
           <TabPanel>{renderWorkspaces()}</TabPanel>
           <TabPanel>{renderCalendar()}</TabPanel>
           <TabPanel>{renderBriefings()}</TabPanel>

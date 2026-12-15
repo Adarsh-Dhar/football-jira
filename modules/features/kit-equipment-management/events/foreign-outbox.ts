@@ -14,10 +14,12 @@ import type { KitDomainEvent } from "./event.types.ts";
  * spec requires a kit-side subscription; the drain is still
  * wired so adding a source is a one-line change.
  */
-export const FOREIGN_OUTBOXES: readonly {
-  table: string;
-  prefixes: readonly string[];
-}[] = [];
+export const FOREIGN_OUTBOXES = [
+  {
+    table: "fixt_event_outbox",
+    prefixes: ["fixt.fixture.", "fixt.matchday_squad."],
+  },
+] as const;
 
 interface ForeignOutboxRow {
   id: string;

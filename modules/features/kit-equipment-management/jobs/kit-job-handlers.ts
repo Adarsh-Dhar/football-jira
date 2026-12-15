@@ -157,6 +157,22 @@ const auditLogReview: KitJobTaskHandler = async (ctx) => {
 };
 
 
+
+const foreignOutboxDrain: KitJobTaskHandler = async (ctx) => {
+  const { createKitEventRuntime } = await import(
+    "../events/outbox-runtime.ts"
+  );
+  const { getDatabaseClient } = await import(
+    "../../academy-youth-development/database/index.ts"
+  );
+  const runtime = createKitEventRuntime(
+    await getDatabaseClient(),
+  );
+  const result = await runtime.drainForeign();
+  reportCount(ctx, "maintenance.foreign-outbox-drain.processed", result.processed);
+  reportCount(ctx, "maintenance.foreign-outbox-drain.failed", result.failed);
+};
+
 // ---------------------------------------------------------------------------
 // handler map
 // ---------------------------------------------------------------------------
@@ -172,5 +188,6 @@ export const kitJobHandlers: KitJobTaskHandlerMap = {
   "stock-levels.record-count": StocklevelsRecordCount,
   "maintenance.outbox-backlog": outboxBacklog,
   "maintenance.outbox-dispatch": outboxDispatch,
+  "maintenance.foreign-outbox-drain": foreignOutboxDrain,
   "maintenance.audit-log-review": auditLogReview,
 };

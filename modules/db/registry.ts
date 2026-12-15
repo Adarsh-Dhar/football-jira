@@ -13,8 +13,20 @@ const FEATURES = path.join(ROOT, "features");
  * Modules that own the shared reference records other modules point at
  * (players, staff, fixtures, departments, club structure). They run
  * right after `platform`; everything else follows alphabetically.
- * Today no foreign key crosses a module boundary, so this only matters
- * once one does - add the owner here before referencing its tables.
+ *
+ * Reference integrity is enforced in two layers. Application-level:
+ * dependent services call the shared/domain-references assert* helpers
+ * (assertSquadPlayerExists, assertStaffExists, assertFixtureExists,
+ * assertDepartmentExists, assertCompetitionExists, ...) on create()
+ * and update() whenever a referenced id is set or changed; each helper
+ * queries by (club_id, id) so cross-club references can never satisfy
+ * the check. Database-level: owner tables carry composite unique
+ * constraints on (club_id, id) and dependent modules add composite
+ * foreign keys (club_id, <ref>_id) REFERENCES <owner> (club_id, id)
+ * ON DELETE RESTRICT, so historical medical, legal, contractual and
+ * financial records can never point at a missing or foreign-club row.
+ * This ordering guarantee is what makes those FKs safe: owner tables
+ * always exist before dependent migrations run.
  */
 export const REFERENCE_OWNERS = [
   "club-structure-hierarchy-governance",

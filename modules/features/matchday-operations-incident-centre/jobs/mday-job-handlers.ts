@@ -114,6 +114,22 @@ const auditLogReview: MdayJobTaskHandler = async (ctx) => {
 };
 
 
+
+const foreignOutboxDrain: MdayJobTaskHandler = async (ctx) => {
+  const { createMdayEventRuntime } = await import(
+    "../events/outbox-runtime.ts"
+  );
+  const { getDatabaseClient } = await import(
+    "../../academy-youth-development/database/index.ts"
+  );
+  const runtime = createMdayEventRuntime(
+    await getDatabaseClient(),
+  );
+  const result = await runtime.drainForeign();
+  reportCount(ctx, "maintenance.foreign-outbox-drain.processed", result.processed);
+  reportCount(ctx, "maintenance.foreign-outbox-drain.failed", result.failed);
+};
+
 // ---------------------------------------------------------------------------
 // handler map
 // ---------------------------------------------------------------------------
@@ -125,5 +141,6 @@ export const mdayJobHandlers: MdayJobTaskHandlerMap = {
   "matchday-plans.stale-record-review": MatchdayplansStaleRecordReview,
   "maintenance.outbox-backlog": outboxBacklog,
   "maintenance.outbox-dispatch": outboxDispatch,
+  "maintenance.foreign-outbox-drain": foreignOutboxDrain,
   "maintenance.audit-log-review": auditLogReview,
 };

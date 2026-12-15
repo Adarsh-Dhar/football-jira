@@ -21,6 +21,7 @@ export interface Migration {
  * Ordered migration list. Run in array order; each entry is
  * applied sequentially by the migration runner.
  */
+import { migration as m11 } from "./012_reference_unique_constraints.ts";
 export const migrations: readonly Migration[] = [
-  m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10,
+  m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11,
 ];

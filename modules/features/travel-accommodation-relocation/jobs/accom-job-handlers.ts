@@ -162,6 +162,22 @@ const auditLogReview: AccomJobTaskHandler = async (ctx) => {
 };
 
 
+
+const foreignOutboxDrain: AccomJobTaskHandler = async (ctx) => {
+  const { createAccomEventRuntime } = await import(
+    "../events/outbox-runtime.ts"
+  );
+  const { getDatabaseClient } = await import(
+    "../../academy-youth-development/database/index.ts"
+  );
+  const runtime = createAccomEventRuntime(
+    await getDatabaseClient(),
+  );
+  const result = await runtime.drainForeign();
+  reportCount(ctx, "maintenance.foreign-outbox-drain.processed", result.processed);
+  reportCount(ctx, "maintenance.foreign-outbox-drain.failed", result.failed);
+};
+
 // ---------------------------------------------------------------------------
 // handler map
 // ---------------------------------------------------------------------------
@@ -177,5 +193,6 @@ export const accomJobHandlers: AccomJobTaskHandlerMap = {
   "visa-applications.stale-record-review": VisaapplicationsStaleRecordReview,
   "maintenance.outbox-backlog": outboxBacklog,
   "maintenance.outbox-dispatch": outboxDispatch,
+  "maintenance.foreign-outbox-drain": foreignOutboxDrain,
   "maintenance.audit-log-review": auditLogReview,
 };
