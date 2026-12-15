@@ -6,6 +6,7 @@ import type {
 import { ACADEMY_EVENT_NAMES } from "../../academy-youth-development/events/index.ts";
 import {
   claimEvent,
+  ensureFirstTeamPlayer,
   type ConsumedEvent,
   type PromotedPayload,
 } from "./consumer-helpers.ts";
@@ -28,6 +29,8 @@ export function squadPromotionHandler(
     if (!playerId) return;
 
     if (!(await claimEvent(db, CONSUMER, consumed))) return;
+
+    await ensureFirstTeamPlayer(db, event.clubId, playerId);
 
     const promotedOn = (payload.promotedAt ?? event.occurredAt)
       .slice(0, 10);

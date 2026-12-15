@@ -6,6 +6,9 @@ import { migration as m005 } from "./005_create_forge_user_access.ts";
 import { migration as m006 } from "./006_one_active_club_per_forge_user.ts";
 import { migration as m007 } from "./007_forge_club_linking.ts";
 import { migration as m008 } from "./008_forge_club_invitations.ts";
+import { migration as m009 } from "./009_multi_club_membership.ts";
+import { migration as m010 } from "./010_shared_operations.ts";
+import { migration as m011 } from "./011_clubs_provision_scope.ts";
 
 export const migrations = [
   m001,
@@ -16,4 +19,7 @@ export const migrations = [
   m006,
   m007,
   m008,
+  m009,
+  m010,
+  m011,
 ];

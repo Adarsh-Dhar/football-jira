@@ -5,7 +5,8 @@
 // know about MATCHDAY OS users, clubs, roles or permissions. The
 // platform_forge_user_access table bridges that gap: it maps
 // (installation, cloud, Atlassian accountId) to an internal user
-// and a single active club membership.
+// and ANY number of club memberships, exactly one of which is the
+// persisted active selection (is_active).
 import { createHash } from "node:crypto";
 
 import {
@@ -26,6 +27,8 @@ interface ForgeAccessRow {
   club_ref: string;
   roles: string[] | null;
   permissions: string[] | null;
+  is_active: boolean;
+  updated_at: string | Date;
 }
 
 /**
@@ -85,6 +88,11 @@ export async function verifyForgePrincipal(
 
   const db = await getDatabaseClient();
 
+  // Every live membership for this account. Revoked rows are
+  // excluded; the partial unique index guarantees at most one
+  // is_active row, but the ordering below still defends against
+  // legacy data by preferring the active row, then the most
+  // recently touched one.
   const result =
     await db.query<ForgeAccessRow>(
       `
@@ -92,16 +100,18 @@ export async function verifyForgePrincipal(
         internal_user_id,
         club_ref,
         roles,
-        permissions
+        permissions,
+        is_active,
+        updated_at
 
       FROM platform_forge_user_access
 
       WHERE installation_id = $1
         AND cloud_id = $2
         AND atlassian_account_id = $3
-        AND is_active = true
+        AND revoked_at IS NULL
 
-      LIMIT 2
+      ORDER BY is_active DESC, updated_at DESC
       `,
       [
         identity.installationId,
@@ -127,26 +137,25 @@ export async function verifyForgePrincipal(
     };
   }
 
-  // Never merge permissions from multiple club memberships.
-  if (rows.length !== 1) {
-    throw new Error(
-      "Multiple active club mappings exist for this Forge identity",
-    );
-  }
+  // clubIds carries EVERY live membership so requireClubContext can
+  // authorise requests against any of the user's clubs. clubId,
+  // roles and permissions come from the single active selection
+  // only - permissions are never merged across clubs.
+  const active = rows.find((row) => row.is_active) ?? rows[0]!;
 
-  const row = rows[0]!;
+  const clubIds = [
+    ...new Set(rows.map((row) => row.club_ref)),
+  ];
 
   return {
-    userId: row.internal_user_id,
+    userId: active.internal_user_id,
 
-    clubId: row.club_ref,
+    clubId: active.club_ref,
 
-    clubIds: [
-      row.club_ref,
-    ],
+    clubIds,
 
-    roles: row.roles ?? [],
+    roles: active.roles ?? [],
 
-    permissions: row.permissions ?? [],
+    permissions: active.permissions ?? [],
   };
 }

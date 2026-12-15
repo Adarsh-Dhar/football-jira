@@ -1,5 +1,6 @@
 import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import { withTransaction } from "../../academy-youth-development/database/index.ts";
 import {
   FixtureRepository,
 } from "../repositories/fixture.repository.ts";
@@ -17,6 +18,7 @@ import {
 } from "../errors/index.ts";
 import {
   DbMatchdayEligibilityChecker,
+  acquireEligibilityLock,
 } from "../../../shared/eligibility/matchday-eligibility.ts";
 import type {
   MatchdayEligibilityChecker,
@@ -66,27 +68,11 @@ export class MatchdaySquadService {
     this.fixtures = new FixtureRepository(db);
   }
 
-  /**
-   * Every path that puts a player into (or keeps a player in) a
-   * matchday squad goes through the shared eligibility evaluation,
-   * so this endpoint enforces exactly the same medical, injury and
-   * suspension rules as squad-player-coordination. Excluding a
-   * player is always allowed. Warnings do not block; blockers do and
-   * are returned to the caller with explanations.
-   */
-  private async assertEligible(
-    clubId: string,
-    playerId: string,
-  ): Promise<void> {
-    const result = await this.eligibility.evaluate(clubId, playerId);
-    if (!result.eligible) {
-      throw matchdaySquadPlayerIneligible({
-        playerId,
-        blockers: result.blockers,
-        warnings: result.warnings,
-        unchecked: result.unchecked,
-      });
-    }
+  /** Checker bound to the transaction when the default DB checker is in use. */
+  private txEligibility(tx: SqlClient): MatchdayEligibilityChecker {
+    return this.eligibility instanceof DbMatchdayEligibilityChecker
+      ? new DbMatchdayEligibilityChecker(tx)
+      : this.eligibility;
   }
 
   async list(clubId: string, query: MatchdaySquadListQuery) {
@@ -121,54 +107,78 @@ export class MatchdaySquadService {
     input: CreateMatchdaySquadInput,
     correlationId?: string,
   ) {
-    const fixture = await this.fixtures.findById(clubId, input.fixtureId);
-    if (!fixture) {
-      throw fixtureNotFound(input.fixtureId);
-    }
-    if (!SELECTABLE_FIXTURE_STATUSES.includes(fixture.status)) {
-      throw matchdaySquadFixtureNotSelectable({
-        fixtureId: input.fixtureId,
-        status: fixture.status,
-      });
-    }
+    // Eligibility evaluation, the per-player advisory lock and the
+    // insert share one transaction so a player cannot become
+    // ineligible between validation and the write without the lock
+    // serialising the competing update.
+    return withTransaction(this.db, async (tx) => {
+      const fixtures = new FixtureRepository(tx);
+      const squads = new MatchdaySquadRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const eligibility = this.txEligibility(tx);
 
-    if (input.status && !MATCHDAY_SQUAD_STATUSES.includes(input.status as never)) {
-      throw invalidInput(`Unknown squad status: ${input.status}`);
-    }
+      const fixture = await fixtures.findById(clubId, input.fixtureId);
+      if (!fixture) {
+        throw fixtureNotFound(input.fixtureId);
+      }
+      if (!SELECTABLE_FIXTURE_STATUSES.includes(fixture.status)) {
+        throw matchdaySquadFixtureNotSelectable({
+          fixtureId: input.fixtureId,
+          status: fixture.status,
+        });
+      }
 
-    if (input.status !== "excluded") {
-      await this.assertEligible(clubId, input.playerId);
-    }
+      if (input.status && !MATCHDAY_SQUAD_STATUSES.includes(input.status as never)) {
+        throw invalidInput(`Unknown squad status: ${input.status}`);
+      }
 
-    const duplicate = await this.squads.findByFixtureAndPlayer(
-      clubId,
-      input.fixtureId,
-      input.playerId,
-    );
-    if (duplicate) {
-      throw invalidInput(
-        "Player already has a squad selection for this fixture",
-        { fixtureId: input.fixtureId, playerId: input.playerId },
+      if (input.status !== "excluded") {
+        await acquireEligibilityLock(tx, clubId, input.playerId);
+        const result = await eligibility.evaluate(
+          clubId,
+          input.playerId,
+          { fixtureId: input.fixtureId },
+        );
+        if (!result.eligible) {
+          throw matchdaySquadPlayerIneligible({
+            playerId: input.playerId,
+            blockers: result.blockers,
+            warnings: result.warnings,
+            unchecked: result.unchecked,
+          });
+        }
+      }
+
+      const duplicate = await squads.findByFixtureAndPlayer(
+        clubId,
+        input.fixtureId,
+        input.playerId,
       );
-    }
+      if (duplicate) {
+        throw invalidInput(
+          "Player already has a squad selection for this fixture",
+          { fixtureId: input.fixtureId, playerId: input.playerId },
+        );
+      }
 
-    const selection = await this.squads.create({
-      clubId,
-      fixtureId: input.fixtureId,
-      playerId: input.playerId,
-      role: input.role,
-      status: input.status,
+      const selection = await squads.create({
+        clubId,
+        fixtureId: input.fixtureId,
+        playerId: input.playerId,
+        role: input.role,
+        status: input.status,
+      });
+
+      await outbox.append(
+        createMatchdaySquadEvent(
+          "selected",
+          toMatchdaySquad(selection),
+          domainEventMeta(clubId, actorId, "matchday_squad", selection.id, correlationId),
+        ),
+      );
+
+      return toMatchdaySquad(selection);
     });
-
-    await new EventOutboxWriter(this.db).append(
-      createMatchdaySquadEvent(
-        "selected",
-        toMatchdaySquad(selection),
-        domainEventMeta(clubId, actorId, "matchday_squad", selection.id, correlationId),
-      ),
-    );
-
-    return toMatchdaySquad(selection);
   }
 
   async update(
@@ -177,44 +187,63 @@ export class MatchdaySquadService {
     selectionId: string,
     fields: UpdateMatchdaySquadInput,
   ) {
-    const existing = await this.squads.findById(clubId, selectionId);
-    if (!existing) {
-      throw matchdaySquadNotFound(selectionId);
-    }
+    return withTransaction(this.db, async (tx) => {
+      const squads = new MatchdaySquadRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const eligibility = this.txEligibility(tx);
 
-    if (existing.approval_status !== "pending") {
-      throw matchdaySquadInvalidTransition({
-        reason: `Squad selection is ${existing.approval_status}`,
+      const existing = await squads.findById(clubId, selectionId);
+      if (!existing) {
+        throw matchdaySquadNotFound(selectionId);
+      }
+
+      if (existing.approval_status !== "pending") {
+        throw matchdaySquadInvalidTransition({
+          reason: `Squad selection is ${existing.approval_status}`,
+        });
+      }
+
+      if (fields.status && !MATCHDAY_SQUAD_STATUSES.includes(fields.status as never)) {
+        throw invalidInput(`Unknown squad status: ${fields.status}`);
+      }
+
+      // Moving a player back to selected/bench re-opens selection, so
+      // it must pass the same eligibility rules as a new selection.
+      if (fields.status && fields.status !== "excluded") {
+        await acquireEligibilityLock(tx, clubId, existing.player_id);
+        const result = await eligibility.evaluate(
+          clubId,
+          existing.player_id,
+          { fixtureId: existing.fixture_id },
+        );
+        if (!result.eligible) {
+          throw matchdaySquadPlayerIneligible({
+            playerId: existing.player_id,
+            blockers: result.blockers,
+            warnings: result.warnings,
+            unchecked: result.unchecked,
+          });
+        }
+      }
+
+      const updated = await squads.update(clubId, selectionId, {
+        role: fields.role,
+        status: fields.status,
       });
-    }
+      if (!updated) {
+        throw matchdaySquadNotFound(selectionId);
+      }
 
-    if (fields.status && !MATCHDAY_SQUAD_STATUSES.includes(fields.status as never)) {
-      throw invalidInput(`Unknown squad status: ${fields.status}`);
-    }
+      await outbox.append(
+        createMatchdaySquadEvent(
+          "updated",
+          { selectionId, changes: Object.keys(fields) },
+          domainEventMeta(clubId, actorId, "matchday_squad", selectionId),
+        ),
+      );
 
-    // Moving a player back to selected/bench re-opens selection, so
-    // it must pass the same eligibility rules as a new selection.
-    if (fields.status && fields.status !== "excluded") {
-      await this.assertEligible(clubId, existing.player_id);
-    }
-
-    const updated = await this.squads.update(clubId, selectionId, {
-      role: fields.role,
-      status: fields.status,
+      return toMatchdaySquad(updated);
     });
-    if (!updated) {
-      throw matchdaySquadNotFound(selectionId);
-    }
-
-    await new EventOutboxWriter(this.db).append(
-      createMatchdaySquadEvent(
-        "updated",
-        { selectionId, changes: Object.keys(fields) },
-        domainEventMeta(clubId, actorId, "matchday_squad", selectionId),
-      ),
-    );
-
-    return toMatchdaySquad(updated);
   }
 
   async approve(
@@ -223,42 +252,62 @@ export class MatchdaySquadService {
     selectionId: string,
     correlationId?: string,
   ) {
-    const existing = await this.squads.findById(clubId, selectionId);
-    if (!existing) {
-      throw matchdaySquadNotFound(selectionId);
-    }
-    if (existing.approval_status !== "pending") {
-      throw matchdaySquadInvalidTransition({
-        from: existing.approval_status,
-        to: "approved",
+    return withTransaction(this.db, async (tx) => {
+      const squads = new MatchdaySquadRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const eligibility = this.txEligibility(tx);
+
+      const existing = await squads.findById(clubId, selectionId);
+      if (!existing) {
+        throw matchdaySquadNotFound(selectionId);
+      }
+      if (existing.approval_status !== "pending") {
+        throw matchdaySquadInvalidTransition({
+          from: existing.approval_status,
+          to: "approved",
+        });
+      }
+
+      // Re-check at approval (finalisation) time under the lock:
+      // the player may have been injured, suspended, deregistered
+      // or had a contract lapse since selection. Excluded rows are
+      // not being played, so they need no check.
+      if (existing.status !== "excluded") {
+        await acquireEligibilityLock(tx, clubId, existing.player_id);
+        const result = await eligibility.evaluate(
+          clubId,
+          existing.player_id,
+          { fixtureId: existing.fixture_id },
+        );
+        if (!result.eligible) {
+          throw matchdaySquadPlayerIneligible({
+            playerId: existing.player_id,
+            blockers: result.blockers,
+            warnings: result.warnings,
+            unchecked: result.unchecked,
+          });
+        }
+      }
+
+      const updated = await squads.update(clubId, selectionId, {
+        approvalStatus: "approved",
+        reviewedBy: actorId ?? null,
+        reviewedAt: nowIso(),
       });
-    }
+      if (!updated) {
+        throw matchdaySquadNotFound(selectionId);
+      }
 
-    // Re-check at approval time: the player may have been injured or
-    // suspended since the selection was proposed. Excluded rows are
-    // not being played, so they need no check.
-    if (existing.status !== "excluded") {
-      await this.assertEligible(clubId, existing.player_id);
-    }
+      await outbox.append(
+        createMatchdaySquadEvent(
+          "approved",
+          toMatchdaySquad(updated),
+          domainEventMeta(clubId, actorId, "matchday_squad", selectionId, correlationId),
+        ),
+      );
 
-    const updated = await this.squads.update(clubId, selectionId, {
-      approvalStatus: "approved",
-      reviewedBy: actorId ?? null,
-      reviewedAt: nowIso(),
+      return toMatchdaySquad(updated);
     });
-    if (!updated) {
-      throw matchdaySquadNotFound(selectionId);
-    }
-
-    await new EventOutboxWriter(this.db).append(
-      createMatchdaySquadEvent(
-        "approved",
-        toMatchdaySquad(updated),
-        domainEventMeta(clubId, actorId, "matchday_squad", selectionId, correlationId),
-      ),
-    );
-
-    return toMatchdaySquad(updated);
   }
 
   async reject(

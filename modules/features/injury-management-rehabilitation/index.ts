@@ -13,12 +13,24 @@ import {
   errorHandler,
   notFound,
 } from "./middleware/index.ts";
+import {
+  confidentialFieldFilter,
+  registerSensitiveFields,
+} from "../../shared/permissions/index.ts";
+
+// Clinical narrative fields (added as the clinical record grows
+// in Phase 02) require an explicit injury.restricted.clinical
+// grant on top of the resource read permission.
+registerSensitiveFields("injury", [
+  { field: "diagnosis", cls: "clinical" },
+  { field: "clinical_notes", cls: "clinical" },
+  { field: "findings", cls: "clinical" },
+  { field: "notes", cls: "clinical" },
+]);
 
 const router = Router();
 
-// Authentication, club context, authorization, validation
-// and auditing are enforced inside each domain router so
-// every endpoint declares exactly the middleware it needs.
+router.use(confidentialFieldFilter("injury"));
 router.use(routes);
 router.use(notFound);
 router.use(errorHandler);

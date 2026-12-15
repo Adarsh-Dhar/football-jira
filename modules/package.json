@@ -9,7 +9,7 @@
     "build": "tsc",
     "start": "node --env-file-if-exists=.env dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test \"features/*/tests/unit/*.test.ts\"",
+    "test": "node --import tsx --test \"features/*/tests/unit/*.test.ts\" \"shared/**/*.test.ts\"",
     "test:db": "node --import tsx --env-file-if-exists=.env --test --test-concurrency=1 \"db/tests/*.integration.test.ts\" \"features/*/tests/integration/*.integration.test.ts\"",
     "db:start": "docker compose up -d --wait db",
     "db:stop": "docker compose down",

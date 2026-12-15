@@ -8,34 +8,84 @@ interface Fixture {
   availability?: { availability_status: string; source_module: string }[];
   suspensions?: { competition: string; reason: string }[];
   injuries?: { id: string; status: string; clearance_status: string | null }[];
+  registrations?: { status: string; competition: string | null }[];
+  contracts?: { status: string; starts_on: string | null; expires_on: string | null }[];
+  permits?: { status: string; expires_on: string | null }[];
+  competitionName?: string | null;
+  rules?: { rule_key: string; rule_data: unknown }[];
+  /** Simulate a missing module table (Postgres 42P01). */
+  missingTables?: string[];
 }
 
 /** Scripted SQL client keyed on the table each query reads. */
 function dbWith(f: Fixture) {
+  const missing = new Set(f.missingTables ?? []);
+  const fail = (table: string) => {
+    if (missing.has(table)) {
+      const e = new Error(`relation "${table}" does not exist`) as Error & {
+        code?: string;
+      };
+      e.code = "42P01";
+      throw e;
+    }
+  };
   return {
     async query(text: string) {
       if (text.includes("FROM squad_players"))
         return { rows: f.player === null ? [] : [f.player ?? { status: "active" }] };
       if (text.includes("FROM squad_availability"))
         return { rows: f.availability ?? [] };
-      if (text.includes("FROM elig_suspensions"))
+      if (text.includes("FROM elig_suspensions")) {
+        fail("elig_suspensions");
         return { rows: f.suspensions ?? [] };
-      if (text.includes("FROM injury_injuries"))
+      }
+      if (text.includes("FROM injury_injuries")) {
+        fail("injury_injuries");
         return { rows: f.injuries ?? [] };
+      }
+      if (text.includes("FROM ctr_registrations")) {
+        fail("ctr_registrations");
+        return { rows: f.registrations ?? [] };
+      }
+      if (text.includes("FROM ctr_contracts")) {
+        fail("ctr_contracts");
+        return { rows: f.contracts ?? [] };
+      }
+      if (text.includes("FROM ctr_work_permits")) {
+        fail("ctr_work_permits");
+        return { rows: f.permits ?? [] };
+      }
+      if (text.includes("FROM comp_competition_rules")) {
+        fail("comp_competition_rules");
+        return { rows: f.rules ?? [] };
+      }
+      if (text.includes("FROM fixt_fixtures") || text.includes("FROM fixt_competitions")) {
+        fail("fixt_fixtures");
+        return { rows: f.competitionName ? [{ name: f.competitionName }] : [] };
+      }
       throw new Error(`unexpected query: ${text}`);
     },
   } as never;
 }
 
-const evaluate = (f: Fixture) =>
-  new DbMatchdayEligibilityChecker(dbWith(f)).evaluate("club", "player");
+const evaluate = (f: Fixture, context?: { competition?: string }) =>
+  new DbMatchdayEligibilityChecker(dbWith(f)).evaluate("club", "player", context);
 
 describe("DbMatchdayEligibilityChecker", () => {
-  it("passes a healthy active player but reports unchecked rules", async () => {
+  it("passes a healthy active player with all sources readable", async () => {
     const r = await evaluate({});
     assert.equal(r.eligible, true);
     assert.deepEqual(r.blockers, []);
-    assert.ok(r.unchecked.includes("competition_registration"));
+    assert.deepEqual(r.unchecked, []);
+  });
+
+  it("reports unchecked sources when module tables are missing", async () => {
+    const r = await evaluate({
+      missingTables: ["ctr_contracts", "ctr_work_permits"],
+    });
+    assert.ok(r.unchecked.includes("contract_and_work_permit"));
+    // Missing entitlement data must never read as verified.
+    assert.equal(r.eligible, true);
   });
 
   it("blocks a player with no squad record or a non-active status", async () => {
@@ -89,5 +139,93 @@ describe("DbMatchdayEligibilityChecker", () => {
     assert.equal(r.eligible, false);
     assert.equal(r.warnings.length, 1);
     assert.equal(r.blockers[0]?.source, "contracts");
+  });
+
+  it("a rejected competition registration blocks", async () => {
+    const r = await evaluate(
+      {
+        registrations: [
+          { status: "rejected", competition: "League" },
+        ],
+      },
+      { competition: "League" },
+    );
+    assert.equal(r.eligible, false);
+    assert.equal(r.blockers[0]?.code, "REGISTRATION_REJECTED");
+  });
+
+  it("a registered player passes; pending registration only warns", async () => {
+    const ok = await evaluate(
+      { registrations: [{ status: "registered", competition: "League" }] },
+      { competition: "League" },
+    );
+    assert.equal(ok.eligible, true);
+
+    const pending = await evaluate(
+      { registrations: [{ status: "submitted", competition: "League" }] },
+      { competition: "League" },
+    );
+    assert.equal(pending.eligible, true);
+    assert.equal(pending.warnings[0]?.code, "REGISTRATION_PENDING");
+  });
+
+  it("competition rules make missing registration/contract/permit mandatory", async () => {
+    const rules = [
+      { rule_key: "requires.player_registration", rule_data: null },
+      { rule_key: "requires.player_contract", rule_data: null },
+      { rule_key: "requires.work_permit", rule_data: null },
+    ];
+    const r = await evaluate({ rules }, { competition: "League" });
+    const codes = r.blockers.map((b) => b.code);
+    assert.ok(codes.includes("REGISTRATION_MISSING"));
+    assert.ok(codes.includes("CONTRACT_REQUIRED"));
+    assert.ok(codes.includes("WORK_PERMIT_REQUIRED"));
+    assert.equal(r.eligible, false);
+  });
+
+  it("rule_data required:false waives a mandatory check", async () => {
+    const rules = [
+      {
+        rule_key: "requires.player_contract",
+        rule_data: { required: false },
+      },
+    ];
+    const r = await evaluate({ rules }, { competition: "League" });
+    assert.ok(!r.blockers.some((b) => b.code === "CONTRACT_REQUIRED"));
+  });
+
+  it("an expired contract warns but does not block without a rule", async () => {
+    const r = await evaluate({
+      contracts: [
+        {
+          status: "active",
+          starts_on: "2020-01-01",
+          expires_on: "2020-12-31",
+        },
+      ],
+    });
+    assert.equal(r.eligible, true);
+    assert.ok(r.warnings.some((w) => w.code === "CONTRACT_LAPSED"));
+  });
+
+  it("a refused or expired work permit always blocks", async () => {
+    const refused = await evaluate({
+      permits: [{ status: "refused", expires_on: null }],
+    });
+    assert.equal(refused.eligible, false);
+    assert.equal(refused.blockers[0]?.code, "WORK_PERMIT_INVALID");
+
+    const expired = await evaluate({
+      permits: [{ status: "granted", expires_on: "2020-01-01" }],
+    });
+    assert.equal(expired.eligible, false);
+    assert.equal(expired.blockers[0]?.code, "WORK_PERMIT_INVALID");
+  });
+
+  it("a granted unexpired permit passes", async () => {
+    const r = await evaluate({
+      permits: [{ status: "granted", expires_on: "2999-01-01" }],
+    });
+    assert.ok(!r.blockers.some((b) => b.source === "contracts"));
   });
 });

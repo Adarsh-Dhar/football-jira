@@ -85,3 +85,22 @@ export async function createTestDatabase(
 
 export const CLUB_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 export const CLUB_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+/**
+ * Several modules enforce a composite FK into squad_players
+ * (club_id, id). Repository tests reference a fixed player id, so
+ * seed the squad row through the owner connection (RLS bypassed)
+ * before exercising the dependent repository.
+ */
+export async function ensureSquadPlayer(
+  t: TestDatabase,
+  clubId: string,
+  playerId: string,
+): Promise<void> {
+  await t.owner.query(
+    `INSERT INTO squad_players (id, club_id, full_name, status)
+     VALUES ($1, $2, 'Integration Test Player', 'active')
+     ON CONFLICT (id) DO NOTHING`,
+    [playerId, clubId],
+  );
+}

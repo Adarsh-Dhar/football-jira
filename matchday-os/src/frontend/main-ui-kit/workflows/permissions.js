@@ -10,6 +10,30 @@
 // strings mirror the backend Permission enum names; unknown or
 // missing roles simply hide the action.
 
+// Canonical action vocabulary, mirroring modules/shared/permissions
+// (PERMISSION_ACTIONS) and the backend requirePermission middleware.
+// The backend enforces every one of these; the UI only decides
+// whether to render the control.
+export const PERMISSION_ACTIONS = Object.freeze([
+  "view",
+  "create",
+  "update",
+  "approve",
+  "reject",
+  "publish",
+  "export",
+  "archive",
+  "confidential",
+]);
+
+// Actions that touch restricted domains (clinical records,
+// safeguarding cases, welfare, finance, employment). Backend
+// routes require an explicit confidential grant; the UI should
+// never render these surfaces to roles lacking the page gate.
+export const CONFIDENTIAL_ACTIONS = Object.freeze([
+  "confidential",
+]);
+
 export const CLUB_ROLES = {
   ADMIN: "admin",
   STAFF: "staff",

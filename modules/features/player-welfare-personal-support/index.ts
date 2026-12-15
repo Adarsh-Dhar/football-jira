@@ -12,9 +12,25 @@ import {
   errorHandler,
   notFound,
 } from "./middleware/index.ts";
+import {
+  confidentialFieldFilter,
+  registerSensitiveFields,
+} from "../../shared/permissions/index.ts";
+
+// Welfare case detail is confidential: summaries and narrative
+// fields only leave the backend for principals holding the
+// matching welfare.restricted.*.read grant.
+registerSensitiveFields("welfare", [
+  { field: "support_summary", cls: "welfare" },
+  { field: "summary", cls: "welfare" },
+  { field: "details", cls: "welfare" },
+  { field: "notes", cls: "welfare" },
+  { field: "case_notes", cls: "welfare" },
+]);
 
 const router = Router();
 
+router.use(confidentialFieldFilter("welfare"));
 router.use(routes);
 router.use(notFound);
 router.use(errorHandler);

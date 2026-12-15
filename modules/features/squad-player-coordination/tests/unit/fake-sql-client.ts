@@ -26,6 +26,16 @@ interface Tables {
   squad_event_outbox: Row[];
   squad_reference_data: Row[];
   processed_events: Row[];
+  // Read-only sources consulted by the shared eligibility engine.
+  elig_suspensions: Row[];
+  injury_injuries: Row[];
+  injury_clearances: Row[];
+  fixt_fixtures: Row[];
+  fixt_competitions: Row[];
+  comp_competition_rules: Row[];
+  ctr_registrations: Row[];
+  ctr_contracts: Row[];
+  ctr_work_permits: Row[];
 }
 
 let idCounter = 0;
@@ -51,6 +61,15 @@ const TABLE_NAMES = [
   "squad_event_outbox",
   "squad_reference_data",
   "processed_events",
+  "elig_suspensions",
+  "injury_injuries",
+  "injury_clearances",
+  "fixt_fixtures",
+  "fixt_competitions",
+  "comp_competition_rules",
+  "ctr_registrations",
+  "ctr_contracts",
+  "ctr_work_permits",
 ] as const;
 
 type TableName = (typeof TABLE_NAMES)[number];
@@ -75,6 +94,15 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
   },
   squad_reference_data: { club_id: null, active: true, sort_order: 0 },
   processed_events: {},
+  elig_suspensions: { status: "active" },
+  injury_injuries: { status: "reported" },
+  injury_clearances: {},
+  fixt_fixtures: { status: "scheduled" },
+  fixt_competitions: { status: "active" },
+  comp_competition_rules: { status: "active" },
+  ctr_registrations: { status: "pending" },
+  ctr_contracts: { status: "draft" },
+  ctr_work_permits: { status: "pending" },
 };
 
 export class FakeSqlClient implements SqlClient {
@@ -91,6 +119,15 @@ export class FakeSqlClient implements SqlClient {
     squad_event_outbox: [],
     squad_reference_data: [],
     processed_events: [],
+    elig_suspensions: [],
+    injury_injuries: [],
+    injury_clearances: [],
+    fixt_fixtures: [],
+    fixt_competitions: [],
+    comp_competition_rules: [],
+    ctr_registrations: [],
+    ctr_contracts: [],
+    ctr_work_permits: [],
   };
 
   /** Every statement executed, for assertions. */
@@ -122,6 +159,10 @@ export class FakeSqlClient implements SqlClient {
   private dispatch(sql: string, params: unknown[]) {
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return this.ok();
     if (sql === "SELECT 1") return this.ok([{ "?column?": 1 }]);
+    // Per-player eligibility advisory lock (no rows, just a lock).
+    if (sql.includes("pg_advisory_xact_lock")) {
+      return this.ok([{ pg_advisory_xact_lock: null }]);
+    }
 
     if (sql.startsWith("INSERT INTO ")) return this.insert(sql, params);
     if (sql.startsWith("UPDATE ")) return this.update(sql, params);
@@ -314,6 +355,84 @@ export class FakeSqlClient implements SqlClient {
       return this.ok(this.applyOrder(sql, rows).map((r) => ({ ...r })));
     }
 
+    // Open injuries with the player's latest clearance status -
+    // the shared eligibility engine's injury subquery.
+    const injuryMatch = sql.match(
+      /^SELECT .+ FROM injury_injuries \w+ WHERE (.+)$/,
+    );
+    if (injuryMatch) {
+      const injuries = this.filterRows(
+        "injury_injuries",
+        injuryMatch[1]!,
+        params,
+      );
+      return this.ok(
+        injuries.map((row) => {
+          const clearances = this.tables.injury_clearances
+            .filter(
+              (c) =>
+                c.club_id === row.club_id &&
+                c.injury_id === row.id,
+            )
+            .sort((a, b) =>
+              String(b.created_at ?? "").localeCompare(
+                String(a.created_at ?? ""),
+              ),
+            );
+          return {
+            id: row.id,
+            status: row.status,
+            clearance_status: clearances[0]?.status ?? null,
+          };
+        }),
+      );
+    }
+
+    // Fixture -> competition name resolution (LEFT JOIN shape).
+    if (
+      sql.includes("FROM fixt_fixtures") &&
+      sql.includes("LEFT JOIN fixt_competitions")
+    ) {
+      const fixture = this.tables.fixt_fixtures.find(
+        (row) =>
+          row.club_id === params[0] && row.id === params[1],
+      );
+      if (!fixture) return this.ok([]);
+      const competition = this.tables.fixt_competitions.find(
+        (row) =>
+          row.club_id === fixture.club_id &&
+          row.id === fixture.competition_id,
+      );
+      return this.ok([{ name: competition?.name ?? null }]);
+    }
+
+    // Generic projection for the shared eligibility sources:
+    // SELECT col1, col2::text, ... FROM t [alias] WHERE <conds>.
+    // WHERE fragments reuse evalCondition (AND of = $n, = 'lit',
+    // <>, >=, <=, ILIKE).
+    const generic = sql.match(
+      /^SELECT (.+?) FROM (\w+)(?:\s+\w+)?\s+WHERE (.+)$/,
+    );
+    if (
+      generic &&
+      generic[2] !== "injury_injuries" &&
+      this.tables[generic[2] as TableName]
+    ) {
+      const columns = parseSelectColumns(generic[1]!);
+      const rows = this.filterRows(
+        generic[2] as TableName,
+        generic[3]!,
+        params,
+      );
+      return this.ok(
+        this.applyOrder(sql, rows).map((row) => {
+          const out: Row = {};
+          for (const col of columns) out[col] = row[col];
+          return out;
+        }),
+      );
+    }
+
     throw new Error(`FakeSqlClient: unhandled SELECT: ${sql}`);
   }
 
@@ -395,4 +514,17 @@ export class FakeSqlClient implements SqlClient {
 
     throw new Error(`FakeSqlClient: unsupported condition: ${cond}`);
   }
+}
+
+/**
+ * Parse a SELECT list like "status, starts_on::text AS s" into
+ * output column names, stripping aliases/table prefixes/casts.
+ */
+function parseSelectColumns(list: string): string[] {
+  return list.split(",").map((part) => {
+    const m = part
+      .trim()
+      .match(/^(?:\w+\.)?(\w+)(?:::\w+)?(?:\s+AS\s+(\w+))?$/i);
+    return (m?.[2] ?? m?.[1] ?? part.trim()).toLowerCase();
+  });
 }

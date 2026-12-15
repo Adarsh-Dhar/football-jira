@@ -38,6 +38,12 @@ import {
   pgConfigFromEnv,
 } from "./shared/database/index.ts";
 import forgeIdentityRoutes from "./forge/club-identity-routes.ts";
+import { createSharedOperationsRouter } from "./shared/operations/router.ts";
+import {
+  authenticate as sharedAuthenticate,
+  requireClubContext as sharedRequireClubContext,
+  requirePermission as sharedRequirePermission,
+} from "./features/squad-player-coordination/middleware/index.ts";
 import aiFootballOperationsIntelligence, {
   configureAiopsAccess,
   createAiopsJobSystem,
@@ -318,6 +324,22 @@ app.get("/health", async (_req, res) => {
 // and admin club rename. All require a verified Forge Invocation
 // Token; club provisioning identity always comes from the token.
 app.use("/forge", forgeIdentityRoutes);
+
+// Shared club operations (tasks, calendar, notifications,
+// documents, audit) - one implementation for every department.
+// Reuses the squad module's configured auth middleware; the
+// verifier/permission checkers were wired by dev-auth above.
+if (database) {
+  app.use(
+    "/shared",
+    createSharedOperationsRouter({
+      authenticate: sharedAuthenticate,
+      requireClubContext: sharedRequireClubContext,
+      requirePermission: sharedRequirePermission,
+      dbFactory: () => database.factory(),
+    }),
+  );
+}
 
 app.use("/modules/academy-youth-development", academyYouthDevelopment);
 app.use("/modules/ai-football-operations-intelligence", aiFootballOperationsIntelligence);

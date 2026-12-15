@@ -11,6 +11,7 @@ import {
   CLUB_B,
   SKIP_REASON,
   createTestDatabase,
+  ensureSquadPlayer,
   hasTestDatabase,
   type TestDatabase,
 } from "../../../../db/tests/helpers.ts";
@@ -49,6 +50,11 @@ describe("suspension-player-eligibility-management repositories (real Postgres)"
       statementTimeoutMs: 15_000,
       idleInTransactionTimeoutMs: 15_000,
     });
+    await ensureSquadPlayer(
+      t,
+      CLUB_A,
+      "00000000-0000-4000-8000-5e039910d669",
+    );
   });
 
   after(async () => {

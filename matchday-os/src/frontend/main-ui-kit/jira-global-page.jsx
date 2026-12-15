@@ -880,6 +880,21 @@ const App = () => {
     setStatus("Switching club…");
     setActiveClub(club);
     setActiveClubId(club.clubId);
+    // Persist the selection server-side so the backend's active-club
+    // principal (roles/permissions) matches on the next request.
+    // Requests still carry x-club-id, but the persisted selection is
+    // what authorises them.
+    try {
+      const context = await apiRequest("/forge/club/active", {
+        method: "POST",
+        body: { clubId: club.clubId },
+      });
+      if (context?.clubs) {
+        setBootstrap((current) => ({ ...(current || {}), ...context }));
+      }
+    } catch (error) {
+      setStatus(`Club switched locally; server-side selection failed: ${normaliseError(error)}`);
+    }
     void refreshDashboard(club.clubId);
   }
 
@@ -977,6 +992,38 @@ const App = () => {
         {nextStatus === "active" ? "Enable" : "Disable"}
       </Button>
     );
+  }
+
+  /** Accept a pending club invitation while already provisioned. */
+  async function joinInvitedClub(invitation) {
+    setLinking(true);
+    setLinkError("");
+    try {
+      const context = await apiRequest("/forge/claim-club", {
+        method: "POST",
+        skipClubContext: true,
+        body: {
+          clubId: invitation.clubId,
+          invitationId: invitation.invitationId,
+        },
+      });
+      setBootstrap(context);
+      const memberships = context.clubs || [];
+      const club =
+        memberships.find((item) => item.clubId === context.activeClubId) ||
+        memberships.find((item) => item.clubId === invitation.clubId) ||
+        memberships[0];
+      if (club) {
+        setActiveClub(club);
+        setActiveClubId(club.clubId);
+        await refreshDashboard(club.clubId);
+      }
+      setStatus(`Joined ${invitation.clubName}.`);
+    } catch (error) {
+      setLinkError(normaliseError(error));
+    } finally {
+      setLinking(false);
+    }
   }
 
   async function claimClub() {
@@ -1836,6 +1883,26 @@ const App = () => {
               onChange={(option) => {
                 const club = bootstrap.clubs.find((item) => item.clubId === option?.value);
                 if (club) switchClub(club);
+              }}
+            />
+          </Inline>
+        ) : null}
+
+        {(bootstrap?.directory || []).length ? (
+          <Inline alignBlock="center" space="space.100">
+            <Label labelFor="join-club-select">Club invitations</Label>
+            <Select
+              id="join-club-select"
+              value={{ label: "Join an invited club", value: "" }}
+              options={(bootstrap.directory || []).map((invitation) => ({
+                label: `${invitation.clubName} (${(invitation.roles || []).join(", ")})`,
+                value: invitation.clubId,
+              }))}
+              onChange={(option) => {
+                const invitation = (bootstrap.directory || []).find(
+                  (item) => item.clubId === option?.value,
+                );
+                if (invitation) void joinInvitedClub(invitation);
               }}
             />
           </Inline>

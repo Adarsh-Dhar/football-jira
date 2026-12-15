@@ -2,6 +2,7 @@
 // Wires a token verifier + allow-all permission check into every module (each module has its own copy of the auth middleware).
 import type { AuthPrincipal } from "./features/injury-management-rehabilitation/middleware/authenticate.ts";
 import { verifyForgePrincipal } from "./forge/forge-principal.ts";
+import { hasPermission } from "./shared/permissions/index.ts";
 
 import * as m0 from "./features/academy-youth-development/middleware/index.ts";
 import * as m1 from "./features/ai-football-operations-intelligence/middleware/index.ts";
@@ -82,11 +83,9 @@ for (const module of mods) {
       auth: AuthPrincipal,
       permission: string,
     ) => {
-      const permissions = auth.permissions ?? [];
-      return (
-        permissions.includes("*") ||
-        permissions.includes(permission)
-      );
+      // Shared matcher: exact grants, "*", and prefix wildcards
+      // like "squad.*" all work, so role bundles stay compact.
+      return hasPermission(auth.permissions, permission);
     },
   );
 
@@ -95,10 +94,13 @@ for (const module of mods) {
       auth: AuthPrincipal,
       clubId: string,
     ) => {
-      return (
-        auth.clubId === clubId ||
-        (auth.clubIds ?? []).includes(clubId)
-      );
+      // Roles and permissions on the principal belong to the
+      // persisted ACTIVE club selection only. Letting a request
+      // target any other membership via x-club-id would apply the
+      // wrong club's grants, so the requested club must be the
+      // active one. Switching clubs goes through
+      // POST /forge/club/active first.
+      return auth.clubId === clubId;
     },
   );
 }

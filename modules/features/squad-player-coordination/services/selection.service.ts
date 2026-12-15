@@ -1,11 +1,11 @@
 import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import { withTransaction } from "../../academy-youth-development/database/index.ts";
 import {
   SquadSelectionRepository,
   toSquadSelection,
 } from "../repositories/selection.repository.ts";
 import { SquadPlayerRepository } from "../repositories/player.repository.ts";
-import { SquadAvailabilityRepository } from "../repositories/availability.repository.ts";
 import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
 import {
   selectionNotFound,
@@ -17,10 +17,14 @@ import {
 } from "../errors/index.ts";
 import { createSelectionEvent } from "../events/index.ts";
 import {
+  DbMatchdayEligibilityChecker,
+  acquireEligibilityLock,
+} from "../../../shared/eligibility/matchday-eligibility.ts";
+import type { MatchdayEligibilityChecker } from "../../../shared/eligibility/matchday-eligibility.ts";
+import {
   SELECTION_STATUSES,
   SELECTION_STATUS_TRANSITIONS,
   SELECTION_TYPES,
-  UNSELECTABLE_AVAILABILITY,
   domainEventMeta,
   isValidTransition,
   paginatedResult,
@@ -45,39 +49,21 @@ export interface UpdateSquadSelectionInput {
 export class SquadSelectionService {
   private readonly selections: SquadSelectionRepository;
   private readonly players: SquadPlayerRepository;
-  private readonly availability: SquadAvailabilityRepository;
 
-  constructor(private readonly db: SqlClient) {
+  constructor(
+    private readonly db: SqlClient,
+    private readonly eligibility: MatchdayEligibilityChecker =
+      new DbMatchdayEligibilityChecker(db),
+  ) {
     this.selections = new SquadSelectionRepository(db);
     this.players = new SquadPlayerRepository(db);
-    this.availability = new SquadAvailabilityRepository(db);
   }
 
-  /**
-   * Selection constraints: the player's current authorised
-   * availability (fed by injury, suspension/eligibility and
-   * contracts events) must not be 'unavailable'. 'restricted'
-   * signals are allowed but surfaced on the selection payload.
-   */
-  private async selectionBlockReason(
-    clubId: string,
-    playerId: string,
-  ): Promise<string | null> {
-    // Combine every source's current record: any single blocking
-    // restriction (injury OR suspension OR contracts) blocks.
-    const current = await this.availability.listCurrentForPlayer(
-      clubId,
-      playerId,
-    );
-    const blocking = current.find((row) =>
-      UNSELECTABLE_AVAILABILITY.includes(
-        row.availability_status as never,
-      ),
-    );
-    if (blocking) {
-      return blocking.availability_status;
-    }
-    return null;
+  /** Checker bound to the transaction when the default DB checker is in use. */
+  private txEligibility(tx: SqlClient): MatchdayEligibilityChecker {
+    return this.eligibility instanceof DbMatchdayEligibilityChecker
+      ? new DbMatchdayEligibilityChecker(tx)
+      : this.eligibility;
   }
 
   async list(clubId: string, query: SquadSelectionListQuery) {
@@ -119,72 +105,88 @@ export class SquadSelectionService {
     input: CreateSquadSelectionInput,
     correlationId?: string,
   ) {
-    const player = await this.players.findById(clubId, input.playerId);
-    if (!player) {
-      throw selectionPlayerNotFound(input.playerId);
-    }
-    if (player.status !== "active") {
-      throw selectionPlayerUnavailable({
-        playerId: player.id,
-        status: player.status,
-      });
-    }
+    // Eligibility evaluation and the insert run in ONE transaction
+    // under a per-player advisory lock, so a restriction committed
+    // by another module between the check and the write is either
+    // seen by the check or blocked until this transaction commits.
+    return withTransaction(this.db, async (tx) => {
+      const players = new SquadPlayerRepository(tx);
+      const selections = new SquadSelectionRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const eligibility = this.txEligibility(tx);
 
-    if (input.selectionType !== undefined) {
-      if (
-        !SELECTION_TYPES.includes(input.selectionType as never)
-      ) {
-        throw invalidInput(
-          `Unknown selection type: ${input.selectionType}`,
-        );
+      await acquireEligibilityLock(tx, clubId, input.playerId);
+
+      const player = await players.findById(clubId, input.playerId);
+      if (!player) {
+        throw selectionPlayerNotFound(input.playerId);
       }
-    }
+      if (player.status !== "active") {
+        throw selectionPlayerUnavailable({
+          playerId: player.id,
+          status: player.status,
+        });
+      }
 
-    const blocked = await this.selectionBlockReason(
-      clubId,
-      input.playerId,
-    );
-    if (blocked) {
-      throw selectionPlayerUnavailable({
-        playerId: input.playerId,
-        availabilityStatus: blocked,
-      });
-    }
+      if (input.selectionType !== undefined) {
+        if (
+          !SELECTION_TYPES.includes(input.selectionType as never)
+        ) {
+          throw invalidInput(
+            `Unknown selection type: ${input.selectionType}`,
+          );
+        }
+      }
 
-    const duplicate = await this.selections.findByFixtureAndPlayer(
-      clubId,
-      input.fixtureId,
-      input.playerId,
-    );
-    if (duplicate) {
-      throw selectionDuplicate({
+      const result = await eligibility.evaluate(
+        clubId,
+        input.playerId,
+        { fixtureId: input.fixtureId },
+      );
+      if (!result.eligible) {
+        throw selectionPlayerUnavailable({
+          playerId: input.playerId,
+          blockers: result.blockers,
+          warnings: result.warnings,
+          unchecked: result.unchecked,
+        });
+      }
+
+      const duplicate = await selections.findByFixtureAndPlayer(
+        clubId,
+        input.fixtureId,
+        input.playerId,
+      );
+      if (duplicate) {
+        throw selectionDuplicate({
+          fixtureId: input.fixtureId,
+          playerId: input.playerId,
+        });
+      }
+
+      const selection = await selections.create({
+        clubId,
         fixtureId: input.fixtureId,
         playerId: input.playerId,
+        selectionType: input.selectionType,
       });
-    }
 
-    const selection = await this.selections.create({
-      clubId,
-      fixtureId: input.fixtureId,
-      playerId: input.playerId,
-      selectionType: input.selectionType,
-    });
-
-    await new EventOutboxWriter(this.db).append(
-      createSelectionEvent(
-        "proposed",
-        toSquadSelection(selection),
-        domainEventMeta(
-          clubId,
-          actorId,
-          "selection",
-          selection.id,
-          correlationId,
+      await outbox.append(
+        createSelectionEvent(
+          "proposed",
+          toSquadSelection(selection),
+          domainEventMeta(
+            clubId,
+            actorId,
+            "selection",
+            selection.id,
+            correlationId,
+          ),
         ),
-      ),
-    );
+      );
 
-    return toSquadSelection(selection);
+      return toSquadSelection(selection);
+    });
   }
 
   /** Only proposed selections may be edited. */
@@ -244,71 +246,79 @@ export class SquadSelectionService {
     selectionId: string,
     correlationId?: string,
   ) {
-    const existing = await this.selections.findById(
-      clubId,
-      selectionId,
-    );
-    if (!existing) {
-      throw selectionNotFound(selectionId);
-    }
-    if (existing.status !== "proposed") {
-      throw selectionInvalidStatus({
-        from: existing.status,
-        to: "confirmed",
-      });
-    }
+    return withTransaction(this.db, async (tx) => {
+      const selections = new SquadSelectionRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const eligibility = this.txEligibility(tx);
 
-    // Re-check availability at approval time: the player may
-    // have become unavailable since the selection was proposed.
-    const blocked = await this.selectionBlockReason(
-      clubId,
-      existing.player_id,
-    );
-    if (blocked) {
-      throw selectionPlayerUnavailable({
-        selectionId,
-        playerId: existing.player_id,
-        availabilityStatus: blocked,
-      });
-    }
+      const existing = await selections.findById(clubId, selectionId);
+      if (!existing) {
+        throw selectionNotFound(selectionId);
+      }
+      if (existing.status !== "proposed") {
+        throw selectionInvalidStatus({
+          from: existing.status,
+          to: "confirmed",
+        });
+      }
 
-    if (
-      !isValidTransition(
-        SELECTION_STATUS_TRANSITIONS,
-        existing.status,
-        "confirmed",
-      )
-    ) {
-      throw selectionInvalidStatus({
-        from: existing.status,
-        to: "confirmed",
-      });
-    }
-
-    const updated = await this.selections.update(
-      clubId,
-      selectionId,
-      { status: "confirmed" },
-    );
-    if (!updated) {
-      throw selectionNotFound(selectionId);
-    }
-
-    await new EventOutboxWriter(this.db).append(
-      createSelectionEvent(
-        "confirmed",
-        toSquadSelection(updated),
-        domainEventMeta(
-          clubId,
-          actorId,
-          "selection",
+      // Re-check eligibility at approval time under the per-player
+      // lock: the player may have been injured, suspended, had a
+      // registration rejected or a contract lapse since proposal.
+      await acquireEligibilityLock(tx, clubId, existing.player_id);
+      const result = await eligibility.evaluate(
+        clubId,
+        existing.player_id,
+        { fixtureId: existing.fixture_id },
+      );
+      if (!result.eligible) {
+        throw selectionPlayerUnavailable({
           selectionId,
-          correlationId,
-        ),
-      ),
-    );
+          playerId: existing.player_id,
+          blockers: result.blockers,
+          warnings: result.warnings,
+          unchecked: result.unchecked,
+        });
+      }
 
-    return toSquadSelection(updated);
+      if (
+        !isValidTransition(
+          SELECTION_STATUS_TRANSITIONS,
+          existing.status,
+          "confirmed",
+        )
+      ) {
+        throw selectionInvalidStatus({
+          from: existing.status,
+          to: "confirmed",
+        });
+      }
+
+      const updated = await selections.update(
+        clubId,
+        selectionId,
+        { status: "confirmed" },
+      );
+      if (!updated) {
+        throw selectionNotFound(selectionId);
+      }
+
+      await outbox.append(
+        createSelectionEvent(
+          "confirmed",
+          toSquadSelection(updated),
+          domainEventMeta(
+            clubId,
+            actorId,
+            "selection",
+            selectionId,
+            correlationId,
+          ),
+        ),
+      );
+
+      return toSquadSelection(updated);
+    });
   }
 
   async reject(

@@ -7,7 +7,10 @@ import type {
   ConsumedEvent,
   PromotedPayload,
 } from "../../squad-player-coordination/events/consumer-helpers.ts";
-import { claimEvent } from "../../squad-player-coordination/events/consumer-helpers.ts";
+import {
+  claimEvent,
+  ensureFirstTeamPlayer,
+} from "../../squad-player-coordination/events/consumer-helpers.ts";
 import { ContractsPromotionService } from "../services/promotion.service.ts";
 
 const CONSUMER = "contracts-transfers-registration";
@@ -27,6 +30,8 @@ export function contractsPromotionHandler(
     if (!playerId) return;
 
     if (!(await claimEvent(db, CONSUMER, consumed))) return;
+
+    await ensureFirstTeamPlayer(db, event.clubId, playerId);
 
     const promotedOn = (payload.promotedAt ?? event.occurredAt)
       .slice(0, 10);

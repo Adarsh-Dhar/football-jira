@@ -10,6 +10,9 @@
 // creates an invitation bound to the invitee's Atlassian account id,
 // and /forge/claim-club redeems it atomically. Creating a NEW club
 // stays self-service, and its creator becomes that club's admin.
+// One Atlassian account may hold memberships in MANY clubs; exactly
+// one is the persisted active selection, switched via
+// POST /forge/club/active.
 import { randomUUID } from "node:crypto";
 
 import { Router } from "express";
@@ -113,7 +116,8 @@ async function listAccessRows(
     WHERE installation_id = $1
       AND cloud_id = $2
       AND atlassian_account_id = $3
-    ORDER BY created_at
+      AND revoked_at IS NULL
+    ORDER BY is_active DESC, created_at
     `,
     [
       identity.installationId,
@@ -186,23 +190,23 @@ async function bootstrapPayload(
     activeClubId: active?.club_ref ?? null,
     roles: active?.roles ?? [],
     clubs,
-    // Clubs that have invited this account. Only meaningful while
-    // needsProvisioning is true. Kept under the `directory` key (same
-    // { clubId, clubName } shape) so existing clients keep working.
+    // Clubs that have invited this account and not yet been
+    // redeemed. Kept under the `directory` key (same
+    // { clubId, clubName } shape) so existing clients keep working;
+    // it is populated for provisioned users too so they can accept
+    // invitations to additional clubs.
     directory:
-      clubs.length === 0
-        ? await Promise.all(
-            (await listPendingInvitations(identity)).map(
-              async (invitation) => ({
-                invitationId: invitation.id,
-                clubId: invitation.club_ref,
-                clubName: await clubName(invitation.club_ref),
-                roles: invitation.roles,
-                expiresAt: invitation.expires_at,
-              }),
-            ),
-          )
-        : [],
+      await Promise.all(
+        (await listPendingInvitations(identity)).map(
+          async (invitation) => ({
+            invitationId: invitation.id,
+            clubId: invitation.club_ref,
+            clubName: await clubName(invitation.club_ref),
+            roles: invitation.roles,
+            expiresAt: invitation.expires_at,
+          }),
+        ),
+      ),
   };
 }
 
@@ -237,6 +241,10 @@ async function insertAccessRow(
   permissions: string[],
 ): Promise<void> {
   const db = await getDatabaseClient();
+  // is_active is computed, not assumed: the FIRST live membership
+  // becomes the active selection; later ones stay inactive until the
+  // user switches. ON CONFLICT revives a previously revoked row
+  // (re-invitation after revocation) without duplicating it.
   await db.query(
     `
     INSERT INTO platform_forge_user_access (
@@ -248,7 +256,23 @@ async function insertAccessRow(
       roles,
       permissions,
       is_active
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, true)
+    )
+    SELECT $1, $2, $3, $4, $5, $6, $7,
+      NOT EXISTS (
+        SELECT 1
+        FROM platform_forge_user_access a
+        WHERE a.installation_id = $1
+          AND a.cloud_id = $2
+          AND a.atlassian_account_id = $3
+          AND a.is_active
+          AND a.revoked_at IS NULL
+      )
+    ON CONFLICT (installation_id, atlassian_account_id, club_ref)
+    DO UPDATE SET
+      roles = EXCLUDED.roles,
+      permissions = EXCLUDED.permissions,
+      revoked_at = NULL,
+      updated_at = now()
     `,
     [
       identity.installationId,
@@ -309,8 +333,23 @@ async function redeemInvitation(
       permissions,
       is_active
     )
-    SELECT $1, $2, $3, $6::uuid, club_ref, roles, permissions, true
+    SELECT $1, $2, $3, $6::uuid, club_ref, roles, permissions,
+      NOT EXISTS (
+        SELECT 1
+        FROM platform_forge_user_access a
+        WHERE a.installation_id = $1
+          AND a.cloud_id = $2
+          AND a.atlassian_account_id = $3
+          AND a.is_active
+          AND a.revoked_at IS NULL
+      )
     FROM invitation
+    ON CONFLICT (installation_id, atlassian_account_id, club_ref)
+    DO UPDATE SET
+      roles = EXCLUDED.roles,
+      permissions = EXCLUDED.permissions,
+      revoked_at = NULL,
+      updated_at = now()
     RETURNING club_ref
     `,
     [
@@ -347,16 +386,10 @@ router.post("/claim-club", async (req, res) => {
     const identity = await requireIdentity(req, res);
     if (!identity) return;
 
-    const existing = (await listAccessRows(identity)).some(
-      (row) => row.is_active,
-    );
-    if (existing) {
-      res.status(409).json({
-        error: "This Atlassian account is already linked to a club",
-      });
-      return;
-    }
-
+    // Accounts may belong to MANY clubs. Joining an existing club
+    // still requires a pending invitation; creating a new club is
+    // always self-service. Duplicate membership for the same
+    // account+club is impossible (primary key + upsert).
     const db = await getDatabaseClient();
     const body = (req.body ?? {}) as {
       clubId?: unknown;
@@ -810,6 +843,401 @@ router.delete("/club/invitations/:id", async (req, res) => {
   } catch (error) {
     console.error("[forge] revoke invitation failed", error);
     res.status(500).json({ error: "Invitation request failed" });
+  }
+});
+
+// POST /forge/club/active - persist the caller's active club
+// selection. The target must be a live membership of the verified
+// account; the UPDATE is a single statement so the "exactly one
+// active club" invariant can never be observed half-applied.
+router.post("/club/active", async (req, res) => {
+  try {
+    const identity = await requireIdentity(req, res);
+    if (!identity) return;
+
+    const body = (req.body ?? {}) as { clubId?: unknown };
+    const clubId =
+      typeof body.clubId === "string" ? body.clubId.trim() : "";
+    if (!isUuidString(clubId)) {
+      res.status(400).json({ error: "A valid clubId is required" });
+      return;
+    }
+
+    const db = await getDatabaseClient();
+    const result = await db.query<{ club_ref: string }>(
+      `
+      WITH target AS (
+        SELECT 1
+        FROM platform_forge_user_access
+        WHERE installation_id = $1
+          AND cloud_id = $2
+          AND atlassian_account_id = $3
+          AND club_ref = $4::uuid
+          AND revoked_at IS NULL
+      )
+      UPDATE platform_forge_user_access f
+      SET is_active = (f.club_ref = $4::uuid),
+          updated_at = now()
+      FROM target
+      WHERE f.installation_id = $1
+        AND f.cloud_id = $2
+        AND f.atlassian_account_id = $3
+        AND f.revoked_at IS NULL
+      RETURNING f.club_ref
+      `,
+      [
+        identity.installationId,
+        identity.cloudId,
+        identity.accountId,
+        clubId,
+      ],
+    );
+
+    if (result.rows.length === 0) {
+      res.status(403).json({
+        error: "No membership exists for this club",
+      });
+      return;
+    }
+
+    res.status(200).json(await bootstrapPayload(identity));
+  } catch (error) {
+    console.error("[forge] switch club failed", error);
+    res.status(500).json({ error: "Club switch failed" });
+  }
+});
+
+interface MemberRow {
+  atlassian_account_id: string;
+  internal_user_id: string;
+  roles: string[] | null;
+  permissions: string[] | null;
+  is_active: boolean;
+  created_at: string | Date;
+}
+
+function memberIsFullAdmin(row: MemberRow): boolean {
+  const roles = row.roles ?? [];
+  const permissions = row.permissions ?? [];
+  return (
+    roles.includes(ADMIN_ROLE) ||
+    permissions.includes("*") ||
+    permissions.includes("forge.club.manage")
+  );
+}
+
+// GET /forge/club/members - every live membership of the caller's
+// active club. Club administrators only.
+router.get("/club/members", async (req, res) => {
+  try {
+    const ctx = await requireClubAdmin(req, res);
+    if (!ctx) return;
+
+    const db = await getDatabaseClient();
+    const result = await db.query<MemberRow>(
+      `
+      SELECT atlassian_account_id, internal_user_id, roles,
+             permissions, is_active, created_at
+      FROM platform_forge_user_access
+      WHERE club_ref = $1
+        AND installation_id = $2
+        AND cloud_id = $3
+        AND revoked_at IS NULL
+      ORDER BY created_at
+      `,
+      [
+        ctx.membership.clubId,
+        ctx.identity.installationId,
+        ctx.identity.cloudId,
+      ],
+    );
+
+    res.status(200).json({
+      members: result.rows.map((row) => ({
+        accountId: row.atlassian_account_id,
+        userId: row.internal_user_id,
+        roles: row.roles ?? [],
+        permissions: row.permissions ?? [],
+        isActive: row.is_active,
+        joinedAt: row.created_at,
+      })),
+    });
+  } catch (error) {
+    console.error("[forge] list members failed", error);
+    res.status(500).json({ error: "Member request failed" });
+  }
+});
+
+function parseRoleGrant(
+  body: { roles?: unknown; permissions?: unknown },
+): { roles: string[]; permissions: string[] } | null {
+  const roles = Array.isArray(body.roles) ? body.roles : null;
+  const permissions = Array.isArray(body.permissions)
+    ? body.permissions
+    : null;
+  if (
+    !roles ||
+    roles.length === 0 ||
+    roles.length > 10 ||
+    (permissions?.length ?? 0) > 100 ||
+    !roles.every((r) => typeof r === "string" && ROLE_RE.test(r)) ||
+    !(permissions ?? []).every(
+      (p) => typeof p === "string" && PERMISSION_RE.test(p),
+    )
+  ) {
+    return null;
+  }
+  return { roles: roles as string[], permissions: (permissions ?? []) as string[] };
+}
+
+// PATCH /forge/club/members/:accountId - change a member's roles and
+// permissions. Administrators cannot escalate beyond their own
+// grants, and a club can never be left without a full administrator.
+router.patch("/club/members/:accountId", async (req, res) => {
+  try {
+    const ctx = await requireClubAdmin(req, res);
+    if (!ctx) return;
+    const { identity, membership } = ctx;
+
+    const accountId = String(req.params.accountId ?? "");
+    if (!ACCOUNT_ID_RE.test(accountId)) {
+      res.status(400).json({ error: "Invalid Atlassian accountId" });
+      return;
+    }
+
+    const body = (req.body ?? {}) as {
+      roles?: unknown;
+      permissions?: unknown;
+    };
+    const grant = parseRoleGrant(body);
+    if (!grant) {
+      res.status(400).json({
+        error:
+          "At least one valid role is required; roles/permissions are malformed",
+      });
+      return;
+    }
+
+    const grantsAdmin =
+      grant.roles.includes(ADMIN_ROLE) ||
+      grant.permissions.includes("*");
+    if (grantsAdmin && !holdsFullAdmin(membership)) {
+      res.status(403).json({
+        error: "Only a full administrator can grant administrator access",
+      });
+      return;
+    }
+
+    const db = await getDatabaseClient();
+    const target = await db.query<MemberRow>(
+      `
+      SELECT atlassian_account_id, internal_user_id, roles,
+             permissions, is_active, created_at
+      FROM platform_forge_user_access
+      WHERE club_ref = $1
+        AND installation_id = $2
+        AND cloud_id = $3
+        AND atlassian_account_id = $4
+        AND revoked_at IS NULL
+      `,
+      [
+        membership.clubId,
+        identity.installationId,
+        identity.cloudId,
+        accountId,
+      ],
+    );
+    const targetRow = target.rows[0];
+    if (!targetRow) {
+      res.status(404).json({ error: "Member not found" });
+      return;
+    }
+
+    // Non-full-admins may not modify a full administrator's row.
+    if (memberIsFullAdmin(targetRow) && !holdsFullAdmin(membership)) {
+      res.status(403).json({
+        error: "Only a full administrator can modify an administrator",
+      });
+      return;
+    }
+
+    // Demoting the last full administrator would lock the club out.
+    const demotesAdmin =
+      memberIsFullAdmin(targetRow) &&
+      !grant.roles.includes(ADMIN_ROLE) &&
+      !grant.permissions.includes("*");
+    if (demotesAdmin) {
+      const others = await db.query<{ count: string }>(
+        `
+        SELECT count(*)::text AS count
+        FROM platform_forge_user_access
+        WHERE club_ref = $1
+          AND installation_id = $2
+          AND cloud_id = $3
+          AND revoked_at IS NULL
+          AND atlassian_account_id <> $4
+          AND (
+            roles @> ARRAY['admin']::text[]
+            OR permissions @> ARRAY['*']::text[]
+          )
+        `,
+        [
+          membership.clubId,
+          identity.installationId,
+          identity.cloudId,
+          accountId,
+        ],
+      );
+      if (Number(others.rows[0]?.count ?? "0") === 0) {
+        res.status(409).json({
+          error: "Cannot remove the club's last full administrator",
+        });
+        return;
+      }
+    }
+
+    const updated = await db.query<MemberRow>(
+      `
+      UPDATE platform_forge_user_access
+      SET roles = $5, permissions = $6, updated_at = now()
+      WHERE club_ref = $1
+        AND installation_id = $2
+        AND cloud_id = $3
+        AND atlassian_account_id = $4
+        AND revoked_at IS NULL
+      RETURNING atlassian_account_id, internal_user_id, roles,
+                permissions, is_active, created_at
+      `,
+      [
+        membership.clubId,
+        identity.installationId,
+        identity.cloudId,
+        accountId,
+        grant.roles,
+        grant.permissions,
+      ],
+    );
+
+    const row = updated.rows[0]!;
+    res.status(200).json({
+      member: {
+        accountId: row.atlassian_account_id,
+        userId: row.internal_user_id,
+        roles: row.roles ?? [],
+        permissions: row.permissions ?? [],
+        isActive: row.is_active,
+        joinedAt: row.created_at,
+      },
+    });
+  } catch (error) {
+    console.error("[forge] update member failed", error);
+    res.status(500).json({ error: "Member update failed" });
+  }
+});
+
+// DELETE /forge/club/members/:accountId - revoke a membership. The
+// row is kept (revoked_at) so history survives; the user loses all
+// access to this club immediately. A user cannot revoke themselves,
+// and the last full administrator cannot be removed.
+router.delete("/club/members/:accountId", async (req, res) => {
+  try {
+    const ctx = await requireClubAdmin(req, res);
+    if (!ctx) return;
+    const { identity, membership } = ctx;
+
+    const accountId = String(req.params.accountId ?? "");
+    if (!ACCOUNT_ID_RE.test(accountId)) {
+      res.status(400).json({ error: "Invalid Atlassian accountId" });
+      return;
+    }
+    if (accountId === identity.accountId) {
+      res.status(400).json({
+        error: "You cannot revoke your own membership",
+      });
+      return;
+    }
+
+    const db = await getDatabaseClient();
+    const target = await db.query<MemberRow>(
+      `
+      SELECT atlassian_account_id, internal_user_id, roles,
+             permissions, is_active, created_at
+      FROM platform_forge_user_access
+      WHERE club_ref = $1
+        AND installation_id = $2
+        AND cloud_id = $3
+        AND atlassian_account_id = $4
+        AND revoked_at IS NULL
+      `,
+      [
+        membership.clubId,
+        identity.installationId,
+        identity.cloudId,
+        accountId,
+      ],
+    );
+    const targetRow = target.rows[0];
+    if (!targetRow) {
+      res.status(404).json({ error: "Member not found" });
+      return;
+    }
+    if (memberIsFullAdmin(targetRow) && !holdsFullAdmin(membership)) {
+      res.status(403).json({
+        error: "Only a full administrator can revoke an administrator",
+      });
+      return;
+    }
+    if (memberIsFullAdmin(targetRow)) {
+      const others = await db.query<{ count: string }>(
+        `
+        SELECT count(*)::text AS count
+        FROM platform_forge_user_access
+        WHERE club_ref = $1
+          AND installation_id = $2
+          AND cloud_id = $3
+          AND revoked_at IS NULL
+          AND atlassian_account_id <> $4
+          AND (
+            roles @> ARRAY['admin']::text[]
+            OR permissions @> ARRAY['*']::text[]
+          )
+        `,
+        [
+          membership.clubId,
+          identity.installationId,
+          identity.cloudId,
+          accountId,
+        ],
+      );
+      if (Number(others.rows[0]?.count ?? "0") === 0) {
+        res.status(409).json({
+          error: "Cannot remove the club's last full administrator",
+        });
+        return;
+      }
+    }
+
+    await db.query(
+      `
+      UPDATE platform_forge_user_access
+      SET is_active = false, revoked_at = now(), updated_at = now()
+      WHERE club_ref = $1
+        AND installation_id = $2
+        AND cloud_id = $3
+        AND atlassian_account_id = $4
+        AND revoked_at IS NULL
+      `,
+      [
+        membership.clubId,
+        identity.installationId,
+        identity.cloudId,
+        accountId,
+      ],
+    );
+    res.status(200).json({ revoked: true });
+  } catch (error) {
+    console.error("[forge] revoke member failed", error);
+    res.status(500).json({ error: "Member revocation failed" });
   }
 });
 
