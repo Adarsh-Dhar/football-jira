@@ -161,6 +161,21 @@ export class MatchdaySquadRepository {
     };
   }
 
+  /** Every squad row for one fixture - used by team-sheet finalisation. */
+  async listByFixture(
+    clubId: string,
+    fixtureId: string,
+  ): Promise<MatchdaySquadRow[]> {
+    const result = await this.db.query<MatchdaySquadRow>(
+      `SELECT s.* FROM fixt_matchday_squads s
+       WHERE s.club_id = $1 AND s.fixture_id = $2
+       ORDER BY s.created_at
+       LIMIT $3 OFFSET $4`,
+      [clubId, fixtureId, 1000, 0],
+    );
+    return result.rows;
+  }
+
   async update(
     clubId: string,
     selectionId: string,

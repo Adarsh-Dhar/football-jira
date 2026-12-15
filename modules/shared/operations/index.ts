@@ -20,6 +20,8 @@ export type {
 } from "./services.ts";
 export {
   SharedApprovalService,
+  requestDomainApproval,
+  resolveDomainApproval,
   APPROVAL_STATUS_TRANSITIONS,
   APPROVAL_STATUSES,
 } from "./approvals.ts";

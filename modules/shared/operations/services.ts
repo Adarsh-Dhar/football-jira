@@ -54,6 +54,9 @@ export function invalidTransition(from: string, to: string): SharedOpsError {
   );
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Statuses that still count as "unfinished" for dependency checks. */
 const UNFINISHED: readonly TaskStatus[] = ["open", "in_progress", "blocked"];
 
@@ -96,6 +99,114 @@ function toTask(r: Record<string, unknown>): SharedTask {
 
 export class SharedTaskService {
   constructor(private readonly db: SqlClient) {}
+
+  /**
+   * Club membership lives in platform_forge_user_access: an active
+   * row for (club_ref, internal_user_id) means the user may hold
+   * club work. Task assignees must be members so work is never
+   * assigned to someone who cannot see it.
+   */
+  private async assertClubMember(
+    clubId: string,
+    userId: string,
+  ): Promise<void> {
+    if (!UUID_RE.test(userId)) {
+      throw new SharedOpsError("Assignee id is not a valid user id", 400);
+    }
+    const r = await this.db.query<{ "?column?": number }>(
+      `SELECT 1 AS "?column?"
+         FROM platform_forge_user_access
+        WHERE club_ref = $1 AND internal_user_id = $2 AND is_active
+        LIMIT 1`,
+      [clubId, userId],
+    );
+    if (r.rows.length === 0) {
+      throw new SharedOpsError(
+        "Assignee is not an active member of this club",
+        400,
+      );
+    }
+  }
+
+  /** Active club members that tasks can be assigned to. */
+  async listMembers(
+    clubId: string,
+  ): Promise<{ userId: string; accountId: string | null; roles: string[] }[]> {
+    const r = await this.db.query<{
+      user_id: string;
+      atlassian_account_id: string | null;
+      roles: string[] | null;
+    }>(
+      `SELECT DISTINCT ON (internal_user_id)
+              internal_user_id AS user_id,
+              atlassian_account_id,
+              roles
+         FROM platform_forge_user_access
+        WHERE club_ref = $1 AND is_active
+        ORDER BY internal_user_id, updated_at DESC`,
+      [clubId],
+    );
+    return r.rows.map((row) => ({
+      userId: String(row.user_id),
+      accountId: row.atlassian_account_id ?? null,
+      roles: row.roles ?? [],
+    }));
+  }
+
+  /**
+   * Overdue escalation sweep: every unfinished task whose due date
+   * has passed is escalated once - priority lifted to at least
+   * 'high', overdue_escalated_at stamped, and the assignee (or the
+   * creator when unassigned) notified. Called by the shared relay
+   * tick; idempotent via the escalation marker.
+   */
+  async escalateOverdue(clubId: string): Promise<number> {
+    const overdue = await this.db.query<Record<string, unknown>>(
+      `SELECT * FROM shared_tasks
+        WHERE club_id = $1
+          AND status IN ('open', 'in_progress', 'blocked')
+          AND due_on IS NOT NULL
+          AND due_on < CURRENT_DATE
+          AND overdue_escalated_at IS NULL`,
+      [clubId],
+    );
+    let escalated = 0;
+    for (const row of overdue.rows) {
+      const task = toTask(row);
+      await this.db.query(
+        `UPDATE shared_tasks
+            SET priority = CASE WHEN priority IN ('low', 'normal')
+                                THEN 'high' ELSE priority END,
+                overdue_escalated_at = now(),
+                updated_at = now()
+          WHERE club_id = $1 AND id = $2`,
+        [clubId, task.id],
+      );
+      const recipient =
+        task.assigneeUserId ??
+        (row.created_by_user_id as string | null) ??
+        null;
+      if (recipient) {
+        await this.db.query(
+          `INSERT INTO shared_notifications
+             (club_id, recipient_user_id, type, title, body, link,
+              channel, delivered_at, source_module, source_ref)
+           VALUES ($1,$2,'task.overdue',$3,$4,$5,'in_app',now(),
+                   'shared-tasks',$6)`,
+          [
+            clubId,
+            recipient,
+            `Task overdue: ${task.title}`,
+            `Was due ${task.dueOn}`,
+            `/ops/tasks/${task.id}`,
+            task.id,
+          ],
+        );
+      }
+      escalated += 1;
+    }
+    return escalated;
+  }
 
   async list(
     clubId: string,
@@ -227,6 +338,9 @@ export class SharedTaskService {
   ): Promise<SharedTask> {
     const dependsOn = input.dependsOn ?? [];
     await this.assertValidDependencies(clubId, null, dependsOn);
+    if (input.assigneeUserId) {
+      await this.assertClubMember(clubId, input.assigneeUserId);
+    }
     const r = await this.db.query<Record<string, unknown>>(
       `INSERT INTO shared_tasks
          (club_id, title, description, priority, assignee_user_id,
@@ -274,6 +388,8 @@ export class SharedTaskService {
            priority = COALESCE($6, priority),
            due_on = CASE WHEN $7::boolean THEN $8::date ELSE due_on END,
            depends_on = COALESCE($9::uuid[], depends_on),
+           overdue_escalated_at = CASE
+             WHEN $10::boolean THEN NULL ELSE overdue_escalated_at END,
            updated_at = now()
        WHERE club_id = $1 AND id = $2
        RETURNING *`,
@@ -287,6 +403,7 @@ export class SharedTaskService {
         fields.dueOn !== undefined,
         fields.dueOn ?? null,
         fields.dependsOn ?? null,
+        fields.dueOn !== undefined,
       ],
     );
     return r.rows[0] ? toTask(r.rows[0]) : null;
@@ -298,6 +415,9 @@ export class SharedTaskService {
     taskId: string,
     assigneeUserId: string | null,
   ): Promise<SharedTask | null> {
+    if (assigneeUserId) {
+      await this.assertClubMember(clubId, assigneeUserId);
+    }
     const r = await this.db.query<Record<string, unknown>>(
       `UPDATE shared_tasks
        SET assignee_user_id = $3, updated_at = now()
@@ -350,6 +470,12 @@ export interface SharedCalendarEvent {
   sourceModule: string | null;
   sourceRef: string | null;
   status: string;
+  /**
+   * True when this row is one occurrence of a recurring series.
+   * `id` always refers to the series/event row - edits and
+   * cancellation apply to the whole series.
+   */
+  recurring?: boolean;
 }
 
 function toCalendarEvent(r: Record<string, unknown>): SharedCalendarEvent {
@@ -378,22 +504,100 @@ export function isValidRecurrenceRule(rule: string): boolean {
 export class SharedCalendarService {
   constructor(private readonly db: SqlClient) {}
 
-  /** Events overlapping [from, to). */
+  /**
+   * Events overlapping [from, to). Recurring series are expanded
+   * into their occurrences inside the window (capped per series)
+   * so the calendar shows every session, not just the series head.
+   * `filter.eventType`/`filter.sourceModule` narrow the result.
+   */
   async listBetween(
     clubId: string,
     from: string,
     to: string,
+    filter: { eventType?: string; sourceModule?: string } = {},
   ): Promise<SharedCalendarEvent[]> {
+    const conditions = [
+      "club_id = $1",
+      "starts_at < $3::timestamptz",
+      "(ends_at IS NULL OR ends_at > $2::timestamptz OR recurrence_rule IS NOT NULL)",
+      "status <> 'cancelled'",
+    ];
+    const params: unknown[] = [clubId, from, to];
+    if (filter.eventType) {
+      params.push(filter.eventType);
+      conditions.push(`event_type = $${params.length}`);
+    }
+    if (filter.sourceModule) {
+      params.push(filter.sourceModule);
+      conditions.push(`source_module = $${params.length}`);
+    }
     const r = await this.db.query<Record<string, unknown>>(
       `SELECT * FROM shared_calendar_events
-       WHERE club_id = $1
-         AND starts_at < $3::timestamptz
-         AND (ends_at IS NULL OR ends_at > $2::timestamptz)
-         AND status <> 'cancelled'
+       WHERE ${conditions.join(" AND ")}
        ORDER BY starts_at`,
-      [clubId, from, to],
+      params,
     );
-    return r.rows.map(toCalendarEvent);
+    const fromMs = Date.parse(from);
+    const toMs = Date.parse(to);
+    const out: SharedCalendarEvent[] = [];
+    for (const row of r.rows) {
+      const event = toCalendarEvent(row);
+      if (!event.recurrenceRule) {
+        out.push(event);
+        continue;
+      }
+      for (const occurrence of this.expandRecurrence(event, fromMs, toMs)) {
+        out.push(occurrence);
+      }
+    }
+    out.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+    return out;
+  }
+
+  /**
+   * Expand a recurring event into occurrences overlapping
+   * [fromMs, toMs). Supports the accepted RRULE subset
+   * (FREQ=DAILY|WEEKLY;INTERVAL=n). Capped at 200 occurrences per
+   * series per query to bound result size.
+   */
+  private expandRecurrence(
+    event: SharedCalendarEvent,
+    fromMs: number,
+    toMs: number,
+  ): SharedCalendarEvent[] {
+    const rule = event.recurrenceRule!.toUpperCase();
+    const freq = rule.includes("FREQ=WEEKLY") ? 7 : 1;
+    const intervalMatch = /INTERVAL=(\d+)/.exec(rule);
+    const interval = intervalMatch ? Number(intervalMatch[1]) : 1;
+    const stepDays = freq * interval;
+    const durationMs = event.endsAt
+      ? Date.parse(event.endsAt) - Date.parse(event.startsAt)
+      : 0;
+
+    const occurrences: SharedCalendarEvent[] = [];
+    let cursor = Date.parse(event.startsAt);
+    // Series that started long ago still produce occurrences inside
+    // the window; jump forward instead of iterating from the head.
+    if (cursor + stepDays * 86400_000 < fromMs) {
+      const steps = Math.floor((fromMs - cursor) / (stepDays * 86400_000));
+      cursor += steps * stepDays * 86400_000;
+    }
+    for (let i = 0; i < 200 && cursor < toMs; i += 1) {
+      const start = new Date(cursor);
+      const end = durationMs > 0 ? new Date(cursor + durationMs) : null;
+      // An occurrence overlaps the window when it starts before `to`
+      // and (has no end or ends after `from`).
+      if (cursor < toMs && (end === null || end.getTime() > fromMs)) {
+        occurrences.push({
+          ...event,
+          startsAt: start.toISOString(),
+          endsAt: end ? end.toISOString() : null,
+          recurring: true,
+        });
+      }
+      cursor += stepDays * 86400_000;
+    }
+    return occurrences;
   }
 
   async create(
@@ -701,6 +905,15 @@ export class SharedNotificationService {
  */
 export interface SharedDocumentStorage {
   createDownloadUrl(input: { key: string; expiresInSeconds?: number }): Promise<string>;
+  /**
+   * Optional write path. When absent, upload endpoints report 503
+   * while register/download keep working for externally-stored keys.
+   */
+  putObject?(input: {
+    key: string;
+    body: Buffer;
+    contentType: string;
+  }): Promise<void>;
 }
 
 export interface SharedDocument {
@@ -714,7 +927,11 @@ export interface SharedDocument {
   classification: string;
   version: number;
   parentDocumentId: string | null;
+  /** Family root id; null on pre-migration rows means "self". */
+  rootDocumentId?: string | null;
   metadata: Record<string, unknown> | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 /** Public shape: everything except the raw storage key. */
@@ -728,8 +945,37 @@ function toSharedDocument(row: Record<string, unknown>): SharedDocument {
     classification: String(row.classification),
     version: Number(row.version ?? 1),
     parentDocumentId: (row.parent_document_id as string) ?? null,
+    rootDocumentId: (row.root_document_id as string) ?? null,
     metadata: (row.metadata as Record<string, unknown>) ?? null,
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
   };
+}
+
+export const DOCUMENT_CLASSIFICATIONS = [
+  "public",
+  "internal",
+  "confidential",
+  "restricted",
+] as const;
+export type DocumentClassification = (typeof DOCUMENT_CLASSIFICATIONS)[number];
+
+function assertClassification(value: string | undefined): void {
+  if (
+    value !== undefined &&
+    !DOCUMENT_CLASSIFICATIONS.includes(value as DocumentClassification)
+  ) {
+    throw new SharedOpsError(
+      `Unknown document classification: ${value}`,
+      400,
+    );
+  }
+}
+
+/** Filesystem-safe object key segment from a user-supplied name. */
+function safeFileName(name: string): string {
+  const cleaned = name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
+  return cleaned || "file";
 }
 
 export class SharedDocumentService {
@@ -738,19 +984,113 @@ export class SharedDocumentService {
     private readonly storage?: SharedDocumentStorage,
   ) {}
 
+  /**
+   * Store bytes through the configured storage port and register
+   * the document row atomically enough for club ops: the object is
+   * written first, then the register row points at its key. A
+   * failed register leaves an orphan object (acceptable; storage
+   * lifecycle policies reap unreferenced keys).
+   */
+  async upload(
+    clubId: string,
+    input: {
+      title: string;
+      category?: string;
+      classification?: string;
+      fileName: string;
+      contentType?: string;
+      body: Uint8Array;
+      uploadedByUserId?: string;
+      metadata?: Record<string, unknown>;
+    },
+  ): Promise<SharedDocument> {
+    const put = this.storage?.putObject;
+    if (!put) {
+      throw new SharedOpsError("Document upload is not configured", 503);
+    }
+    assertClassification(input.classification);
+    const contentType = input.contentType || "application/octet-stream";
+    const key = `clubs/${clubId}/documents/${crypto.randomUUID()}/${safeFileName(input.fileName)}`;
+    await put.call(this.storage, {
+      key,
+      body: Buffer.from(input.body),
+      contentType,
+    });
+    return this.register(clubId, {
+      title: input.title,
+      category: input.category,
+      classification: input.classification,
+      storageKey: key,
+      contentType,
+      sizeBytes: input.body.byteLength,
+      uploadedByUserId: input.uploadedByUserId,
+      metadata: input.metadata,
+    });
+  }
+
+  /** Upload a new version of an existing document. */
+  async uploadVersion(
+    clubId: string,
+    documentId: string,
+    input: {
+      fileName: string;
+      contentType?: string;
+      body: Uint8Array;
+      uploadedByUserId?: string;
+      metadata?: Record<string, unknown>;
+    },
+  ): Promise<SharedDocument | null> {
+    const put = this.storage?.putObject;
+    if (!put) {
+      throw new SharedOpsError("Document upload is not configured", 503);
+    }
+    const parent = await this.findHead(clubId, documentId);
+    if (!parent) return null;
+    const contentType = input.contentType || parent.contentType || "application/octet-stream";
+    const key = `clubs/${clubId}/documents/${crypto.randomUUID()}/${safeFileName(input.fileName)}`;
+    await put.call(this.storage, {
+      key,
+      body: Buffer.from(input.body),
+      contentType,
+    });
+    return this.createVersion(clubId, parent.id, {
+      storageKey: key,
+      contentType,
+      sizeBytes: input.body.byteLength,
+      uploadedByUserId: input.uploadedByUserId,
+      metadata: input.metadata,
+    });
+  }
+
+  /**
+   * Register view: only the head (latest) version of each document
+   * family. Superseded versions stay reachable through
+   * listVersions and direct download by id.
+   */
   async list(
     clubId: string,
-    filter: { category?: string } = {},
+    filter: { category?: string; classification?: string } = {},
   ): Promise<SharedDocument[]> {
     const params: unknown[] = [clubId];
-    let where = "club_id = $1";
+    const conditions = [
+      "d.club_id = $1",
+      // Head = no other row in the same club points at it as parent.
+      "NOT EXISTS (SELECT 1 FROM shared_documents c" +
+        " WHERE c.club_id = d.club_id" +
+        " AND c.parent_document_id = d.id)",
+    ];
     if (filter.category) {
       params.push(filter.category);
-      where += ` AND category = $${params.length}`;
+      conditions.push(`d.category = $${params.length}`);
+    }
+    if (filter.classification) {
+      params.push(filter.classification);
+      conditions.push(`d.classification = $${params.length}`);
     }
     const r = await this.db.query<Record<string, unknown>>(
-      `SELECT * FROM shared_documents WHERE ${where}
-       ORDER BY created_at DESC`,
+      `SELECT d.* FROM shared_documents d
+       WHERE ${conditions.join(" AND ")}
+       ORDER BY d.created_at DESC`,
       params,
     );
     return r.rows.map(toSharedDocument);
@@ -776,6 +1116,89 @@ export class SharedDocumentService {
     const row = r.rows[0];
     if (!row) return null;
     return { ...toSharedDocument(row), storageKey: String(row.storage_key) };
+  }
+
+  /**
+   * Resolve any version row to the current head of its family
+   * (highest version number). Returns null when the document does
+   * not exist in this club.
+   */
+  private async findHead(
+    clubId: string,
+    documentId: string,
+  ): Promise<(SharedDocument & { storageKey: string }) | null> {
+    const doc = await this.findWithKey(clubId, documentId);
+    if (!doc) return null;
+    const root = doc.rootDocumentId ?? doc.id;
+    const r = await this.db.query<Record<string, unknown>>(
+      `SELECT * FROM shared_documents
+       WHERE club_id = $1
+         AND COALESCE(root_document_id, id) = $2
+       ORDER BY version DESC
+       LIMIT 1`,
+      [clubId, root],
+    );
+    const row = r.rows[0];
+    if (!row) return doc;
+    return { ...toSharedDocument(row), storageKey: String(row.storage_key) };
+  }
+
+  /**
+   * Full version history of a document family, oldest first.
+   * Accepts any version id; resolves to the family root.
+   */
+  async listVersions(
+    clubId: string,
+    documentId: string,
+  ): Promise<SharedDocument[]> {
+    const doc = await this.get(clubId, documentId);
+    if (!doc) return [];
+    const root = doc.rootDocumentId ?? doc.id;
+    const r = await this.db.query<Record<string, unknown>>(
+      `SELECT * FROM shared_documents
+       WHERE club_id = $1
+         AND COALESCE(root_document_id, id) = $2
+       ORDER BY version ASC`,
+      [clubId, root],
+    );
+    return r.rows.map(toSharedDocument);
+  }
+
+  /**
+   * Update register metadata on the head version of a family:
+   * title, category and classification controls. Storage fields
+   * are immutable - content changes go through createVersion.
+   */
+  async update(
+    clubId: string,
+    documentId: string,
+    fields: {
+      title?: string;
+      category?: string | null;
+      classification?: string;
+    },
+  ): Promise<SharedDocument | null> {
+    assertClassification(fields.classification);
+    const head = await this.findHead(clubId, documentId);
+    if (!head) return null;
+    const r = await this.db.query<Record<string, unknown>>(
+      `UPDATE shared_documents
+       SET title = COALESCE($3, title),
+           category = CASE WHEN $4::boolean THEN $5 ELSE category END,
+           classification = COALESCE($6, classification),
+           updated_at = now()
+       WHERE club_id = $1 AND id = $2
+       RETURNING *`,
+      [
+        clubId,
+        head.id,
+        fields.title ?? null,
+        fields.category !== undefined,
+        fields.category ?? null,
+        fields.classification ?? null,
+      ],
+    );
+    return r.rows[0] ? toSharedDocument(r.rows[0]) : null;
   }
 
   /**
@@ -810,6 +1233,7 @@ export class SharedDocumentService {
       metadata?: Record<string, unknown>;
     },
   ): Promise<SharedDocument> {
+    assertClassification(input.classification);
     const r = await this.db.query<Record<string, unknown>>(
       `INSERT INTO shared_documents
          (club_id, title, category, storage_key, content_type,
@@ -854,8 +1278,8 @@ export class SharedDocumentService {
       `INSERT INTO shared_documents
          (club_id, title, category, storage_key, content_type,
           size_bytes, classification, uploaded_by_user_id, metadata,
-          version, parent_document_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11)
+          version, parent_document_id, root_document_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12)
        RETURNING *`,
       [
         clubId,
@@ -869,6 +1293,7 @@ export class SharedDocumentService {
         input.metadata ? JSON.stringify(input.metadata) : JSON.stringify(parent.metadata ?? {}),
         parent.version + 1,
         parent.id,
+        parent.rootDocumentId ?? parent.id,
       ],
     );
     return toSharedDocument(r.rows[0]!);

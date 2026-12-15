@@ -19,6 +19,12 @@ import {
   paginatedResult,
   sameInstant,
 } from "../utils/index.ts";
+import { createCalendarProvider } from "../integrations/factory.ts";
+import { NoopCalendarProvider } from "../integrations/calendar/noop-calendar.provider.ts";
+import type {
+  CalendarProvider,
+  CalendarSessionEvent,
+} from "../integrations/calendar/session-calendar.provider.ts";
 
 export interface SessionListQuery {
   status?: string;
@@ -46,8 +52,41 @@ export interface UpdateSessionInput {
 export class SessionService {
   private readonly sessions: SessionRepository;
 
-  constructor(private readonly db: SqlClient) {
+  constructor(
+    private readonly db: SqlClient,
+    private readonly calendar: CalendarProvider = new NoopCalendarProvider(),
+  ) {
     this.sessions = new SessionRepository(db);
+  }
+
+  /**
+   * Best-effort external calendar sync. Session flows must never
+   * fail because a calendar provider is degraded or unconfigured,
+   * so errors are swallowed here (provider health is reported
+   * separately through checkIntegrationsHealth).
+   */
+  private async syncCalendar(
+    session: ReturnType<typeof toSession>,
+  ): Promise<void> {
+    try {
+      if (session.status === "cancelled") {
+        await this.calendar.removeSession(session.id);
+        return;
+      }
+      const start = session.startTime
+        ? `${session.sessionDate ?? ""}T${session.startTime}:00`
+        : (session.sessionDate ?? new Date().toISOString().slice(0, 10));
+      const event: CalendarSessionEvent = {
+        externalId: session.id,
+        title: `Training: ${session.title}`,
+        start,
+        location: session.location ?? undefined,
+        description: session.focus ?? undefined,
+      };
+      await this.calendar.upsertSession(event);
+    } catch {
+      // Integration absence must not break session workflows.
+    }
   }
 
   async list(clubId: string, query: SessionListQuery) {
@@ -98,7 +137,9 @@ export class SessionService {
       ),
     );
 
-    return toSession(session);
+    const view = toSession(session);
+    await this.syncCalendar(view);
+    return view;
   }
 
   async update(
@@ -172,10 +213,14 @@ export class SessionService {
       );
     }
 
+    await this.syncCalendar(view);
     return view;
   }
 }
 
 export async function getSessionService(): Promise<SessionService> {
-  return new SessionService(await getDatabaseClient());
+  return new SessionService(
+    await getDatabaseClient(),
+    createCalendarProvider(),
+  );
 }

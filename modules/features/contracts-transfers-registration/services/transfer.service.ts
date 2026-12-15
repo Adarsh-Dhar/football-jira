@@ -20,6 +20,10 @@ import {
   isValidTransition,
   paginatedResult,
 } from "../utils/index.ts";
+import {
+  requestDomainApproval,
+  resolveDomainApproval,
+} from "../../../shared/operations/index.ts";
 
 export interface TransferListQuery {
   status?: string;
@@ -120,6 +124,26 @@ export class TransferService {
           domainEventMeta(clubId, actorId, "transfer", row.id, correlationId),
         ),
       );
+
+      // Transfers start in 'negotiating' and need board sign-off -
+      // raise the shared approval.
+      await requestDomainApproval(tx, {
+        clubId,
+        title: `Transfer: ${input.title}`,
+        description: [
+          input.direction ? `Direction: ${input.direction}` : null,
+          input.otherClub ? `Other club: ${input.otherClub}` : null,
+        ].filter(Boolean).join(" · ") || undefined,
+        payload: {
+          playerId: input.playerId ?? null,
+          direction: input.direction ?? null,
+          otherClub: input.otherClub ?? null,
+          windowId: input.windowId ?? null,
+        },
+        sourceModule: "contracts",
+        sourceRef: `transfer:${row.id}`,
+        requestedByUserId: actorId,
+      });
       return row;
     });
 
@@ -290,6 +314,14 @@ export class TransferService {
           ),
         ),
       );
+
+      await resolveDomainApproval(tx, {
+        clubId,
+        sourceModule: "contracts",
+        sourceRef: `transfer:${transferId}`,
+        decision: "approved",
+        actorUserId: actorId,
+      });
       return row;
     });
 

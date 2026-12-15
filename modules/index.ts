@@ -303,6 +303,9 @@ if (database) {
 // verify the exact payload DocuSign sent.
 app.use(
   express.json({
+    // Shared document uploads travel as base64 inside JSON bodies;
+    // 10mb covers the service's 8 MiB decoded cap plus overhead.
+    limit: "10mb",
     verify: (req, _res, buf) => {
       (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
     },
@@ -355,6 +358,24 @@ if (database) {
           return new LocalDiskStorageClient().createDownloadUrl({
             key,
             expiresInSeconds,
+          });
+        },
+        putObject: async ({ key, body, contentType }) => {
+          const { createAcademyIntegrations } = await import(
+            "./features/academy-youth-development/integrations/factory.ts"
+          );
+          const s3 = createAcademyIntegrations().storage;
+          if (s3?.putObject) {
+            await s3.putObject({ key, body, contentType });
+            return;
+          }
+          const { LocalDiskStorageClient } = await import(
+            "./features/academy-youth-development/integrations/documents/storage/local-storage.client.ts"
+          );
+          await new LocalDiskStorageClient().putObject({
+            key,
+            body,
+            contentType,
           });
         },
       },
@@ -580,6 +601,7 @@ outboxRelayTimer?.unref();
 // app.club_id, on the same club set as the job scheduler.
 let sharedRelayRuntime: {
   relay: { runOnce(clubId: string): Promise<unknown> };
+  db: Awaited<ReturnType<typeof import("./features/academy-youth-development/database/index.ts").getDatabaseClient>>;
 } | null = null;
 let sharedRelayRunning = false;
 
@@ -599,12 +621,21 @@ const sharedEventRelayTimer =
             const db = await getDatabaseClient();
             sharedRelayRuntime = {
               relay: createSharedEventRuntime(db).relay,
+              db,
             };
           }
           for (const clubId of await clubIdResolver()) {
-            await runWithClubContext(clubId, () =>
-              sharedRelayRuntime!.relay.runOnce(clubId),
-            );
+            await runWithClubContext(clubId, async () => {
+              await sharedRelayRuntime!.relay.runOnce(clubId);
+              // Overdue task escalation rides the same per-club
+              // tick: unfinished tasks past their due date are
+              // escalated once (priority lift + notification).
+              const { SharedTaskService } = await import(
+                "./shared/operations/services.ts"
+              );
+              await new SharedTaskService(sharedRelayRuntime!.db)
+                .escalateOverdue(clubId);
+            });
           }
         } catch (error) {
           console.error("Shared event relay tick failed:", error);

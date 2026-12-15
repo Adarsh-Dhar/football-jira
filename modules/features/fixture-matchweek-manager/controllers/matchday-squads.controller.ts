@@ -5,6 +5,7 @@ import { getMatchdaySquadService } from "../services/index.ts";
 import type {
   CreateMatchdaySquadInput,
   MatchdaySquadListQuery,
+  SaveTeamSheetInput,
   UpdateMatchdaySquadInput,
 } from "../services/index.ts";
 
@@ -85,5 +86,39 @@ export const controller = {
       req.requestId,
     );
     res.json({ data: selection });
+  },
+
+  async getTeamSheet(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getMatchdaySquadService();
+    const sheet = await service.getTeamSheet(
+      clubId,
+      req.query.fixtureId as string,
+    );
+    res.json({ data: sheet });
+  },
+
+  async saveTeamSheet(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getMatchdaySquadService();
+    const sheet = await service.saveTeamSheet(
+      clubId,
+      actorId,
+      req.body as SaveTeamSheetInput,
+      req.requestId,
+    );
+    res.json({ data: sheet });
+  },
+
+  async finalizeTeamSheet(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getMatchdaySquadService();
+    const result = await service.finalizeTeamSheet(
+      clubId,
+      actorId,
+      (req.body as { fixtureId: string }).fixtureId,
+      req.requestId,
+    );
+    res.json({ data: result });
   },
 };

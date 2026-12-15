@@ -12,6 +12,10 @@ import {
 import { invalidInput } from "../errors/index.ts";
 import { createAppealsEvent, appealsEventNames } from "../events/index.ts";
 import {
+  requestDomainApproval,
+  resolveDomainApproval,
+} from "../../../shared/operations/index.ts";
+import {
   APPEALS_STATUSES,
   APPEALS_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -92,6 +96,17 @@ export class AppealsService {
           domainEventMeta(clubId, actorId, "appeals", row.id, correlationId),
         ),
       );
+
+      // Appeals are submitted for a disciplinary-panel decision.
+      await requestDomainApproval(tx, {
+        clubId,
+        title: `Appeal against sanction ${input.sanctionId}`,
+        description: input.grounds,
+        payload: { sanctionId: input.sanctionId },
+        sourceModule: "discipline",
+        sourceRef: `appeal:${row.id}`,
+        requestedByUserId: actorId,
+      });
       return row;
     });
 
@@ -176,7 +191,7 @@ export class AppealsService {
 
     return toAppeals(updated);
   }
-  /** approve -> submitted */
+  /** approve -> overturned (appeal granted) */
   async approve(
     clubId: string,
     actorId: string | undefined,
@@ -187,11 +202,11 @@ export class AppealsService {
       clubId,
       actorId,
       appealsId,
-      "submitted",
+      "overturned",
       correlationId,
     );
   }
-  /** reject -> submitted */
+  /** reject -> upheld (sanction stands) */
   async reject(
     clubId: string,
     actorId: string | undefined,
@@ -202,7 +217,7 @@ export class AppealsService {
       clubId,
       actorId,
       appealsId,
-      "submitted",
+      "upheld",
       correlationId,
     );
   }
@@ -254,6 +269,16 @@ export class AppealsService {
           ),
         ),
       );
+
+      if (targetStatus === "overturned" || targetStatus === "upheld") {
+        await resolveDomainApproval(tx, {
+          clubId,
+          sourceModule: "discipline",
+          sourceRef: `appeal:${appealsId}`,
+          decision: targetStatus === "overturned" ? "approved" : "rejected",
+          actorUserId: actorId,
+        });
+      }
       return row;
     });
 

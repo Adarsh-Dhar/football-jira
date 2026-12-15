@@ -321,4 +321,203 @@ describe("MatchdaySquadService", () => {
       },
     );
   });
+
+  // -------------------------------------------- team sheet ------
+
+  const PLAYER_B = "22222222-2222-4222-8222-222222222222";
+
+  function seedCompetitionFixture(db: FakeSqlClient) {
+    db.seed("fixt_competitions", [
+      {
+        id: "comp-1",
+        club_id: CLUB,
+        name: "League One",
+        season: "2025/26",
+        competition_type: "league",
+        status: "active",
+        created_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+    seedFixture(db, { competition_id: "comp-1" });
+    // Low squad-size bounds so two players satisfy the competition
+    // rule instead of the football defaults.
+    db.seed("comp_competition_rules", [
+      {
+        id: "rule-1",
+        club_id: CLUB,
+        competition: "League One",
+        competition_id: "comp-1",
+        rule_key: "squad.size",
+        version: "1",
+        rule_data: { min: 2, max: 30 },
+        status: "active",
+        created_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+  }
+
+  async function seedTwoPlayers(
+    service: MatchdaySquadService,
+    db: FakeSqlClient,
+  ) {
+    const a = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER,
+      role: "GK",
+    });
+    const b = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER_B,
+      role: "ST",
+    });
+    return { a, b };
+  }
+
+  it("saves and reloads a team sheet formation", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    const service = new MatchdaySquadService(db, checker());
+
+    const sheet = await service.saveTeamSheet(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      formation: "4-4-2",
+      starterCount: 11,
+    });
+    assert.equal(sheet.formation, "4-4-2");
+    assert.equal(sheet.starterCount, 11);
+    assert.equal(sheet.status, "draft");
+
+    const loaded = await service.getTeamSheet(CLUB, "fx-1");
+    assert.equal(loaded?.formation, "4-4-2");
+  });
+
+  it("finalizes a complete team sheet and locks the squad", async () => {
+    const db = new FakeSqlClient();
+    seedCompetitionFixture(db);
+    const service = new MatchdaySquadService(db, checker());
+    const { a, b } = await seedTwoPlayers(service, db);
+
+    await service.saveTeamSheet(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      formation: "test",
+      starterCount: 2,
+    });
+
+    const result = await service.finalizeTeamSheet(CLUB, "approver-1", "fx-1");
+    assert.equal(result.squadSize, 2);
+    assert.equal(result.approved, 2);
+    assert.equal(result.teamSheet.status, "locked");
+
+    const rows = db.tables.fixt_matchday_squads;
+    assert.ok(rows.every((r) => r.approval_status === "approved"));
+    assert.ok(
+      db
+        .outboxEvents()
+        .some((e) => e.event_type === "fixt.matchday_team_sheet.finalised"),
+    );
+
+    // A locked sheet freezes the squad: new selections are rejected.
+    await assert.rejects(
+      () =>
+        service.create(CLUB, "user-1", {
+          fixtureId: "fx-1",
+          playerId: "33333333-3333-4333-8333-333333333333",
+        }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code ===
+          FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_INVALID_TRANSITION,
+    );
+    // And already-approved rows can no longer be re-approved.
+    await assert.rejects(
+      () => service.approve(CLUB, "approver-1", a.id),
+      HttpError,
+    );
+    void b;
+  });
+
+  it("rejects finalization when formation slots are unfilled", async () => {
+    const db = new FakeSqlClient();
+    seedCompetitionFixture(db);
+    const service = new MatchdaySquadService(db, checker());
+    await seedTwoPlayers(service, db);
+
+    await service.saveTeamSheet(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      formation: "test",
+      starterCount: 3,
+    });
+
+    await assert.rejects(
+      () => service.finalizeTeamSheet(CLUB, "approver-1", "fx-1"),
+      HttpError,
+    );
+    assert.equal(
+      db.tables.fixt_matchday_team_sheets[0]?.status,
+      "draft",
+    );
+  });
+
+  it("rejects finalization below the competition squad minimum", async () => {
+    const db = new FakeSqlClient();
+    seedCompetitionFixture(db);
+    // Raise the minimum above the two seeded players.
+    db.tables.comp_competition_rules[0]!.rule_data = { min: 5, max: 30 };
+    const service = new MatchdaySquadService(db, checker());
+    await seedTwoPlayers(service, db);
+
+    await service.saveTeamSheet(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      formation: "test",
+      starterCount: 2,
+    });
+
+    await assert.rejects(
+      () => service.finalizeTeamSheet(CLUB, "approver-1", "fx-1"),
+      HttpError,
+    );
+  });
+
+  it("rejects finalization when a player is no longer eligible", async () => {
+    const db = new FakeSqlClient();
+    seedCompetitionFixture(db);
+    const blocked: Record<string, MatchdayEligibility["blockers"]> = {};
+    const service = new MatchdaySquadService(db, checker(blocked));
+    await seedTwoPlayers(service, db);
+
+    await service.saveTeamSheet(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      formation: "test",
+      starterCount: 2,
+    });
+
+    blocked[PLAYER_B] = [
+      {
+        code: "ACTIVE_SUSPENSION",
+        severity: "blocker",
+        source: "suspension",
+        message: "Serving an active suspension.",
+      },
+    ];
+
+    await assert.rejects(
+      () => service.finalizeTeamSheet(CLUB, "approver-1", "fx-1"),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code === FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE,
+    );
+    // Nothing was approved and the sheet stays a draft.
+    assert.ok(
+      db
+        .tables.fixt_matchday_squads.every(
+          (r) => r.approval_status === "pending",
+        ),
+    );
+    assert.equal(
+      db.tables.fixt_matchday_team_sheets[0]?.status,
+      "draft",
+    );
+  });
 });

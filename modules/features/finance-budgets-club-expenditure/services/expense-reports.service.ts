@@ -12,6 +12,10 @@ import {
 import { invalidInput } from "../errors/index.ts";
 import { createExpenseReportsEvent, expenseReportsEventNames } from "../events/index.ts";
 import {
+  requestDomainApproval,
+  resolveDomainApproval,
+} from "../../../shared/operations/index.ts";
+import {
   EXPENSE_REPORTS_STATUSES,
   EXPENSE_REPORTS_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -163,6 +167,17 @@ export class ExpenseReportsService {
             { ...meta, causationId: meta.correlationId },
           ),
         );
+        if (fields.status === "submitted") {
+          await requestDomainApproval(tx, {
+            clubId,
+            title: `Expense report: ${mapped.title ?? expense_reportsId}`,
+            description: mapped.total != null ? `Total: ${mapped.total}` : undefined,
+            payload: { total: mapped.total ?? null },
+            sourceModule: "finance",
+            sourceRef: `expense_report:${expense_reportsId}`,
+            requestedByUserId: actorId,
+          });
+        }
         return row;
       }
 
@@ -195,7 +210,7 @@ export class ExpenseReportsService {
       correlationId,
     );
   }
-  /** reject -> approved */
+  /** reject -> draft (returned for revision) */
   async reject(
     clubId: string,
     actorId: string | undefined,
@@ -206,7 +221,7 @@ export class ExpenseReportsService {
       clubId,
       actorId,
       expense_reportsId,
-      "approved",
+      "draft",
       correlationId,
     );
   }
@@ -258,6 +273,16 @@ export class ExpenseReportsService {
           ),
         ),
       );
+
+      if (targetStatus === "approved" || targetStatus === "draft") {
+        await resolveDomainApproval(tx, {
+          clubId,
+          sourceModule: "finance",
+          sourceRef: `expense_report:${expense_reportsId}`,
+          decision: targetStatus === "approved" ? "approved" : "rejected",
+          actorUserId: actorId,
+        });
+      }
       return row;
     });
 

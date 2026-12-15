@@ -4,11 +4,17 @@ import {
   auditAccess, auditMutation, authenticate, idempotency, requireClubContext,
   requirePermission, validateBody, validateParams, validateQuery,
 } from "../middleware/index.ts";
-import { createSchema, idParamsSchema, listQuerySchema, updateSchema } from "../schemas/matchday-squads.schemas.ts";
+import { createSchema, idParamsSchema, listQuerySchema, updateSchema, teamSheetSaveSchema, teamSheetFinalizeSchema, teamSheetQuerySchema } from "../schemas/matchday-squads.schemas.ts";
 import { controller } from "../controllers/matchday-squads.controller.ts";
 
 const router = Router();
 router.use(authenticate(), requireClubContext());
+
+// Team-sheet routes are registered before /:id so the literal
+// "team-sheet" segment is never captured as a selection id.
+router.get("/team-sheet", requirePermission(Permission.MatchdaySquadsRead), validateQuery(teamSheetQuerySchema), auditAccess({ action: "matchday-squads.team-sheet.get", resourceType: "matchday-squads" }), controller.getTeamSheet);
+router.put("/team-sheet", requirePermission(Permission.MatchdaySquadsManage), validateBody(teamSheetSaveSchema), auditMutation({ action: "matchday-squads.team-sheet.save", resourceType: "matchday-squads" }), controller.saveTeamSheet);
+router.post("/team-sheet/finalize", requirePermission(Permission.MatchdaySquadsApprove), validateBody(teamSheetFinalizeSchema), auditMutation({ action: "matchday-squads.team-sheet.finalize", resourceType: "matchday-squads" }), controller.finalizeTeamSheet);
 
 router.get("/", requirePermission(Permission.MatchdaySquadsRead), validateQuery(listQuerySchema), auditAccess({ action: "matchday-squads.list", resourceType: "matchday-squads" }), controller.list);
 router.post("/", requirePermission(Permission.MatchdaySquadsManage), idempotency(), validateBody(createSchema), auditMutation({ action: "matchday-squads.create", resourceType: "matchday-squads" }), controller.create);

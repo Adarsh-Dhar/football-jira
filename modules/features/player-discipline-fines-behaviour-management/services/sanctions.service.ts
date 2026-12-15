@@ -12,6 +12,10 @@ import {
 import { invalidInput } from "../errors/index.ts";
 import { createSanctionsEvent, sanctionsEventNames } from "../events/index.ts";
 import {
+  requestDomainApproval,
+  resolveDomainApproval,
+} from "../../../shared/operations/index.ts";
+import {
   SANCTIONS_STATUSES,
   SANCTIONS_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -98,6 +102,23 @@ export class SanctionsService {
           domainEventMeta(clubId, actorId, "sanctions", row.id, correlationId),
         ),
       );
+
+      // Sanctions start as 'proposed' and need disciplinary sign-off.
+      await requestDomainApproval(tx, {
+        clubId,
+        title: `Sanction: ${input.sanctionType}`,
+        description: input.proposedAmount != null
+          ? `Proposed amount: ${input.proposedAmount} ${input.currency ?? ""}`.trim()
+          : undefined,
+        payload: {
+          incidentId: input.incidentId,
+          sanctionType: input.sanctionType,
+          proposedAmount: input.proposedAmount ?? null,
+        },
+        sourceModule: "discipline",
+        sourceRef: `sanction:${row.id}`,
+        requestedByUserId: actorId,
+      });
       return row;
     });
 
@@ -199,7 +220,7 @@ export class SanctionsService {
       correlationId,
     );
   }
-  /** reject -> approved */
+  /** reject -> waived (sanction not imposed) */
   async reject(
     clubId: string,
     actorId: string | undefined,
@@ -210,7 +231,7 @@ export class SanctionsService {
       clubId,
       actorId,
       sanctionsId,
-      "approved",
+      "waived",
       correlationId,
     );
   }
@@ -262,6 +283,16 @@ export class SanctionsService {
           ),
         ),
       );
+
+      if (targetStatus === "approved" || targetStatus === "waived") {
+        await resolveDomainApproval(tx, {
+          clubId,
+          sourceModule: "discipline",
+          sourceRef: `sanction:${sanctionsId}`,
+          decision: targetStatus === "approved" ? "approved" : "rejected",
+          actorUserId: actorId,
+        });
+      }
       return row;
     });
 

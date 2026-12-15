@@ -66,29 +66,29 @@ describe("AppealsService", () => {
     );
   });
 
-  it("Approve emits a submitted event", async () => {
+  it("Approve overturns the sanction", async () => {
     const db = new FakeSqlClient();
     seedAppeals(db, { status: "under_review" });
     const service = new AppealsService(db);
 
     const record = await service.approve(CLUB, "user-1", "appeals-1");
 
-    assert.equal(record.status, "submitted");
+    assert.equal(record.status, "overturned");
     assert.ok(
-      db.outboxEvents().some((e) => e.event_type === "disc.appeals.submitted"),
+      db.outboxEvents().some((e) => e.event_type === "disc.appeals.overturned"),
     );
   });
 
-  it("Reject emits a submitted event", async () => {
+  it("Reject upholds the sanction", async () => {
     const db = new FakeSqlClient();
     seedAppeals(db, { status: "under_review" });
     const service = new AppealsService(db);
 
     const record = await service.reject(CLUB, "user-1", "appeals-1");
 
-    assert.equal(record.status, "submitted");
+    assert.equal(record.status, "upheld");
     assert.ok(
-      db.outboxEvents().some((e) => e.event_type === "disc.appeals.submitted"),
+      db.outboxEvents().some((e) => e.event_type === "disc.appeals.upheld"),
     );
   });
 

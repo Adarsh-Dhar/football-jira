@@ -1,19 +1,30 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Box,
   Button,
+  Checkbox,
   Heading,
   Inline,
+  Lozenge,
   ProgressBar,
   SectionMessage,
   Select,
   Stack,
   Text,
+  TextArea,
   Textfield,
 } from "@forge/react";
 
 import { apiRequest, extractCollection } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
+import {
+  buildUploadBody,
+  DOCUMENT_CLASSIFICATIONS,
+  formatBytes,
+  isOverdue,
+  memberLabel,
+  toIso,
+} from "./shared-ops-utils";
 import {
   Field,
   LoadingOrError,
@@ -82,8 +93,27 @@ function TasksPanel() {
   const [assignee, setAssignee] = useState("");
   const [dueOn, setDueOn] = useState("");
   const [error, setError] = useState("");
+  const [depsEditorFor, setDepsEditorFor] = useState(null);
   const tasks = useApiList(`${TASKS}?pageSize=100`);
+  const members = useApiList(`${TASKS}/members`);
 
+  // Assignable members drive every assignee picker so users never
+  // have to paste raw user ids (which the API now validates).
+  const memberOptions = useMemo(
+    () => [
+      { label: "Unassigned", value: "" },
+      ...members.items.map((m) => ({ label: memberLabel(m), value: m.userId })),
+    ],
+    [members.items],
+  );
+
+  const taskTitleById = useMemo(() => {
+    const map = new Map();
+    for (const t of tasks.items) map.set(t.id, t.title);
+    return map;
+  }, [tasks.items]);
+
+  const today = new Date().toISOString().slice(0, 10);
   const rows = tasks.items.filter(
     (t) => !statusFilter || t.status === statusFilter,
   );
@@ -96,11 +126,12 @@ function TasksPanel() {
         method: "POST",
         body: {
           title: title.trim(),
-          assigneeUserId: assignee.trim() || undefined,
+          assigneeUserId: assignee || undefined,
           dueOn: dueOn || undefined,
         },
       });
       setTitle("");
+      setAssignee("");
       setDueOn("");
       tasks.reload();
     } catch (err) {
@@ -132,10 +163,28 @@ function TasksPanel() {
     }
   }
 
+  /**
+   * Persist a task's dependency list. The API validates that every
+   * dependency exists in the club and rejects cycles, so the editor
+   * only needs to send the chosen ids.
+   */
+  async function saveDependencies(task, dependsOn) {
+    try {
+      await apiRequest(`${TASKS}/${encodeURIComponent(task.id)}`, {
+        method: "PATCH",
+        body: { dependsOn },
+      });
+      setDepsEditorFor(null);
+      tasks.reload();
+    } catch (err) {
+      setError(normaliseError(err));
+    }
+  }
+
   return (
     <Panel
       title="Task inbox"
-      subtitle="Club-wide tasks projected from every department. Completing a task requires its dependencies to be finished first."
+      subtitle="Club-wide tasks projected from every department. Completing a task requires its dependencies to be finished first; overdue tasks are escalated automatically."
     >
       {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
       <LoadingOrError loading={tasks.loading} error={tasks.error} />
@@ -148,9 +197,9 @@ function TasksPanel() {
             onChange={(e) => setTitle(e.target.value)}
           />
         </Box>
-        <Box style={{ minWidth: 160 }}>
-          <Textfield
-            placeholder="Assignee user id (optional)"
+        <Box style={{ minWidth: 200 }}>
+          <Select
+            options={memberOptions}
             value={assignee}
             onChange={(e) => setAssignee(e.target.value)}
           />
@@ -181,16 +230,40 @@ function TasksPanel() {
           <Box key={t.id} xcss={softPanelStyles}>
             <Inline spread="space-between" alignBlock="center" shouldWrap>
               <Stack space="space.050">
-                <Text size="small" weight="semibold">{safeText(t.title, 80)}</Text>
+                <Inline space="space.100" alignBlock="center">
+                  <Text size="small" weight="semibold">{safeText(t.title, 80)}</Text>
+                  {isOverdue(t, today) ? (
+                    <Lozenge appearance="removed">overdue</Lozenge>
+                  ) : null}
+                </Inline>
                 <Text size="small" color="color.text.subtle">
                   {t.priority !== "normal" ? `${t.priority} · ` : ""}
                   {t.dueOn ? `due ${formatDate(t.dueOn)} · ` : ""}
                   {t.sourceModule ? `${t.sourceModule}` : "manual"}
-                  {t.dependsOn?.length ? ` · ${t.dependsOn.length} dependency(ies)` : ""}
+                  {t.dependsOn?.length
+                    ? ` · depends on ${t.dependsOn
+                        .map((id) => safeText(taskTitleById.get(id) ?? id.slice(0, 8), 30))
+                        .join(", ")}`
+                    : ""}
                 </Text>
               </Stack>
-              <Inline space="space.050" alignBlock="center">
+              <Inline space="space.050" alignBlock="center" shouldWrap>
                 <StatusBadge status={t.status} />
+                <Box style={{ minWidth: 180 }}>
+                  <Select
+                    options={memberOptions}
+                    value={t.assigneeUserId ?? ""}
+                    onChange={(e) => assign(t.id, e.target.value)}
+                  />
+                </Box>
+                <Button
+                  appearance="subtle"
+                  onClick={() =>
+                    setDepsEditorFor(depsEditorFor === t.id ? null : t.id)
+                  }
+                >
+                  {t.dependsOn?.length ? `Deps (${t.dependsOn.length})` : "Deps"}
+                </Button>
                 {t.status === "open" ? (
                   <Button appearance="subtle" onClick={() => setStatus(t.id, "in_progress")}>
                     Start
@@ -208,6 +281,14 @@ function TasksPanel() {
                 ) : null}
               </Inline>
             </Inline>
+            {depsEditorFor === t.id ? (
+              <DependencyEditor
+                task={t}
+                candidates={tasks.items.filter((o) => o.id !== t.id)}
+                onSave={(deps) => saveDependencies(t, deps)}
+                onCancel={() => setDepsEditorFor(null)}
+              />
+            ) : null}
           </Box>
         ))}
         {rows.length === 0 && !tasks.loading ? (
@@ -218,26 +299,155 @@ function TasksPanel() {
   );
 }
 
+/**
+ * Inline dependency editor: checkbox list of every other task.
+ * Checked tasks become the depends_on list; the API rejects
+ * unknown ids and cycles, surfacing the error in the panel.
+ */
+function DependencyEditor({ task, candidates, onSave, onCancel }) {
+  const [selected, setSelected] = useState(() => new Set(task.dependsOn ?? []));
+
+  function toggle(id) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <Box paddingBlock="space.100">
+      <Stack space="space.050">
+        <Text size="small" weight="semibold">Depends on</Text>
+        {candidates.slice(0, 50).map((candidate) => (
+          <Checkbox
+            key={candidate.id}
+            isChecked={selected.has(candidate.id)}
+            onChange={() => toggle(candidate.id)}
+            label={`${safeText(candidate.title, 60)} (${candidate.status})`}
+          />
+        ))}
+        <Inline space="space.100">
+          <Button appearance="primary" onClick={() => onSave([...selected])}>
+            Save dependencies
+          </Button>
+          <Button appearance="subtle" onClick={onCancel}>Cancel</Button>
+        </Inline>
+      </Stack>
+    </Box>
+  );
+}
+
+const EVENT_TYPES = [
+  "other",
+  "meeting",
+  "fixture",
+  "governance",
+  "maintenance",
+  "training",
+  "travel",
+];
+
+const RECURRENCE_OPTIONS = [
+  { label: "Does not repeat", value: "" },
+  { label: "Daily", value: "FREQ=DAILY" },
+  { label: "Weekly", value: "FREQ=WEEKLY" },
+];
+
+const RANGE_OPTIONS = [
+  { label: "Next 30 days", value: "30" },
+  { label: "Next 90 days", value: "90" },
+  { label: "Next 180 days", value: "180" },
+];
+
 function CalendarPanel() {
   const [title, setTitle] = useState("");
   const [startsAt, setStartsAt] = useState("");
+  const [endsAt, setEndsAt] = useState("");
+  const [location, setLocation] = useState("");
   const [eventType, setEventType] = useState("other");
+  const [recurrence, setRecurrence] = useState("");
+  const [rangeDays, setRangeDays] = useState("90");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [edit, setEdit] = useState({});
   const [error, setError] = useState("");
   const now = new Date();
-  const from = new Date(now.getTime() - 30 * 86400_000).toISOString();
-  const to = new Date(now.getTime() + 90 * 86400_000).toISOString();
-  const events = useApiList(`/shared/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+  const from = new Date(now.getTime() - 7 * 86400_000).toISOString();
+  const to = new Date(
+    now.getTime() + Number(rangeDays) * 86400_000,
+  ).toISOString();
+  const query =
+    `${CALENDAR}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}` +
+    (typeFilter ? `&eventType=${encodeURIComponent(typeFilter)}` : "");
+  const events = useApiList(query);
+
+  // Group occurrences by calendar day for a readable timeline.
+  const byDay = useMemo(() => {
+    const groups = new Map();
+    for (const ev of events.items) {
+      const day = String(ev.startsAt).slice(0, 10);
+      if (!groups.has(day)) groups.set(day, []);
+      groups.get(day).push(ev);
+    }
+    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [events.items]);
 
   async function create() {
-    if (!title.trim() || !startsAt) return;
+    const startIso = toIso(startsAt);
+    if (!title.trim() || !startIso) return;
     setError("");
     try {
       await apiRequest(CALENDAR, {
         method: "POST",
-        body: { title: title.trim(), eventType, startsAt: new Date(startsAt).toISOString() },
+        body: {
+          title: title.trim(),
+          eventType,
+          startsAt: startIso,
+          endsAt: toIso(endsAt) ?? undefined,
+          location: location.trim() || undefined,
+          recurrenceRule: recurrence || undefined,
+        },
       });
       setTitle("");
       setStartsAt("");
+      setEndsAt("");
+      setLocation("");
+      setRecurrence("");
+      events.reload();
+    } catch (err) {
+      setError(normaliseError(err));
+    }
+  }
+
+  function startEdit(ev) {
+    setEditingId(ev.id);
+    setEdit({
+      title: ev.title,
+      startsAt: String(ev.startsAt).slice(0, 10),
+      endsAt: ev.endsAt ? String(ev.endsAt).slice(0, 10) : "",
+      location: ev.location || "",
+      eventType: ev.eventType,
+      recurrenceRule: ev.recurrenceRule || "",
+    });
+  }
+
+  async function saveEdit(id) {
+    setError("");
+    try {
+      await apiRequest(`${CALENDAR}/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: {
+          title: edit.title?.trim() || undefined,
+          startsAt: toIso(edit.startsAt) ?? undefined,
+          endsAt: edit.endsAt !== undefined ? toIso(edit.endsAt) : undefined,
+          location: edit.location?.trim() || null,
+          eventType: edit.eventType || undefined,
+          recurrenceRule: edit.recurrenceRule || null,
+        },
+      });
+      setEditingId(null);
       events.reload();
     } catch (err) {
       setError(normaliseError(err));
@@ -254,44 +464,118 @@ function CalendarPanel() {
   }
 
   return (
-    <Panel title="Club calendar" subtitle="Fixtures, meetings, governance and maintenance entries in one timeline.">
+    <Panel
+      title="Club calendar"
+      subtitle="Fixtures, meetings, governance and maintenance entries in one timeline. Recurring series expand into occurrences; edits apply to the whole series."
+    >
       {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
       <LoadingOrError loading={events.loading} error={events.error} />
       <Inline shouldWrap space="space.100" alignBlock="end">
         <Box style={{ flex: 1, minWidth: 180 }}>
           <Textfield placeholder="Event title…" value={title} onChange={(e) => setTitle(e.target.value)} />
         </Box>
-        <Box style={{ minWidth: 160 }}>
+        <Box style={{ minWidth: 140 }}>
           <Textfield placeholder="Starts (YYYY-MM-DD)" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
         </Box>
+        <Box style={{ minWidth: 140 }}>
+          <Textfield placeholder="Ends (optional)" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+        </Box>
+        <Box style={{ minWidth: 140 }}>
+          <Textfield placeholder="Location" value={location} onChange={(e) => setLocation(e.target.value)} />
+        </Box>
         <Select
-          options={["other", "meeting", "fixture", "governance", "maintenance"].map((t) => ({ label: t, value: t }))}
+          options={EVENT_TYPES.map((t) => ({ label: t, value: t }))}
           value={eventType}
           onChange={(e) => setEventType(e.target.value)}
         />
-        <Button appearance="primary" isDisabled={!title.trim() || !startsAt} onClick={create}>
+        <Select
+          options={RECURRENCE_OPTIONS}
+          value={recurrence}
+          onChange={(e) => setRecurrence(e.target.value)}
+        />
+        <Button
+          appearance="primary"
+          isDisabled={!title.trim() || !toIso(startsAt)}
+          onClick={create}
+        >
           Add
         </Button>
       </Inline>
-      <Stack space="space.100">
-        {events.items.map((ev) => (
-          <Box key={ev.id} xcss={softPanelStyles}>
-            <Inline spread="space-between" alignBlock="center">
-              <Stack space="space.050">
-                <Text size="small" weight="semibold">{safeText(ev.title, 80)}</Text>
-                <Text size="small" color="color.text.subtle">
-                  {ev.eventType} · {formatDate(ev.startsAt)}
-                  {ev.location ? ` · ${safeText(ev.location, 40)}` : ""}
-                </Text>
-              </Stack>
-              <Inline space="space.050" alignBlock="center">
-                <StatusBadge status={ev.status} />
-                {ev.status !== "cancelled" ? (
-                  <Button appearance="subtle" onClick={() => cancel(ev.id)}>Cancel</Button>
-                ) : null}
-              </Inline>
-            </Inline>
-          </Box>
+      <Inline shouldWrap space="space.100" alignBlock="center">
+        <Select options={RANGE_OPTIONS} value={rangeDays} onChange={(e) => setRangeDays(e.target.value)} />
+        <Select
+          options={[{ label: "All types", value: "" }, ...EVENT_TYPES.map((t) => ({ label: t, value: t }))]}
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+        />
+      </Inline>
+      <Stack space="space.200">
+        {byDay.map(([day, dayEvents]) => (
+          <Stack key={day} space="space.050">
+            <Text size="small" weight="semibold" color="color.text.subtle">
+              {formatDate(`${day}T00:00:00Z`)}
+            </Text>
+            {dayEvents.map((ev) => (
+              <Box key={`${ev.id}-${ev.startsAt}`} xcss={softPanelStyles}>
+                {editingId === ev.id ? (
+                  <Stack space="space.100">
+                    <Inline shouldWrap space="space.100">
+                      <Box style={{ flex: 1, minWidth: 160 }}>
+                        <Textfield value={edit.title || ""} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
+                      </Box>
+                      <Box style={{ minWidth: 130 }}>
+                        <Textfield placeholder="Starts" value={edit.startsAt || ""} onChange={(e) => setEdit({ ...edit, startsAt: e.target.value })} />
+                      </Box>
+                      <Box style={{ minWidth: 130 }}>
+                        <Textfield placeholder="Ends" value={edit.endsAt || ""} onChange={(e) => setEdit({ ...edit, endsAt: e.target.value })} />
+                      </Box>
+                    </Inline>
+                    <Inline shouldWrap space="space.100" alignBlock="end">
+                      <Box style={{ minWidth: 140 }}>
+                        <Textfield placeholder="Location" value={edit.location || ""} onChange={(e) => setEdit({ ...edit, location: e.target.value })} />
+                      </Box>
+                      <Select
+                        options={EVENT_TYPES.map((t) => ({ label: t, value: t }))}
+                        value={edit.eventType}
+                        onChange={(e) => setEdit({ ...edit, eventType: e.target.value })}
+                      />
+                      <Select
+                        options={RECURRENCE_OPTIONS}
+                        value={edit.recurrenceRule || ""}
+                        onChange={(e) => setEdit({ ...edit, recurrenceRule: e.target.value })}
+                      />
+                      <Button appearance="primary" onClick={() => saveEdit(ev.id)}>Save</Button>
+                      <Button appearance="subtle" onClick={() => setEditingId(null)}>Close</Button>
+                    </Inline>
+                  </Stack>
+                ) : (
+                  <Inline spread="space-between" alignBlock="center" shouldWrap>
+                    <Stack space="space.050">
+                      <Inline space="space.100" alignBlock="center">
+                        <Text size="small" weight="semibold">{safeText(ev.title, 80)}</Text>
+                        {ev.recurring ? <Lozenge appearance="inprogress">repeats</Lozenge> : null}
+                      </Inline>
+                      <Text size="small" color="color.text.subtle">
+                        {ev.eventType} · {formatDate(ev.startsAt)}
+                        {ev.endsAt ? ` – ${formatDate(ev.endsAt)}` : ""}
+                        {ev.location ? ` · ${safeText(ev.location, 40)}` : ""}
+                        {ev.recurrenceRule ? ` · ${ev.recurrenceRule}` : ""}
+                      </Text>
+                    </Stack>
+                    <Inline space="space.050" alignBlock="center">
+                      <StatusBadge status={ev.status} />
+                      {ev.status !== "cancelled" ? (
+                        <>
+                          <Button appearance="subtle" onClick={() => startEdit(ev)}>Edit</Button>
+                          <Button appearance="subtle" onClick={() => cancel(ev.id)}>Cancel</Button>
+                        </>
+                      ) : null}
+                    </Inline>
+                  </Inline>
+                )}
+              </Box>
+            ))}
+          </Stack>
         ))}
       </Stack>
     </Panel>
@@ -356,8 +640,41 @@ function NotificationsPanel() {
 }
 
 function DocumentsPanel() {
-  const docs = useApiList(`${DOCUMENTS}?pageSize=50`);
+  const [classFilter, setClassFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const query =
+    `${DOCUMENTS}?pageSize=50` +
+    (classFilter ? `&classification=${encodeURIComponent(classFilter)}` : "") +
+    (categoryFilter.trim() ? `&category=${encodeURIComponent(categoryFilter.trim())}` : "");
+  const docs = useApiList(query);
   const [error, setError] = useState("");
+  const [showUpload, setShowUpload] = useState(false);
+  const [upload, setUpload] = useState({
+    title: "", fileName: "", category: "", classification: "internal",
+    contentType: "", data: "", plainText: true,
+  });
+  const [expandedId, setExpandedId] = useState(null);
+
+  async function submitUpload() {
+    setError("");
+    if (!upload.title.trim()) {
+      setError("Document title is required");
+      return;
+    }
+    const { body, error: buildError } = buildUploadBody(upload);
+    if (buildError) {
+      setError(buildError);
+      return;
+    }
+    try {
+      await apiRequest(`${DOCUMENTS}/upload`, { method: "POST", body });
+      setShowUpload(false);
+      setUpload({ title: "", fileName: "", category: "", classification: "internal", contentType: "", data: "", plainText: true });
+      docs.reload();
+    } catch (err) {
+      setError(normaliseError(err));
+    }
+  }
 
   async function download(id) {
     try {
@@ -366,7 +683,6 @@ function DocumentsPanel() {
       if (url) {
         // Forge UI Kit cannot open arbitrary URLs directly; surface
         // the signed URL for the user to copy.
-        setError("");
         window.prompt?.("Document download URL", url);
       }
     } catch (err) {
@@ -375,31 +691,275 @@ function DocumentsPanel() {
   }
 
   return (
-    <Panel title="Documents" subtitle="Shared document register. Downloads use short-lived signed URLs; storage keys are never exposed.">
+    <Panel
+      title="Documents"
+      subtitle="Shared document register with real uploads, version history and classification controls. Downloads use short-lived signed URLs; storage keys are never exposed."
+      action={
+        <Button appearance={showUpload ? "subtle" : "primary"} onClick={() => setShowUpload(!showUpload)}>
+          {showUpload ? "Close upload" : "Upload document"}
+        </Button>
+      }
+    >
       {error ? <SectionMessage appearance="warning">{error}</SectionMessage> : null}
-      <LoadingOrError loading={docs.loading} error={docs.error} />
-      <Stack space="space.100">
-        {docs.items.map((d) => (
-          <Box key={d.id} xcss={softPanelStyles}>
-            <Inline spread="space-between" alignBlock="center">
-              <Stack space="space.050">
-                <Text size="small" weight="semibold">
-                  {safeText(d.title, 80)}{d.version > 1 ? ` (v${d.version})` : ""}
-                </Text>
-                <Text size="small" color="color.text.subtle">
-                  {d.category || "uncategorised"} · {d.classification}
-                  {d.contentType ? ` · ${d.contentType}` : ""}
-                </Text>
-              </Stack>
-              <Inline space="space.050" alignBlock="center">
-                <StatusBadge status={d.classification} />
-                <Button appearance="subtle" onClick={() => download(d.id)}>Download</Button>
+      {showUpload ? (
+        <Box xcss={softPanelStyles}>
+          <Stack space="space.100">
+            <Text size="small" weight="semibold">Upload a document</Text>
+            <Inline shouldWrap space="space.100">
+              <Box style={{ flex: 1, minWidth: 160 }}>
+                <Field label="Title">
+                  <Textfield value={upload.title} onChange={(e) => setUpload({ ...upload, title: e.target.value })} />
+                </Field>
+              </Box>
+              <Box style={{ flex: 1, minWidth: 140 }}>
+                <Field label="File name">
+                  <Textfield placeholder="report.pdf" value={upload.fileName} onChange={(e) => setUpload({ ...upload, fileName: e.target.value })} />
+                </Field>
+              </Box>
+              <Box style={{ minWidth: 120 }}>
+                <Field label="Category">
+                  <Textfield value={upload.category} onChange={(e) => setUpload({ ...upload, category: e.target.value })} />
+                </Field>
+              </Box>
+            </Inline>
+            <Inline shouldWrap space="space.100" alignBlock="end">
+              <Box style={{ minWidth: 140 }}>
+                <Field label="Classification">
+                  <Select
+                    options={DOCUMENT_CLASSIFICATIONS.map((c) => ({ label: c, value: c }))}
+                    value={upload.classification}
+                    onChange={(e) => setUpload({ ...upload, classification: e.target.value })}
+                  />
+                </Field>
+              </Box>
+              <Box style={{ flex: 1, minWidth: 140 }}>
+                <Field label="Content type (optional)">
+                  <Textfield placeholder="application/pdf" value={upload.contentType} onChange={(e) => setUpload({ ...upload, contentType: e.target.value })} />
+                </Field>
+              </Box>
+              <Inline space="space.100" alignBlock="center">
+                <Checkbox
+                  isChecked={upload.plainText}
+                  onChange={(e) => setUpload({ ...upload, plainText: e.target.checked })}
+                  label="Plain text"
+                />
               </Inline>
             </Inline>
-          </Box>
+            <Field label={upload.plainText ? "File content (plain text)" : "File content (Base64)"}>
+              <TextArea
+                placeholder={upload.plainText ? "Paste the document text…" : "Paste base64-encoded bytes…"}
+                value={upload.data}
+                onChange={(e) => setUpload({ ...upload, data: e.target.value })}
+              />
+            </Field>
+            <Inline space="space.100">
+              <Button appearance="primary" onClick={submitUpload}>Upload</Button>
+            </Inline>
+          </Stack>
+        </Box>
+      ) : null}
+      <LoadingOrError loading={docs.loading} error={docs.error} />
+      <Inline shouldWrap space="space.100" alignBlock="center">
+        <Box style={{ minWidth: 140 }}>
+          <Select
+            options={[{ label: "All classifications", value: "" }, ...DOCUMENT_CLASSIFICATIONS.map((c) => ({ label: c, value: c }))]}
+            value={classFilter}
+            onChange={(e) => setClassFilter(e.target.value)}
+          />
+        </Box>
+        <Box style={{ minWidth: 160 }}>
+          <Textfield placeholder="Filter by category…" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} />
+        </Box>
+      </Inline>
+      <Stack space="space.100">
+        {docs.items.map((d) => (
+          <DocumentRow
+            key={d.id}
+            doc={d}
+            expanded={expandedId === d.id}
+            onToggle={() => setExpandedId(expandedId === d.id ? null : d.id)}
+            onDownload={download}
+            onChanged={() => docs.reload()}
+            setError={setError}
+          />
         ))}
       </Stack>
     </Panel>
+  );
+}
+
+/** One register row plus its expandable history/version/edit panel. */
+function DocumentRow({ doc, expanded, onToggle, onDownload, onChanged, setError }) {
+  return (
+    <Box xcss={softPanelStyles}>
+      <Inline spread="space-between" alignBlock="center" shouldWrap>
+        <Stack space="space.050">
+          <Inline space="space.100" alignBlock="center">
+            <Text size="small" weight="semibold">
+              {safeText(doc.title, 80)}{doc.version > 1 ? ` (v${doc.version})` : ""}
+            </Text>
+            {doc.classification === "confidential" || doc.classification === "restricted" ? (
+              <Lozenge appearance="warning">{doc.classification}</Lozenge>
+            ) : null}
+          </Inline>
+          <Text size="small" color="color.text.subtle">
+            {doc.category || "uncategorised"} · {doc.classification}
+            {doc.contentType ? ` · ${doc.contentType}` : ""}
+            {doc.sizeBytes ? ` · ${formatBytes(doc.sizeBytes)}` : ""}
+          </Text>
+        </Stack>
+        <Inline space="space.050" alignBlock="center">
+          <StatusBadge status={doc.classification} />
+          <Button appearance="subtle" onClick={() => onDownload(doc.id)}>Download</Button>
+          <Button appearance="subtle" onClick={onToggle}>{expanded ? "Hide" : "Manage"}</Button>
+        </Inline>
+      </Inline>
+      {expanded ? (
+        <DocumentDetail doc={doc} onDownload={onDownload} onChanged={onChanged} setError={setError} />
+      ) : null}
+    </Box>
+  );
+}
+
+/** Version history, new-version upload and metadata controls. */
+function DocumentDetail({ doc, onDownload, onChanged, setError }) {
+  const versions = useApiList(`${DOCUMENTS}/${encodeURIComponent(doc.id)}/versions`);
+  const [mode, setMode] = useState(""); // "" | "version" | "edit"
+  const [versionForm, setVersionForm] = useState({ fileName: "", data: "", plainText: true });
+  const [editForm, setEditForm] = useState({
+    title: doc.title, category: doc.category || "", classification: doc.classification,
+  });
+
+  async function uploadVersion() {
+    setError("");
+    const { body, error: buildError } = buildUploadBody({
+      ...versionForm,
+      title: doc.title,
+      category: doc.category || "",
+      classification: doc.classification,
+      contentType: "",
+    });
+    if (buildError) {
+      setError(buildError);
+      return;
+    }
+    try {
+      await apiRequest(`${DOCUMENTS}/${encodeURIComponent(doc.id)}/versions/upload`, {
+        method: "POST",
+        body: { fileName: body.fileName, contentType: body.contentType, dataBase64: body.dataBase64 },
+      });
+      setMode("");
+      setVersionForm({ fileName: "", data: "", plainText: true });
+      versions.reload();
+      onChanged();
+    } catch (err) {
+      setError(normaliseError(err));
+    }
+  }
+
+  async function saveEdit() {
+    setError("");
+    try {
+      await apiRequest(`${DOCUMENTS}/${encodeURIComponent(doc.id)}`, {
+        method: "PATCH",
+        body: {
+          title: editForm.title.trim() || undefined,
+          category: editForm.category.trim() || null,
+          classification: editForm.classification || undefined,
+        },
+      });
+      setMode("");
+      onChanged();
+    } catch (err) {
+      setError(normaliseError(err));
+    }
+  }
+
+  return (
+    <Stack space="space.150">
+      <Inline space="space.100">
+        <Button appearance="subtle" onClick={() => setMode(mode === "version" ? "" : "version")}>
+          {mode === "version" ? "Close version upload" : "Upload new version"}
+        </Button>
+        <Button appearance="subtle" onClick={() => setMode(mode === "edit" ? "" : "edit")}>
+          {mode === "edit" ? "Close editor" : "Edit details"}
+        </Button>
+      </Inline>
+      {mode === "version" ? (
+        <Box xcss={softPanelStyles}>
+          <Stack space="space.100">
+            <Text size="small" weight="semibold">New version — becomes v{doc.version + 1}</Text>
+            <Inline shouldWrap space="space.100">
+              <Box style={{ flex: 1, minWidth: 140 }}>
+                <Field label="File name">
+                  <Textfield placeholder="report-v2.pdf" value={versionForm.fileName} onChange={(e) => setVersionForm({ ...versionForm, fileName: e.target.value })} />
+                </Field>
+              </Box>
+              <Inline space="space.100" alignBlock="center">
+                <Checkbox
+                  isChecked={versionForm.plainText}
+                  onChange={(e) => setVersionForm({ ...versionForm, plainText: e.target.checked })}
+                  label="Plain text"
+                />
+              </Inline>
+            </Inline>
+            <Field label={versionForm.plainText ? "File content (plain text)" : "File content (Base64)"}>
+              <TextArea
+                value={versionForm.data}
+                onChange={(e) => setVersionForm({ ...versionForm, data: e.target.value })}
+              />
+            </Field>
+            <Inline space="space.100">
+              <Button appearance="primary" onClick={uploadVersion}>Upload version</Button>
+            </Inline>
+          </Stack>
+        </Box>
+      ) : null}
+      {mode === "edit" ? (
+        <Box xcss={softPanelStyles}>
+          <Stack space="space.100">
+            <Inline shouldWrap space="space.100">
+              <Box style={{ flex: 1, minWidth: 160 }}>
+                <Field label="Title">
+                  <Textfield value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />
+                </Field>
+              </Box>
+              <Box style={{ flex: 1, minWidth: 140 }}>
+                <Field label="Category">
+                  <Textfield value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })} />
+                </Field>
+              </Box>
+              <Box style={{ minWidth: 140 }}>
+                <Field label="Classification">
+                  <Select
+                    options={DOCUMENT_CLASSIFICATIONS.map((c) => ({ label: c, value: c }))}
+                    value={editForm.classification}
+                    onChange={(e) => setEditForm({ ...editForm, classification: e.target.value })}
+                  />
+                </Field>
+              </Box>
+            </Inline>
+            <Inline space="space.100">
+              <Button appearance="primary" onClick={saveEdit}>Save</Button>
+            </Inline>
+          </Stack>
+        </Box>
+      ) : null}
+      <Stack space="space.050">
+        <Text size="small" weight="semibold" color="color.text.subtle">Version history</Text>
+        <LoadingOrError loading={versions.loading} error={versions.error} />
+        {versions.items.map((v) => (
+          <Inline key={v.id} spread="space-between" alignBlock="center">
+            <Text size="small" color="color.text.subtle">
+              v{v.version} · {formatDate(v.createdAt || v.created_at)}
+              {v.sizeBytes ? ` · ${formatBytes(v.sizeBytes)}` : ""}
+              {v.id === doc.id ? " · current" : ""}
+            </Text>
+            <Button appearance="subtle" onClick={() => onDownload(v.id)}>Download</Button>
+          </Inline>
+        ))}
+      </Stack>
+    </Stack>
   );
 }
 

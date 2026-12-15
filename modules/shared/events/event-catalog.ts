@@ -1,6 +1,8 @@
 // GENERATED FILE - canonical event catalog for MATCHDAY OS.
-// Maps every feature module to the domain-event names it publishes,
-// extracted from features/<module>/events/event-names.ts. Regenerate
+// Maps every feature module (and the shared operations module) to
+// the domain-event names it publishes, extracted from
+// features/<module>/events/event-names.ts and
+// shared/events/shared-event-names.ts. Regenerate
 // with: node scripts/generate-event-catalog.mjs
 // Consumers use this to subscribe by prefix or exact name without
 // importing module internals.
@@ -733,6 +735,8 @@ export const EVENT_CATALOG: Record<string, ModuleEventCatalogEntry> = {
       "fixt.matchday_squad.rejected",
       "fixt.matchday_squad.selected",
       "fixt.matchday_squad.updated",
+      "fixt.matchday_team_sheet.finalised",
+      "fixt.matchday_team_sheet.updated",
       "fixt.matchweek.activated",
       "fixt.matchweek.completed",
       "fixt.matchweek.created",
@@ -1749,6 +1753,15 @@ export const EVENT_CATALOG: Record<string, ModuleEventCatalogEntry> = {
       "logi.trips.in_progress",
       "logi.trips.planning",
       "logi.trips.updated"
+    ]
+  },
+  "shared-operations": {
+    "prefix": "shared",
+    "events": [
+      "shared.approval.approved",
+      "shared.approval.cancelled",
+      "shared.approval.rejected",
+      "shared.approval.requested"
     ]
   }
 };

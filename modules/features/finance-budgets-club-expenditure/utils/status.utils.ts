@@ -15,7 +15,7 @@ export const BUDGETS_STATUS_TRANSITIONS: Record<
   BudgetsStatus,
   readonly string[]
 > = {
-  "draft": ["approved", "closed"],
+  "draft": ["draft", "approved", "closed"],
   "approved": ["draft", "closed"],
   "closed": [],
 };

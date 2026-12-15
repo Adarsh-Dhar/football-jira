@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 
 import { HttpError } from "../errors/app-error.ts";
-import { getSquadPlayerService } from "../services/index.ts";
+import { getSquadPlayerService, getPlayerProfileService } from "../services/index.ts";
 import type {
   CreateSquadPlayerInput,
   SquadPlayerListQuery,
@@ -49,6 +49,16 @@ export const controller = {
       req.params.id as string,
     );
     res.json({ data: player });
+  },
+
+  async profile(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getPlayerProfileService();
+    const profile = await service.getProfile(
+      clubId,
+      req.params.id as string,
+    );
+    res.json({ data: profile });
   },
 
   async update(req: Request, res: Response) {

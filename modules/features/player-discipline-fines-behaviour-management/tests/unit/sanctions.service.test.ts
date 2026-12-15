@@ -81,16 +81,16 @@ describe("SanctionsService", () => {
     );
   });
 
-  it("Reject emits a approved event", async () => {
+  it("Reject waives the sanction", async () => {
     const db = new FakeSqlClient();
     seedSanctions(db, { status: "proposed" });
     const service = new SanctionsService(db);
 
     const record = await service.reject(CLUB, "user-1", "sanctions-1");
 
-    assert.equal(record.status, "approved");
+    assert.equal(record.status, "waived");
     assert.ok(
-      db.outboxEvents().some((e) => e.event_type === "disc.sanctions.approved"),
+      db.outboxEvents().some((e) => e.event_type === "disc.sanctions.waived"),
     );
   });
 

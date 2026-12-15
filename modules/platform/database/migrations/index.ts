@@ -14,6 +14,9 @@ import { migration as m013 } from "./013_shared_event_relay.ts";
 import { migration as m014 } from "./014_forge_control_plane_grants.ts";
 import { migration as m015 } from "./015_shared_event_relay_claimed_by.ts";
 import { migration as m016 } from "./016_shared_operations_extensions.ts";
+import { migration as m017 } from "./017_shared_event_outbox.ts";
+import { migration as m018 } from "./018_shared_tasks_overdue_escalation.ts";
+import { migration as m019 } from "./019_shared_document_family.ts";
 
 export const migrations = [
   m001,
@@ -32,4 +35,7 @@ export const migrations = [
   m014,
   m015,
   m016,
+  m017,
+  m018,
+  m019,
 ];

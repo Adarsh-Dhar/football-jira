@@ -12,6 +12,7 @@ import { EVENT_CATALOG } from "./event-catalog.ts";
 import { SharedConsumerRegistry } from "./consumer.ts";
 import { SharedEventRelay } from "./relay.ts";
 import { registerSharedOpsConsumers } from "../operations/event-consumers.ts";
+import { registerApprovalBackwriteConsumers } from "../operations/approval-backwrite.ts";
 import type { DomainEventEnvelope } from "./envelope.ts";
 
 const UUID_RE =
@@ -138,6 +139,7 @@ export function createSharedEventRuntime(
   const registry = new SharedConsumerRegistry();
   registerSharedAuditConsumer(registry, db);
   registerSharedOpsConsumers(registry, db);
+  registerApprovalBackwriteConsumers(registry, db);
   const relay = new SharedEventRelay(db, registry, {
     workerId: options.workerId ?? `shared-relay-${process.pid}`,
   });

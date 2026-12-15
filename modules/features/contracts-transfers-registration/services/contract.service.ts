@@ -23,6 +23,10 @@ import {
   paginatedResult,
 } from "../utils/index.ts";
 import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
+import {
+  requestDomainApproval,
+  resolveDomainApproval,
+} from "../../../shared/operations/index.ts";
 
 export interface ContractListQuery {
   status?: string;
@@ -125,6 +129,22 @@ export class ContractService {
           domainEventMeta(clubId, actorId, "contract", row.id, correlationId),
         ),
       );
+
+      // Contracts start as drafts awaiting sign-off - raise the
+      // shared approval.
+      await requestDomainApproval(tx, {
+        clubId,
+        title: `Contract: ${input.title}`,
+        description: input.playerId ? `Player: ${input.playerId}` : undefined,
+        payload: {
+          playerId: input.playerId ?? null,
+          startsOn: input.startsOn ?? null,
+          expiresOn: input.expiresOn ?? null,
+        },
+        sourceModule: "contracts",
+        sourceRef: `contract:${row.id}`,
+        requestedByUserId: actorId,
+      });
       return row;
     });
 
@@ -297,6 +317,16 @@ export class ContractService {
           ),
         ),
       );
+
+      if (targetStatus === "approved") {
+        await resolveDomainApproval(tx, {
+          clubId,
+          sourceModule: "contracts",
+          sourceRef: `contract:${contractId}`,
+          decision: "approved",
+          actorUserId: actorId,
+        });
+      }
       return row;
     });
 

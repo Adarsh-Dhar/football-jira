@@ -20,10 +20,12 @@ interface Tables {
   fixt_matchweek_tasks: Row[];
   fixt_kickoff_changes: Row[];
   fixt_matchday_squads: Row[];
+  fixt_matchday_team_sheets: Row[];
   fixt_match_reports: Row[];
   fixt_audit_logs: Row[];
   fixt_event_outbox: Row[];
   fixt_reference_data: Row[];
+  comp_competition_rules: Row[];
 }
 
 let idCounter = 0;
@@ -43,10 +45,13 @@ const TABLE_NAMES = [
   "fixt_matchweek_tasks",
   "fixt_kickoff_changes",
   "fixt_matchday_squads",
+  "fixt_matchday_team_sheets",
   "fixt_match_reports",
   "fixt_audit_logs",
   "fixt_event_outbox",
   "fixt_reference_data",
+  // Shared competition-rules table read by squad-size validation.
+  "comp_competition_rules",
 ] as const;
 
 type TableName = (typeof TABLE_NAMES)[number];
@@ -66,6 +71,14 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
     reviewed_at: null,
     review_notes: null,
   },
+  fixt_matchday_team_sheets: {
+    status: "draft",
+    formation: null,
+    starter_count: null,
+    submitted_by: null,
+    submitted_at: null,
+  },
+  comp_competition_rules: { status: "active", competition_id: null, rule_data: null },
   fixt_match_reports: { status: "draft", summary: null, score: null },
   fixt_audit_logs: {},
   fixt_event_outbox: {
@@ -96,14 +109,23 @@ export class FakeSqlClient implements SqlClient {
     fixt_matchweek_tasks: [],
     fixt_kickoff_changes: [],
     fixt_matchday_squads: [],
+    fixt_matchday_team_sheets: [],
     fixt_match_reports: [],
     fixt_audit_logs: [],
     fixt_event_outbox: [],
     fixt_reference_data: [],
+    comp_competition_rules: [],
   };
 
   /** Every statement executed, for assertions. */
   readonly statements: { text: string; params: unknown[] }[] = [];
+
+  /**
+   * Single-level transaction snapshot. BEGIN deep-copies the
+   * tables, COMMIT drops the snapshot and ROLLBACK restores it, so
+   * tests observe the same all-or-nothing behaviour as Postgres.
+   */
+  private txSnapshot: Tables | null = null;
 
   seed(table: keyof Tables, rows: Row[]): void {
     this.tables[table].push(...rows);
@@ -129,7 +151,23 @@ export class FakeSqlClient implements SqlClient {
   }
 
   private dispatch(sql: string, params: unknown[]) {
-    if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return this.ok();
+    if (sql === "BEGIN") {
+      this.txSnapshot = structuredClone(this.tables);
+      return this.ok();
+    }
+    if (sql === "COMMIT") {
+      this.txSnapshot = null;
+      return this.ok();
+    }
+    if (sql === "ROLLBACK") {
+      if (this.txSnapshot) {
+        for (const key of Object.keys(this.tables) as (keyof Tables)[]) {
+          this.tables[key] = this.txSnapshot[key];
+        }
+        this.txSnapshot = null;
+      }
+      return this.ok();
+    }
     if (sql === "SELECT 1") return this.ok([{ "?column?": 1 }]);
     // Per-player eligibility advisory lock (no rows, just a lock).
     if (sql.includes("pg_advisory_xact_lock")) {
@@ -294,6 +332,17 @@ export class FakeSqlClient implements SqlClient {
           name: competition?.name ?? null,
         },
       ]);
+    }
+
+    // Multi-column projection, e.g. the competition-rules lookup
+    // used by squad-size validation. Returns whole rows; callers
+    // pick the columns they need.
+    const multi = sql.match(
+      /^SELECT [\w]+(?:\s*,\s*[\w]+)* FROM (\w+) WHERE (.+?)(?: ORDER BY .+)?$/,
+    );
+    if (multi && TABLE_NAMES.includes(multi[1] as TableName)) {
+      const rows = this.filterRows(multi[1] as TableName, multi[2]!, params);
+      return this.ok(this.applyOrder(sql, rows).map((r) => ({ ...r })));
     }
 
     // Single-column projection, e.g. the competition name -> id

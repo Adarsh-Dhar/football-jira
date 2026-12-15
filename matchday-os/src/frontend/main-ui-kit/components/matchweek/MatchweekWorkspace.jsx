@@ -24,17 +24,19 @@ import {
 
 const FIXTURES_PATH = "/modules/fixture-matchweek-manager/fixtures";
 const SQUADS_PATH = "/modules/fixture-matchweek-manager/matchday-squads";
+const MATCHWEEKS_PATH = "/modules/fixture-matchweek-manager/matchweeks";
 const TASKS_PATH = "/modules/fixture-matchweek-manager/matchweek-tasks";
 const APPROVALS_PATH = "/shared/approvals";
 
 /**
  * MatchweekWorkspace is the match-preparation command view: pick a
  * fixture and see readiness at a glance - squad approval progress,
- * provisional (unverified) selections, open preparation tasks and
- * outstanding club approvals.
+ * provisional (unverified) selections, open preparation tasks for
+ * the fixture's matchweek and outstanding approvals relevant to it.
  */
 export default function MatchweekWorkspace({ roles = [] }) {
   const fixtures = useApiList(FIXTURES_PATH, { pageSize: 100 });
+  const matchweeks = useApiList(MATCHWEEKS_PATH, { pageSize: 100 });
   const [fixtureId, setFixtureId] = useState("");
 
   const fixtureOptions = useMemo(
@@ -49,6 +51,25 @@ export default function MatchweekWorkspace({ roles = [] }) {
   );
 
   const fixture = fixtures.items.find((f) => f.id === fixtureId);
+
+  /**
+   * A fixture has no matchweek_id column; its matchweek is the one
+   * whose startsOn..endsOn date range contains the kickoff date.
+   * Returns null when no matchweek covers the fixture.
+   */
+  const matchweek = useMemo(() => {
+    if (!fixture?.kickoffAt) return null;
+    const kickoffDate = String(fixture.kickoffAt).slice(0, 10);
+    return (
+      matchweeks.items.find(
+        (m) =>
+          m.startsOn &&
+          m.endsOn &&
+          m.startsOn <= kickoffDate &&
+          kickoffDate <= m.endsOn,
+      ) ?? null
+    );
+  }, [fixture, matchweeks.items]);
 
   return (
     <Stack space="space.200">
@@ -78,6 +99,17 @@ export default function MatchweekWorkspace({ roles = [] }) {
             <Field label="Status">
               <StatusBadge status={fixture.status} />
             </Field>
+            <Field label="Matchweek">
+              {matchweeks.loading ? (
+                <Text color="color.text.subtle" size="small">Loading…</Text>
+              ) : matchweek ? (
+                <Text>{safeText(matchweek.label)}</Text>
+              ) : (
+                <Text color="color.text.subtle" size="small">
+                  No matchweek covers this fixture
+                </Text>
+              )}
+            </Field>
           </Inline>
         ) : null}
       </Panel>
@@ -85,8 +117,11 @@ export default function MatchweekWorkspace({ roles = [] }) {
       {fixtureId ? (
         <>
           <SquadReadiness fixtureId={fixtureId} />
-          <PreparationTasks />
-          <OutstandingApprovals />
+          <PreparationTasks matchweekId={matchweek?.id} />
+          <OutstandingApprovals
+            fixtureId={fixtureId}
+            matchweekId={matchweek?.id}
+          />
         </>
       ) : (
         <Box xcss={softPanelStyles}>
@@ -101,7 +136,7 @@ export default function MatchweekWorkspace({ roles = [] }) {
 
 function SquadReadiness({ fixtureId }) {
   const squads = useApiList(
-    `${SQUADS_PATH}${toQueryString({ fixtureId, pageSize: 100 })}`,
+    `${SQUADS_PATH}${toQueryString({ fixtureId })}`,
   );
 
   const stats = useMemo(() => {
@@ -173,59 +208,101 @@ function SquadReadiness({ fixtureId }) {
   );
 }
 
-function PreparationTasks() {
-  const tasks = useApiList(`${TASKS_PATH}?status=open&pageSize=50`);
-  const blocked = useApiList(`${TASKS_PATH}?status=blocked&pageSize=50`);
+function PreparationTasks({ matchweekId }) {
+  // Tasks are scoped to the fixture's matchweek - without a
+  // resolved matchweek there is nothing match-specific to show.
+  const tasks = useApiList(
+    matchweekId
+      ? `${TASKS_PATH}?status=open&matchweekId=${matchweekId}`
+      : "",
+    { enabled: Boolean(matchweekId) },
+  );
+  const blocked = useApiList(
+    matchweekId
+      ? `${TASKS_PATH}?status=blocked&matchweekId=${matchweekId}`
+      : "",
+    { enabled: Boolean(matchweekId) },
+  );
   const rows = [...tasks.items, ...blocked.items];
 
   return (
     <Panel
       title="Preparation tasks"
-      subtitle="Open and blocked matchweek tasks across departments."
+      subtitle={
+        matchweekId
+          ? "Open and blocked tasks for this fixture's matchweek."
+          : "Tasks appear once the fixture's matchweek is resolved."
+      }
     >
-      <LoadingOrError loading={tasks.loading} error={tasks.error} />
-      {rows.length === 0 && !tasks.loading ? (
+      {!matchweekId ? (
         <Text color="color.text.subtle" size="small">
-          No open preparation tasks.
+          No matchweek covers this fixture, so no matchweek tasks can
+          be shown.
         </Text>
       ) : (
-        <Stack space="space.100">
-          {rows.slice(0, 10).map((t) => (
-            <Box key={t.id} xcss={softPanelStyles}>
-              <Inline spread="space-between" alignBlock="center">
-                <Text size="small">{safeText(t.title, 80)}</Text>
-                <StatusBadge status={t.status} />
-              </Inline>
-              {t.dueOn ? (
-                <Text size="small" color="color.text.subtle">
-                  Due {formatDate(t.dueOn)}
-                  {t.priority && t.priority !== "normal" ? ` · ${t.priority}` : ""}
-                </Text>
-              ) : null}
-            </Box>
-          ))}
-        </Stack>
+        <>
+          <LoadingOrError loading={tasks.loading} error={tasks.error} />
+          {rows.length === 0 && !tasks.loading ? (
+            <Text color="color.text.subtle" size="small">
+              No open preparation tasks for this matchweek.
+            </Text>
+          ) : (
+            <Stack space="space.100">
+              {rows.slice(0, 10).map((t) => (
+                <Box key={t.id} xcss={softPanelStyles}>
+                  <Inline spread="space-between" alignBlock="center">
+                    <Text size="small">{safeText(t.title, 80)}</Text>
+                    <StatusBadge status={t.status} />
+                  </Inline>
+                  {t.dueAt ? (
+                    <Text size="small" color="color.text.subtle">
+                      Due {formatDate(t.dueAt)}
+                      {t.priority && t.priority !== "normal" ? ` · ${t.priority}` : ""}
+                    </Text>
+                  ) : null}
+                </Box>
+              ))}
+            </Stack>
+          )}
+        </>
       )}
     </Panel>
   );
 }
 
-function OutstandingApprovals() {
-  const approvals = useApiList(`${APPROVALS_PATH}?status=pending&pageSize=50`);
+/**
+ * Pending approvals relevant to the selected fixture/matchweek.
+ * Approvals carry their origin in sourceModule/sourceRef and an
+ * optional payload snapshot, so relevance is decided by matching
+ * the fixture or matchweek id against those fields - club-wide
+ * approvals for unrelated work are deliberately hidden here.
+ */
+function approvalRelevant(a, fixtureId, matchweekId) {
+  if (a.sourceModule === "fixture-matchweek-manager") return true;
+  const refs = [a.sourceRef, a.payload?.fixtureId, a.payload?.matchweekId];
+  return refs.some((ref) => ref === fixtureId || ref === matchweekId);
+}
+
+function OutstandingApprovals({ fixtureId, matchweekId }) {
+  const approvals = useApiList(`${APPROVALS_PATH}?status=pending`);
+  const relevant = useMemo(
+    () => approvals.items.filter((a) => approvalRelevant(a, fixtureId, matchweekId)),
+    [approvals.items, fixtureId, matchweekId],
+  );
 
   return (
     <Panel
       title="Outstanding approvals"
-      subtitle="Club-wide pending decisions that may gate matchday readiness."
+      subtitle="Pending decisions linked to this fixture or its matchweek."
     >
       <LoadingOrError loading={approvals.loading} error={approvals.error} />
-      {approvals.items.length === 0 && !approvals.loading ? (
+      {relevant.length === 0 && !approvals.loading ? (
         <Text color="color.text.subtle" size="small">
-          No pending approvals.
+          No pending approvals for this fixture.
         </Text>
       ) : (
         <Stack space="space.100">
-          {approvals.items.slice(0, 10).map((a) => (
+          {relevant.slice(0, 10).map((a) => (
             <Box key={a.id} xcss={softPanelStyles}>
               <Inline spread="space-between" alignBlock="center">
                 <Text size="small">{safeText(a.title, 80)}</Text>

@@ -81,16 +81,16 @@ describe("InvoicesService", () => {
     );
   });
 
-  it("Reject emits a approved event", async () => {
+  it("Reject marks the invoice disputed", async () => {
     const db = new FakeSqlClient();
     seedInvoices(db, { status: "received" });
     const service = new InvoicesService(db);
 
     const record = await service.reject(CLUB, "user-1", "invoices-1");
 
-    assert.equal(record.status, "approved");
+    assert.equal(record.status, "disputed");
     assert.ok(
-      db.outboxEvents().some((e) => e.event_type === "fin.invoices.approved"),
+      db.outboxEvents().some((e) => e.event_type === "fin.invoices.disputed"),
     );
   });
 

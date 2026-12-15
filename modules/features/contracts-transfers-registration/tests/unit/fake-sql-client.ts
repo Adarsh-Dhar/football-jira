@@ -25,6 +25,10 @@ interface Tables {
   ctr_work_permits: Row[];
   ctr_audit_logs: Row[];
   ctr_event_outbox: Row[];
+  shared_approvals: Row[];
+  shared_event_outbox: Row[];
+  shared_audit_events: Row[];
+  shared_notifications: Row[];
 }
 
 let idCounter = 0;
@@ -49,6 +53,10 @@ const TABLE_NAMES = [
   "ctr_work_permits",
   "ctr_audit_logs",
   "ctr_event_outbox",
+  "shared_approvals",
+  "shared_event_outbox",
+  "shared_audit_events",
+  "shared_notifications",
 ] as const;
 
 type TableName = (typeof TABLE_NAMES)[number];
@@ -117,6 +125,15 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
     last_error: null,
     next_attempt_at: null,
   },
+  shared_approvals: {
+    status: "pending",
+  },
+  shared_event_outbox: {
+  },
+  shared_audit_events: {
+  },
+  shared_notifications: {
+  },
 };
 
 function tableFor(sql: string): TableName | null {
@@ -142,6 +159,10 @@ export class FakeSqlClient implements SqlClient {
     ctr_work_permits: [],
     ctr_audit_logs: [],
     ctr_event_outbox: [],
+    shared_approvals: [],
+    shared_event_outbox: [],
+    shared_audit_events: [],
+    shared_notifications: [],
   };
 
   /** Every statement executed, for assertions. */
@@ -189,7 +210,7 @@ export class FakeSqlClient implements SqlClient {
 
   private insert(sql: string, params: unknown[]) {
     const match = sql.match(
-      /^INSERT INTO (\w+) \(([^)]+)\) VALUES \((.+)\) RETURNING .+/,
+      /^INSERT INTO (\w+) \(([^)]+)\) VALUES \((.+)\)(?: RETURNING .+)?$/,
     );
     if (!match) {
       throw new Error(`FakeSqlClient: bad INSERT: ${sql}`);
@@ -249,6 +270,9 @@ export class FakeSqlClient implements SqlClient {
   // ----------------------------------------------------------- update --
 
   private update(sql: string, params: unknown[]) {
+    if (sql.startsWith("UPDATE shared_approvals ")) {
+      return this.updateSharedApprovals(sql, params);
+    }
     const match = sql.match(
       /^UPDATE (\w+) SET (.+) WHERE club_id = \$(\d+) AND id = \$(\d+) RETURNING .+/,
     );
@@ -272,6 +296,44 @@ export class FakeSqlClient implements SqlClient {
     }
     row.updated_at = now();
     return this.ok([{ ...row }]);
+  }
+
+  /**
+   * resolveDomainApproval: UPDATE shared_approvals SET ... WHERE
+   * club_id = $1 AND source_module = $2 AND source_ref = $3 AND
+   * status = 'pending' RETURNING id
+   */
+  private updateSharedApprovals(sql: string, params: unknown[]) {
+    const match = sql.match(
+      /^UPDATE shared_approvals SET (.+) WHERE club_id = \$(\d+) AND source_module = \$(\d+) AND source_ref = \$(\d+) AND status = 'pending'(?: RETURNING .+)?$/,
+    );
+    if (!match) {
+      throw new Error(`FakeSqlClient: bad shared_approvals UPDATE: ${sql}`);
+    }
+    const setPart = match[1]!;
+    const clubId = params[Number(match[2]) - 1];
+    const sourceModule = params[Number(match[3]) - 1];
+    const sourceRef = params[Number(match[4]) - 1];
+
+    const rows = this.tables.shared_approvals.filter(
+      (r) =>
+        r.club_id === clubId &&
+        r.source_module === sourceModule &&
+        r.source_ref === sourceRef &&
+        r.status === "pending",
+    );
+    for (const row of rows) {
+      for (const m of setPart.matchAll(/(\w+) = \$(\d+)(?:::\w+)?/g)) {
+        row[m[1]!] = params[Number(m[2]) - 1];
+      }
+      const coalesce = setPart.match(/decision_notes = COALESCE\(\$(\d+), decision_notes\)/);
+      if (coalesce) {
+        row.decision_notes =
+          params[Number(coalesce[1]) - 1] ?? row.decision_notes;
+      }
+      row.updated_at = now();
+    }
+    return this.ok(rows.map((r) => ({ id: r.id })));
   }
 
   // ------------------------------------------------------------ select --

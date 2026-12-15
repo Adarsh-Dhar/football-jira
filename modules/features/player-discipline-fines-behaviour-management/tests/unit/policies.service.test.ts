@@ -80,16 +80,16 @@ describe("PoliciesService", () => {
     );
   });
 
-  it("Reject emits a active event", async () => {
+  it("Reject returns the policy to draft", async () => {
     const db = new FakeSqlClient();
     seedPolicies(db, { status: "draft" });
     const service = new PoliciesService(db);
 
     const record = await service.reject(CLUB, "user-1", "policies-1");
 
-    assert.equal(record.status, "active");
+    assert.equal(record.status, "draft");
     assert.ok(
-      db.outboxEvents().some((e) => e.event_type === "disc.policies.active"),
+      db.outboxEvents().some((e) => e.event_type === "disc.policies.draft"),
     );
   });
 

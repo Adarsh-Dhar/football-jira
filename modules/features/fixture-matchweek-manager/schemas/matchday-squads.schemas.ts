@@ -16,3 +16,15 @@ export const listQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export const idParamsSchema = z.object({ id: z.uuid() });
+
+export const teamSheetSaveSchema = z.strictObject({
+  fixtureId: z.uuid(),
+  formation: z.string().trim().min(1).max(50),
+  starterCount: z.number().int().positive().max(20).optional(),
+});
+export const teamSheetFinalizeSchema = z.strictObject({
+  fixtureId: z.uuid(),
+});
+export const teamSheetQuerySchema = z.strictObject({
+  fixtureId: z.uuid(),
+});

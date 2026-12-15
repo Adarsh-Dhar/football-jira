@@ -12,6 +12,10 @@ import {
 import { invalidInput } from "../errors/index.ts";
 import { createBudgetsEvent, budgetsEventNames } from "../events/index.ts";
 import {
+  requestDomainApproval,
+  resolveDomainApproval,
+} from "../../../shared/operations/index.ts";
+import {
   BUDGETS_STATUSES,
   BUDGETS_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -101,6 +105,23 @@ export class BudgetsService {
           domainEventMeta(clubId, actorId, "budgets", row.id, correlationId),
         ),
       );
+
+      // Budgets are created as drafts awaiting sign-off - raise the
+      // shared approval so the decision flows through the club-wide
+      // approvals inbox.
+      await requestDomainApproval(tx, {
+        clubId,
+        title: `Budget: ${input.name} (${input.fiscalYear})`,
+        description: `Amount: ${input.amount} ${input.currency ?? ""}`.trim(),
+        payload: {
+          amount: input.amount,
+          currency: input.currency ?? null,
+          fiscalYear: input.fiscalYear,
+        },
+        sourceModule: "finance",
+        sourceRef: `budget:${row.id}`,
+        requestedByUserId: actorId,
+      });
       return row;
     });
 
@@ -203,7 +224,7 @@ export class BudgetsService {
       correlationId,
     );
   }
-  /** reject -> approved */
+  /** reject -> draft (a rejected budget returns to draft for revision) */
   async reject(
     clubId: string,
     actorId: string | undefined,
@@ -214,7 +235,7 @@ export class BudgetsService {
       clubId,
       actorId,
       budgetsId,
-      "approved",
+      "draft",
       correlationId,
     );
   }
@@ -266,6 +287,16 @@ export class BudgetsService {
           ),
         ),
       );
+
+      if (targetStatus === "approved" || targetStatus === "draft") {
+        await resolveDomainApproval(tx, {
+          clubId,
+          sourceModule: "finance",
+          sourceRef: `budget:${budgetsId}`,
+          decision: targetStatus === "approved" ? "approved" : "rejected",
+          actorUserId: actorId,
+        });
+      }
       return row;
     });
 

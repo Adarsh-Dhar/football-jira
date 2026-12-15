@@ -88,6 +88,17 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
     }),
   );
 
+  // Assignable club members for the task assignment UI.
+  router.get(
+    "/tasks/members",
+    deps.requirePermission("shared.tasks.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedTaskService(db);
+      res.json({ data: await svc.listMembers(clubId(req)) });
+    }),
+  );
+
   router.post(
     "/tasks",
     deps.requirePermission("shared.tasks.manage"),
@@ -208,7 +219,12 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
         req.query.to ??
           new Date(Date.now() + 30 * 86400_000).toISOString(),
       );
-      res.json({ data: await svc.listBetween(clubId(req), from, to) });
+      res.json({
+        data: await svc.listBetween(clubId(req), from, to, {
+          eventType: req.query.eventType as string | undefined,
+          sourceModule: req.query.sourceModule as string | undefined,
+        }),
+      });
     }),
   );
 
@@ -226,6 +242,7 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
         endsAt: body.endsAt as string | undefined,
         allDay: body.allDay as boolean | undefined,
         location: body.location as string | undefined,
+        recurrenceRule: body.recurrenceRule as string | undefined,
         sourceModule: body.sourceModule as string | undefined,
         sourceRef: body.sourceRef as string | undefined,
       });
@@ -369,6 +386,7 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
       res.json({
         data: await svc.list(clubId(req), {
           category: req.query.category as string | undefined,
+          classification: req.query.classification as string | undefined,
         }),
       });
     }),
@@ -411,6 +429,130 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
         return;
       }
       res.json({ data: doc });
+    }),
+  );
+
+  /** Version history for a document family, oldest first. */
+  router.get(
+    "/documents/:id/versions",
+    deps.requirePermission("shared.documents.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedDocumentService(db, deps.documentStorage);
+      const versions = await svc.listVersions(
+        clubId(req),
+        req.params.id as string,
+      );
+      if (versions.length === 0) {
+        res.status(404).json({ error: "Document not found" });
+        return;
+      }
+      res.json({ data: versions });
+    }),
+  );
+
+  /** Register metadata controls: title, category, classification. */
+  router.patch(
+    "/documents/:id",
+    deps.requirePermission("shared.documents.manage"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedDocumentService(db, deps.documentStorage);
+      const body = req.body as Record<string, unknown>;
+      const doc = await svc.update(clubId(req), req.params.id as string, {
+        title: body.title as string | undefined,
+        category: body.category as string | null | undefined,
+        classification: body.classification as string | undefined,
+      });
+      if (!doc) {
+        res.status(404).json({ error: "Document not found" });
+        return;
+      }
+      res.json({ data: doc });
+    }),
+  );
+
+  /**
+   * Real document upload: the client sends base64 bytes (Forge UI
+   * Kit cannot multipart-post), the service stores the object via
+   * the configured storage port and registers the row. Capped at
+   * 8 MiB decoded - larger artefacts belong in linked storage.
+   */
+  const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+
+  function decodeUploadBody(
+    res: Response,
+    body: Record<string, unknown>,
+  ): { fileName: string; contentType?: string; data: Buffer } | null {
+    const dataBase64 = body.dataBase64;
+    if (typeof dataBase64 !== "string" || !dataBase64) {
+      res.status(400).json({ error: "dataBase64 is required" });
+      return null;
+    }
+    const data = Buffer.from(dataBase64, "base64");
+    if (data.byteLength === 0 || data.byteLength > MAX_UPLOAD_BYTES) {
+      res.status(413).json({
+        error: `File must be between 1 byte and ${MAX_UPLOAD_BYTES} bytes`,
+      });
+      return null;
+    }
+    return {
+      fileName: String(body.fileName ?? "file"),
+      contentType: body.contentType as string | undefined,
+      data,
+    };
+  }
+
+  router.post(
+    "/documents/upload",
+    deps.requirePermission("shared.documents.manage"),
+    wrap(async (req, res) => {
+      const body = req.body as Record<string, unknown>;
+      if (!body.title) {
+        res.status(400).json({ error: "title is required" });
+        return;
+      }
+      const file = decodeUploadBody(res, body);
+      if (!file) return;
+      const db = await deps.dbFactory();
+      const svc = new SharedDocumentService(db, deps.documentStorage);
+      const doc = await svc.upload(clubId(req), {
+        title: String(body.title),
+        category: body.category as string | undefined,
+        classification: body.classification as string | undefined,
+        fileName: file.fileName,
+        contentType: file.contentType,
+        body: file.data,
+        uploadedByUserId: actorId(req),
+        metadata: body.metadata as Record<string, unknown> | undefined,
+      });
+      res.status(201).json({ data: doc });
+    }),
+  );
+
+  router.post(
+    "/documents/:id/versions/upload",
+    deps.requirePermission("shared.documents.manage"),
+    wrap(async (req, res) => {
+      const file = decodeUploadBody(res, req.body as Record<string, unknown>);
+      if (!file) return;
+      const db = await deps.dbFactory();
+      const svc = new SharedDocumentService(db, deps.documentStorage);
+      const doc = await svc.uploadVersion(
+        clubId(req),
+        req.params.id as string,
+        {
+          fileName: file.fileName,
+          contentType: file.contentType,
+          body: file.data,
+          uploadedByUserId: actorId(req),
+        },
+      );
+      if (!doc) {
+        res.status(404).json({ error: "Document not found" });
+        return;
+      }
+      res.status(201).json({ data: doc });
     }),
   );
 

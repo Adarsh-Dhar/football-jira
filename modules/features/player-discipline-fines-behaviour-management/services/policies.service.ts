@@ -12,6 +12,10 @@ import {
 import { invalidInput } from "../errors/index.ts";
 import { createPoliciesEvent, policiesEventNames } from "../events/index.ts";
 import {
+  requestDomainApproval,
+  resolveDomainApproval,
+} from "../../../shared/operations/index.ts";
+import {
   POLICIES_STATUSES,
   POLICIES_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -95,6 +99,19 @@ export class PoliciesService {
           domainEventMeta(clubId, actorId, "policies", row.id, correlationId),
         ),
       );
+
+      // Policies start as drafts awaiting approval before activation.
+      await requestDomainApproval(tx, {
+        clubId,
+        title: `Policy: ${input.title} (v${input.version})`,
+        payload: {
+          version: input.version,
+          effectiveFrom: input.effectiveFrom ?? null,
+        },
+        sourceModule: "discipline",
+        sourceRef: `policy:${row.id}`,
+        requestedByUserId: actorId,
+      });
       return row;
     });
 
@@ -195,7 +212,7 @@ export class PoliciesService {
       correlationId,
     );
   }
-  /** reject -> active */
+  /** reject -> draft (returned for revision) */
   async reject(
     clubId: string,
     actorId: string | undefined,
@@ -206,7 +223,7 @@ export class PoliciesService {
       clubId,
       actorId,
       policiesId,
-      "active",
+      "draft",
       correlationId,
     );
   }
@@ -258,6 +275,16 @@ export class PoliciesService {
           ),
         ),
       );
+
+      if (targetStatus === "active" || targetStatus === "draft") {
+        await resolveDomainApproval(tx, {
+          clubId,
+          sourceModule: "discipline",
+          sourceRef: `policy:${policiesId}`,
+          decision: targetStatus === "active" ? "approved" : "rejected",
+          actorUserId: actorId,
+        });
+      }
       return row;
     });
 

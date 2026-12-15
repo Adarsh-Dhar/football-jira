@@ -12,6 +12,10 @@ import {
 import { invalidInput } from "../errors/index.ts";
 import { createInvoicesEvent, invoicesEventNames } from "../events/index.ts";
 import {
+  requestDomainApproval,
+  resolveDomainApproval,
+} from "../../../shared/operations/index.ts";
+import {
   INVOICES_STATUSES,
   INVOICES_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -98,6 +102,18 @@ export class InvoicesService {
           domainEventMeta(clubId, actorId, "invoices", row.id, correlationId),
         ),
       );
+
+      // Invoices arrive as 'received' and need sign-off before
+      // payment - raise the shared approval.
+      await requestDomainApproval(tx, {
+        clubId,
+        title: `Invoice: ${input.invoiceRef ?? row.id}`,
+        description: `Amount: ${input.amount}`,
+        payload: { amount: input.amount, supplierId: input.supplierId ?? null },
+        sourceModule: "finance",
+        sourceRef: `invoice:${row.id}`,
+        requestedByUserId: actorId,
+      });
       return row;
     });
 
@@ -199,7 +215,7 @@ export class InvoicesService {
       correlationId,
     );
   }
-  /** reject -> approved */
+  /** reject -> disputed (flagged for review) */
   async reject(
     clubId: string,
     actorId: string | undefined,
@@ -210,7 +226,7 @@ export class InvoicesService {
       clubId,
       actorId,
       invoicesId,
-      "approved",
+      "disputed",
       correlationId,
     );
   }
@@ -262,6 +278,16 @@ export class InvoicesService {
           ),
         ),
       );
+
+      if (targetStatus === "approved" || targetStatus === "disputed") {
+        await resolveDomainApproval(tx, {
+          clubId,
+          sourceModule: "finance",
+          sourceRef: `invoice:${invoicesId}`,
+          decision: targetStatus === "approved" ? "approved" : "rejected",
+          actorUserId: actorId,
+        });
+      }
       return row;
     });
 

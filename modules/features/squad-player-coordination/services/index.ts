@@ -9,6 +9,11 @@ export type {
 } from "./player.service.ts";
 
 export {
+  PlayerProfileService,
+  getPlayerProfileService,
+} from "./player-profile.service.ts";
+
+export {
   SquadService,
   getSquadService,
 } from "./squad.service.ts";

@@ -36,6 +36,8 @@ export const FIIXT_EVENT_NAMES = {
     updated: "fixt.matchday_squad.updated",
     approved: "fixt.matchday_squad.approved",
     rejected: "fixt.matchday_squad.rejected",
+    sheetUpdated: "fixt.matchday_team_sheet.updated",
+    sheetFinalised: "fixt.matchday_team_sheet.finalised",
   },
   matchReports: {
     created: "fixt.match_report.created",

@@ -85,7 +85,7 @@ export const POLICIES_STATUS_TRANSITIONS: Record<
   PoliciesStatus,
   readonly string[]
 > = {
-  "draft": ["active", "retired"],
+  "draft": ["draft", "active", "retired"],
   "active": ["draft", "retired"],
   "retired": ["draft", "active"],
 };

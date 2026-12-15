@@ -8,10 +8,9 @@ import {
   Text,
 } from "@forge/react";
 
-import { apiRequest, extractCollection, toQueryString } from "../../api";
+import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
 import {
-  Field,
   LoadingOrError,
   Panel,
   formatDate,
@@ -22,20 +21,19 @@ import {
 } from "../shared/ui";
 
 const PLAYERS_PATH = "/modules/squad-player-coordination/players";
-const AVAILABILITY_PATH = "/modules/squad-player-coordination/availability";
-const SELECTIONS_PATH = "/modules/squad-player-coordination/selections";
-const SUSPENSIONS_PATH =
-  "/modules/suspension-player-eligibility-management/suspensions";
-const INJURIES_PATH = "/modules/injury-management-rehabilitation/injuries";
-const CONTRACTS_PATH =
-  "/modules/contracts-transfers-registration/contracts";
+const PROFILE_PATH = (id) =>
+  `${PLAYERS_PATH}/${encodeURIComponent(id)}/profile`;
 
 /**
- * Player360 is the dedicated single-player operating view: identity,
- * availability, selection history with eligibility outcomes,
- * suspensions, a medical summary and contract/registration state.
- * Every panel degrades independently - a missing permission on one
- * module shows a notice instead of breaking the whole screen.
+ * Player360 is the dedicated single-player operating view. It
+ * makes ONE call to the unified profile endpoint, which fans out
+ * across every module that keys on the player - availability,
+ * suspensions, selections, medical, contracts, performance,
+ * training, welfare, relations, discipline and tactics - so the
+ * screen no longer coordinates a growing list of separate
+ * requests. Sections with no data simply render their empty
+ * state; a module whose table is not migrated returns an empty
+ * section rather than breaking the profile.
  */
 export default function Player360({ initialPlayerId, roles = [] }) {
   const players = useApiList(PLAYERS_PATH, { pageSize: 200 });
@@ -60,7 +58,7 @@ export default function Player360({ initialPlayerId, roles = [] }) {
     <Stack space="space.200">
       <Panel
         title="Player 360"
-        subtitle="Single-player profile across football, eligibility, medical and contract data."
+        subtitle="Single-player profile across football, eligibility, medical, performance and contract data."
       >
         <Select
           options={[{ label: "Select a player…", value: "" }, ...options]}
@@ -71,7 +69,7 @@ export default function Player360({ initialPlayerId, roles = [] }) {
       </Panel>
 
       {playerId ? (
-        <PlayerDetail playerId={playerId} roles={roles} />
+        <PlayerDetail playerId={playerId} />
       ) : (
         <Box xcss={softPanelStyles}>
           <Text color="color.text.subtle" size="small">
@@ -83,25 +81,357 @@ export default function Player360({ initialPlayerId, roles = [] }) {
   );
 }
 
-function PlayerDetail({ playerId, roles }) {
-  const [player, setPlayer] = useState(null);
+/** One labelled line inside a profile section row. */
+function Line({ children, subtle }) {
+  return (
+    <Text size="small" color={subtle ? "color.text.subtle" : undefined}>
+      {children}
+    </Text>
+  );
+}
+
+/**
+ * Section descriptors map each aggregated section to its display
+ * fields. Rows arrive as raw snake_case database records, so field
+ * names below match the underlying columns.
+ */
+const SECTIONS = [
+  {
+    key: "availability",
+    title: "Availability",
+    subtitle: "Latest availability signals across modules.",
+    empty: "No availability records for this player.",
+    render: (r) => ({
+      primary: `${r.availability_status ?? r.status ?? "unknown"} · ${safeText(r.source_module)}`,
+      secondary: `effective ${formatDate(r.effective_from)}`,
+      status: r.availability_status ?? r.status,
+    }),
+  },
+  {
+    key: "injuryAvailability",
+    title: "Injury availability",
+    subtitle: "Medical availability feed.",
+    empty: "No injury-availability records.",
+    render: (r) => ({
+      primary: `${r.availability_status ?? r.status ?? "unknown"}`,
+      secondary: formatDate(r.effective_from ?? r.created_at),
+      status: r.availability_status ?? r.status,
+    }),
+  },
+  {
+    key: "suspensions",
+    title: "Suspensions",
+    subtitle: "Active and recent suspensions.",
+    empty: "No suspensions on record.",
+    render: (r) => ({
+      primary: `${safeText(r.reason, 60)} · ${safeText(r.competition, 30)}`,
+      secondary: `${r.matches_banned ?? "?"} match(es) banned · ${safeText(r.status)}`,
+      status: r.status,
+    }),
+  },
+  {
+    key: "selections",
+    title: "Selection history",
+    subtitle: "Proposed and confirmed selections.",
+    empty: "No selections recorded.",
+    render: (r) => ({
+      primary: `${r.selection_type || "selection"} · fixture ${safeText(r.fixture_id, 8)}`,
+      secondary: formatDate(r.created_at),
+      status: r.status,
+    }),
+  },
+  {
+    key: "matchdaySquads",
+    title: "Matchday squads",
+    subtitle: "Team-sheet selections and approval state.",
+    empty: "No matchday squad records.",
+    render: (r) => ({
+      primary: `${r.role ? `${r.role} · ` : ""}${r.status ?? ""}`,
+      secondary: `approval ${r.approval_status ?? "unknown"} · fixture ${safeText(r.fixture_id, 8)}`,
+      status: r.approval_status ?? r.status,
+    }),
+  },
+  {
+    key: "injuries",
+    title: "Injuries",
+    subtitle: "Injury cases and return status.",
+    empty: "No injury records.",
+    render: (r) => ({
+      primary: `${safeText(r.location, 40) || "Injury"}${r.classification_ref ? ` · ${safeText(r.classification_ref, 30)}` : ""}`,
+      secondary: formatDate(r.occurred_on ?? r.created_at),
+      status: r.status,
+    }),
+  },
+  {
+    key: "injuryClearances",
+    title: "Medical clearances",
+    subtitle: "Clinician clearance decisions.",
+    empty: "No clearance records.",
+    render: (r) => ({
+      primary: `cleared ${formatDate(r.cleared_on)}`,
+      secondary: formatDate(r.created_at),
+      status: r.status,
+    }),
+  },
+  {
+    key: "medicalAppointments",
+    title: "Medical appointments",
+    subtitle: "Scheduled and past medical appointments.",
+    empty: "No medical appointments.",
+    render: (r) => ({
+      primary: safeText(r.appointment_type, 60),
+      secondary: formatDate(r.scheduled_at),
+      status: r.status,
+    }),
+  },
+  {
+    key: "contracts",
+    title: "Contracts",
+    subtitle: "Playing contracts and their lifecycle.",
+    empty: "No contract records.",
+    render: (r) => ({
+      primary: safeText(r.title, 60),
+      secondary: `${formatDate(r.starts_on)} → ${formatDate(r.expires_on)}`,
+      status: r.status,
+    }),
+  },
+  {
+    key: "registrations",
+    title: "Registrations",
+    subtitle: "Competition registration state.",
+    empty: "No registration records.",
+    render: (r) => ({
+      primary: `${safeText(r.title, 50)}${r.competition ? ` · ${safeText(r.competition, 30)}` : ""}`,
+      secondary: r.due_on ? `due ${formatDate(r.due_on)}` : undefined,
+      status: r.status,
+    }),
+  },
+  {
+    key: "workPermits",
+    title: "Work permits",
+    subtitle: "Work-permit status and expiry.",
+    empty: "No work-permit records.",
+    render: (r) => ({
+      primary: `${safeText(r.title, 50)}${r.permit_type ? ` · ${safeText(r.permit_type, 30)}` : ""}`,
+      secondary: r.expires_on ? `expires ${formatDate(r.expires_on)}` : undefined,
+      status: r.status,
+    }),
+  },
+  {
+    key: "loans",
+    title: "Loans",
+    subtitle: "Loan spells and status.",
+    empty: "No loan records.",
+    render: (r) => ({
+      primary: `${safeText(r.title, 50)}${r.other_club ? ` · ${safeText(r.other_club, 30)}` : ""}`,
+      secondary: `${formatDate(r.starts_on)} → ${formatDate(r.ends_on)}`,
+      status: r.status,
+    }),
+  },
+  {
+    key: "transfers",
+    title: "Transfers",
+    subtitle: "Transfer activity.",
+    empty: "No transfer records.",
+    render: (r) => ({
+      primary: `${safeText(r.title, 50)}${r.direction ? ` · ${safeText(r.direction, 20)}` : ""}`,
+      secondary: r.other_club ? safeText(r.other_club, 40) : undefined,
+      status: r.status,
+    }),
+  },
+  {
+    key: "fitnessResults",
+    title: "Fitness testing",
+    subtitle: "Recent fitness test results.",
+    empty: "No fitness results.",
+    render: (r) => ({
+      primary: `result ${r.result_value ?? "—"}`,
+      secondary: formatDate(r.created_at),
+    }),
+  },
+  {
+    key: "trainingLoads",
+    title: "Training load",
+    subtitle: "Recent workload records (sports science).",
+    empty: "No training-load records.",
+    render: (r) => ({
+      primary: `${r.load_value ?? "—"}${r.load_unit ? ` ${r.load_unit}` : ""}`,
+      secondary: formatDate(r.load_date ?? r.created_at),
+    }),
+  },
+  {
+    key: "matchSummaries",
+    title: "Match performance",
+    subtitle: "Per-match performance summaries.",
+    empty: "No match summaries.",
+    render: (r) => ({
+      primary: r.summary_ref ? safeText(r.summary_ref, 60) : `fixture ${safeText(r.fixture_id, 8)}`,
+      secondary: formatDate(r.created_at),
+    }),
+  },
+  {
+    key: "performanceObjectives",
+    title: "Performance objectives",
+    subtitle: "Sports-science objectives.",
+    empty: "No performance objectives.",
+    render: (r) => ({
+      primary: safeText(r.title, 70),
+      secondary: r.review_on ? `review ${formatDate(r.review_on)}` : undefined,
+      status: r.status,
+    }),
+  },
+  {
+    key: "trainingAttendance",
+    title: "Training attendance",
+    subtitle: "Recent session attendance.",
+    empty: "No attendance records.",
+    render: (r) => ({
+      primary: `session ${safeText(r.session_id, 8)}${r.note ? ` · ${safeText(r.note, 40)}` : ""}`,
+      secondary: formatDate(r.created_at),
+      status: r.status,
+    }),
+  },
+  {
+    key: "developmentObjectives",
+    title: "Development objectives",
+    subtitle: "Coaching development objectives.",
+    empty: "No development objectives.",
+    render: (r) => ({
+      primary: safeText(r.objective, 70),
+      secondary: r.review_on ? `review ${formatDate(r.review_on)}` : undefined,
+      status: r.status,
+    }),
+  },
+  {
+    key: "welfareCheckIns",
+    title: "Welfare check-ins",
+    subtitle: "Player-welfare check-in schedule.",
+    empty: "No welfare check-ins.",
+    render: (r) => ({
+      primary: formatDate(r.scheduled_at),
+      status: r.status,
+    }),
+  },
+  {
+    key: "playerRelations",
+    title: "Player relations",
+    subtitle: "Meetings and support sessions.",
+    empty: "No player-relations records.",
+    render: (r) => ({
+      primary: `${safeText(r.meeting_type, 50)}`,
+      secondary: formatDate(r.scheduled_at),
+      status: r.status,
+    }),
+  },
+  {
+    key: "disciplineIncidents",
+    title: "Discipline",
+    subtitle: "Conduct incidents and sanctions.",
+    empty: "No discipline records.",
+    render: (r) => ({
+      primary: safeText(r.description, 70) || `incident ${safeText(r.id, 8)}`,
+      secondary: formatDate(r.occurred_on ?? r.created_at),
+      status: r.status,
+    }),
+  },
+  {
+    key: "tacticalRoles",
+    title: "Tactical roles",
+    subtitle: "Assigned tactical roles in game plans.",
+    empty: "No tactical role assignments.",
+    render: (r) => ({
+      primary: `role ${safeText(r.role, 40)}`,
+      secondary: `game plan ${safeText(r.game_plan_id, 8)}`,
+    }),
+  },
+  {
+    key: "memberships",
+    title: "Squad memberships",
+    subtitle: "Squad and age-group memberships.",
+    empty: "No squad memberships.",
+    render: (r) => ({
+      primary: `squad ${safeText(r.squad_id, 8)}`,
+      secondary: r.joined_on ? `joined ${formatDate(r.joined_on)}` : undefined,
+      status: r.status,
+    }),
+  },
+  {
+    key: "emergencyContacts",
+    title: "Emergency contacts",
+    subtitle: "Registered emergency contacts.",
+    empty: "No emergency contacts.",
+    render: (r) => ({
+      primary: `${safeText(r.contact_name, 50)}${r.relationship ? ` · ${safeText(r.relationship, 30)}` : ""}`,
+      secondary: r.phone ? safeText(r.phone, 30) : undefined,
+    }),
+  },
+];
+
+function SectionPanel({ section, rows }) {
+  return (
+    <Panel title={section.title} subtitle={section.subtitle}>
+      {rows.length === 0 ? (
+        <Text color="color.text.subtle" size="small">
+          {section.empty}
+        </Text>
+      ) : (
+        <Stack space="space.100">
+          {rows.slice(0, 8).map((row, index) => {
+            const view = section.render(row);
+            return (
+              <Box key={row.id ?? index} xcss={softPanelStyles}>
+                <Inline spread="space-between" alignBlock="center">
+                  <Stack space="space.050">
+                    <Text size="small" weight="semibold">
+                      {view.primary}
+                    </Text>
+                    {view.secondary ? (
+                      <Line subtle>{view.secondary}</Line>
+                    ) : null}
+                  </Stack>
+                  {view.status ? <StatusBadge status={view.status} /> : null}
+                </Inline>
+              </Box>
+            );
+          })}
+          {rows.length > 8 ? (
+            <Text size="small" color="color.text.subtle">
+              +{rows.length - 8} more record(s)
+            </Text>
+          ) : null}
+        </Stack>
+      )}
+    </Panel>
+  );
+}
+
+function PlayerDetail({ playerId }) {
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    setPlayer(null);
+    setProfile(null);
     setLoadError("");
-    apiRequest(`${PLAYERS_PATH}/${encodeURIComponent(playerId)}`)
+    setLoading(true);
+    apiRequest(PROFILE_PATH(playerId))
       .then((payload) => {
-        if (!cancelled) setPlayer(payload?.data || payload);
+        if (!cancelled) setProfile(payload?.data || null);
       })
       .catch((err) => {
         if (!cancelled) setLoadError(normaliseError(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
   }, [playerId]);
+
+  const sections = profile?.sections ?? {};
+  const player = profile?.player;
 
   return (
     <Stack space="space.200">
@@ -109,7 +439,9 @@ function PlayerDetail({ playerId, roles }) {
         {loadError ? (
           <SectionMessage appearance="warning">{loadError}</SectionMessage>
         ) : !player ? (
-          <Text color="color.text.subtle" size="small">Loading player…</Text>
+          <Text color="color.text.subtle" size="small">
+            {loading ? "Loading player…" : "Player profile unavailable."}
+          </Text>
         ) : (
           <Inline shouldWrap space="space.300" alignBlock="start">
             <Field label="Name">
@@ -124,6 +456,9 @@ function PlayerDetail({ playerId, roles }) {
             <Field label="Nationality">
               <Text>{safeText(player.nationality)}</Text>
             </Field>
+            <Field label="Date of birth">
+              <Text>{formatDate(player.dateOfBirth)}</Text>
+            </Field>
             <Field label="Status">
               <StatusBadge status={player.status} />
             </Field>
@@ -131,182 +466,13 @@ function PlayerDetail({ playerId, roles }) {
         )}
       </Panel>
 
-      <AvailabilityPanel playerId={playerId} />
-      <SuspensionsPanel playerId={playerId} />
-      <SelectionsPanel playerId={playerId} />
-      <InjuriesPanel playerId={playerId} />
-      <ContractsPanel playerId={playerId} />
+      {SECTIONS.map((section) => (
+        <SectionPanel
+          key={section.key}
+          section={section}
+          rows={sections[section.key] ?? []}
+        />
+      ))}
     </Stack>
-  );
-}
-
-/** Latest availability signal for the player across modules. */
-function AvailabilityPanel({ playerId }) {
-  const squad = useApiList(
-    `${AVAILABILITY_PATH}${toQueryString({ playerId, pageSize: 10 })}`,
-  );
-  const injury = useApiList(
-    `/modules/injury-management-rehabilitation/availability${toQueryString({ playerId, pageSize: 10 })}`,
-  );
-
-  const rows = [...squad.items, ...injury.items];
-  const latest = rows
-    .slice()
-    .sort((a, b) => String(b.effectiveFrom || b.createdAt || "").localeCompare(String(a.effectiveFrom || a.createdAt || "")))[0];
-
-  return (
-    <Panel title="Availability" subtitle="Most recent availability signal.">
-      {squad.error && injury.error ? (
-        <SectionMessage appearance="warning">
-          {squad.error || injury.error}
-        </SectionMessage>
-      ) : !latest ? (
-        <Text color="color.text.subtle" size="small">
-          No availability records for this player.
-        </Text>
-      ) : (
-        <Inline space="space.200" alignBlock="center">
-          <StatusBadge status={latest.availabilityStatus || latest.status || "unknown"} />
-          <Text size="small" color="color.text.subtle">
-            effective {formatDate(latest.effectiveFrom)}
-            {latest.expectedReturnOn ? ` · expected return ${formatDate(latest.expectedReturnOn)}` : ""}
-          </Text>
-        </Inline>
-      )}
-    </Panel>
-  );
-}
-
-function SuspensionsPanel({ playerId }) {
-  const { items, loading, error } = useApiList(
-    `${SUSPENSIONS_PATH}${toQueryString({ playerId, pageSize: 10 })}`,
-  );
-  return (
-    <Panel title="Suspensions" subtitle="Active and recent suspensions.">
-      <LoadingOrError loading={loading} error={error} />
-      {items.length === 0 && !loading ? (
-        <Text color="color.text.subtle" size="small">No suspensions on record.</Text>
-      ) : (
-        <Stack space="space.100">
-          {items.slice(0, 5).map((s) => (
-            <Box key={s.id} xcss={softPanelStyles}>
-              <Inline spread="space-between" alignBlock="center">
-                <Text size="small">{safeText(s.reason || s.type || "Suspension")}</Text>
-                <StatusBadge status={s.status} />
-              </Inline>
-              <Text size="small" color="color.text.subtle">
-                {formatDate(s.startsOn || s.startDate)} → {formatDate(s.endsOn || s.endDate)}
-                {Array.isArray(s.competitionIds) && s.competitionIds.length
-                  ? ` · ${s.competitionIds.length} competition(s)`
-                  : ""}
-              </Text>
-            </Box>
-          ))}
-        </Stack>
-      )}
-    </Panel>
-  );
-}
-
-function SelectionsPanel({ playerId }) {
-  const { items, loading, error } = useApiList(
-    `${SELECTIONS_PATH}${toQueryString({ playerId, pageSize: 25 })}`,
-  );
-  return (
-    <Panel
-      title="Selection history"
-      subtitle="Proposed, confirmed and rejected selections with eligibility outcomes."
-    >
-      <LoadingOrError loading={loading} error={error} />
-      {items.length === 0 && !loading ? (
-        <Text color="color.text.subtle" size="small">No selections recorded.</Text>
-      ) : (
-        <Stack space="space.100">
-          {items.map((sel) => {
-            const elig = sel.eligibility;
-            return (
-              <Box key={sel.id} xcss={softPanelStyles}>
-                <Inline spread="space-between" alignBlock="center">
-                  <Text size="small" weight="semibold">
-                    {sel.selectionType || "selection"} · fixture {safeText(sel.fixtureId, 8)}
-                  </Text>
-                  <StatusBadge status={sel.status} />
-                </Inline>
-                {elig ? (
-                  <Text size="small" color="color.text.subtle">
-                    {elig.canFinalize === true
-                      ? "Verified and finalisable"
-                      : elig.provisional
-                        ? `Provisional — verification incomplete (${(elig.unchecked || []).join(", ")})`
-                        : "Not eligible"}
-                    {elig.canFinalize === false && (elig.unchecked || []).length > 0
-                      ? ` · unchecked: ${elig.unchecked.join(", ")}`
-                      : ""}
-                  </Text>
-                ) : null}
-              </Box>
-            );
-          })}
-        </Stack>
-      )}
-    </Panel>
-  );
-}
-
-/** Medical summary: injury records only - no clinical detail. */
-function InjuriesPanel({ playerId }) {
-  const { items, loading, error } = useApiList(
-    `${INJURIES_PATH}${toQueryString({ playerId, pageSize: 10 })}`,
-  );
-  return (
-    <Panel title="Medical summary" subtitle="Injury cases and return status.">
-      <LoadingOrError loading={loading} error={error || undefined} />
-      {!loading && items.length === 0 ? (
-        <Text color="color.text.subtle" size="small">No injury records.</Text>
-      ) : (
-        <Stack space="space.100">
-          {items.slice(0, 8).map((inj) => (
-            <Box key={inj.id} xcss={softPanelStyles}>
-              <Inline spread="space-between" alignBlock="center">
-                <Text size="small">{safeText(inj.injuryType || inj.type || "Injury")}</Text>
-                <StatusBadge status={inj.status} />
-              </Inline>
-              <Text size="small" color="color.text.subtle">
-                {formatDate(inj.reportedOn || inj.createdAt)}
-                {inj.expectedReturnOn ? ` · expected return ${formatDate(inj.expectedReturnOn)}` : ""}
-              </Text>
-            </Box>
-          ))}
-        </Stack>
-      )}
-    </Panel>
-  );
-}
-
-function ContractsPanel({ playerId }) {
-  const { items, loading, error } = useApiList(
-    `${CONTRACTS_PATH}${toQueryString({ playerId, pageSize: 10 })}`,
-  );
-  return (
-    <Panel title="Contracts & registrations" subtitle="Contract and registration state.">
-      <LoadingOrError loading={loading} error={error || undefined} />
-      {!loading && items.length === 0 ? (
-        <Text color="color.text.subtle" size="small">No contract records.</Text>
-      ) : (
-        <Stack space="space.100">
-          {items.map((c) => (
-            <Box key={c.id} xcss={softPanelStyles}>
-              <Inline spread="space-between" alignBlock="center">
-                <Text size="small">{safeText(c.contractType || c.type || "Contract")}</Text>
-                <StatusBadge status={c.status} />
-              </Inline>
-              <Text size="small" color="color.text.subtle">
-                {formatDate(c.startsOn || c.startDate)} → {formatDate(c.endsOn || c.endDate)}
-              </Text>
-            </Box>
-          ))}
-        </Stack>
-      )}
-    </Panel>
   );
 }

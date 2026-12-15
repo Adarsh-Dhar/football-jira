@@ -115,9 +115,9 @@ describe("outbox helpers", () => {
 });
 
 describe("event catalog", () => {
-  it("covers all 40 feature modules", () => {
+  it("covers all feature modules plus shared operations", () => {
     const entries = Object.values(EVENT_CATALOG);
-    assert.equal(entries.length, 40);
+    assert.equal(entries.length, 41);
     assert.ok(entries.every((e) => e.events.length > 0));
   });
 });

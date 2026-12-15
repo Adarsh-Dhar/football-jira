@@ -499,6 +499,98 @@ export async function resolveEligibilityCompetition(
   };
 }
 
+export interface SquadSizeLimits {
+  min: number;
+  max: number | null;
+}
+
+/**
+ * Fallback squad-size bounds used when a competition declares no
+ * active squad-size rule. A matchday squad must field a full XI,
+ * and most competitions cap the matchday squad near 25.
+ */
+export const DEFAULT_SQUAD_MIN = 11;
+export const DEFAULT_SQUAD_MAX = 25;
+
+/**
+ * Reads competition squad-size limits from comp_competition_rules.
+ * Supported ACTIVE rule keys (matched by competition id first, then
+ * display name, same as the entitlement rules):
+ *
+ *   'squad.min_size' / 'squad.max_size' - rule_data { "value": n }
+ *   'squad.size'                      - rule_data { "min": n, "max": n }
+ *
+ * When the rules table is missing or the competition declares no
+ * squad-size rule, the football defaults apply - squad size is a
+ * sanity bound, not an eligibility verdict, so unresolved rules
+ * never block finalisation on their own.
+ */
+export async function squadSizeLimits(
+  db: SqlClient,
+  clubId: string,
+  competitionId: string | null,
+  competitionName: string | null,
+): Promise<SquadSizeLimits> {
+  const limits: SquadSizeLimits = {
+    min: DEFAULT_SQUAD_MIN,
+    max: DEFAULT_SQUAD_MAX,
+  };
+  if (!competitionId && !competitionName) {
+    return limits;
+  }
+  let rows: RuleRow[];
+  try {
+    const r = await db.query<RuleRow>(
+      `SELECT competition, competition_id, rule_key, rule_data
+       FROM comp_competition_rules
+       WHERE club_id = $1 AND status = 'active'`,
+      [clubId],
+    );
+    rows = r.rows;
+  } catch (error) {
+    if (!isUndefinedTable(error)) throw error;
+    return limits;
+  }
+
+  const applicable = rows.filter((row) => {
+    if (competitionId && row.competition_id === competitionId) {
+      return true;
+    }
+    return (
+      competitionName !== null &&
+      row.competition === competitionName
+    );
+  });
+  if (applicable.length === 0) {
+    return limits;
+  }
+
+  for (const row of applicable) {
+    const data = (row.rule_data ?? {}) as {
+      min?: unknown;
+      max?: unknown;
+      value?: unknown;
+    };
+    const num = (v: unknown): number | null => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+    };
+    if (row.rule_key === "squad.min_size") {
+      const v = num(data.value ?? data.min);
+      if (v !== null) limits.min = v;
+    } else if (row.rule_key === "squad.max_size") {
+      const v = num(data.value ?? data.max);
+      if (v !== null) limits.max = v;
+    } else if (row.rule_key === "squad.size") {
+      const min = num(data.min);
+      const max = num(data.max);
+      if (min !== null) limits.min = min;
+      if (max !== null) limits.max = max;
+    }
+  }
+  return limits;
+}
+
 export class DbMatchdayEligibilityChecker
   implements MatchdayEligibilityChecker
 {

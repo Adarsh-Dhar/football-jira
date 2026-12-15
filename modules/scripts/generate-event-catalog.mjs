@@ -25,9 +25,33 @@ for (const mod of readdirSync(FEATURES).sort()) {
   };
 }
 
+// The shared operations module publishes its own lifecycle events
+// (shared.approval.*) from shared_event_outbox; include them under
+// the "shared-operations" catalog key so the count invariant in
+// relay.test.ts holds.
+const SHARED_NAMES = path.join(
+  ROOT,
+  "shared",
+  "events",
+  "shared-event-names.ts",
+);
+if (existsSync(SHARED_NAMES)) {
+  const src = readFileSync(SHARED_NAMES, "utf8");
+  const names = [
+    ...src.matchAll(/"([a-z][a-z0-9_]*\.[a-z0-9_.]+)"/g),
+  ].map((m) => m[1]);
+  const events = [...new Set(names)].sort();
+  catalog["shared-operations"] = {
+    prefix: events.length ? events[0].split(".")[0] : "shared",
+    events,
+  };
+}
+
 const header = `// GENERATED FILE - canonical event catalog for MATCHDAY OS.
-// Maps every feature module to the domain-event names it publishes,
-// extracted from features/<module>/events/event-names.ts. Regenerate
+// Maps every feature module (and the shared operations module) to
+// the domain-event names it publishes, extracted from
+// features/<module>/events/event-names.ts and
+// shared/events/shared-event-names.ts. Regenerate
 // with: node scripts/generate-event-catalog.mjs
 // Consumers use this to subscribe by prefix or exact name without
 // importing module internals.

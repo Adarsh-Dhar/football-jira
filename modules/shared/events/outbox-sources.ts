@@ -73,6 +73,10 @@ export const OUTBOX_SOURCES: readonly OutboxSource[] = [
   SRC("team-culture-social-activities-team-bonding", "culture_event_outbox"),
   SRC("travel-accommodation-relocation", "accom_event_outbox"),
   SRC("travel-logistics-management", "logi_event_outbox"),
+  // Shared operations emits its own approval lifecycle events so
+  // the shared registry (and the approval back-write consumers) see
+  // them through the same relay path as every module outbox.
+  SRC("shared-operations", "shared_event_outbox"),
 ];
 
 const TABLE_RE = /^[a-z][a-z0-9_]*$/;

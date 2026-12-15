@@ -59,6 +59,15 @@ export type {
 } from "./matchday-squad.repository.ts";
 
 export {
+  TeamSheetRepository,
+  toTeamSheet,
+} from "./team-sheet.repository.ts";
+export type {
+  TeamSheetRow,
+  TeamSheet,
+} from "./team-sheet.repository.ts";
+
+export {
   MatchReportRepository,
   toMatchReport,
 } from "./match-report.repository.ts";

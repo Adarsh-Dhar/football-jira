@@ -12,6 +12,10 @@ import {
 import { invalidInput } from "../errors/index.ts";
 import { createExemptionsEvent, exemptionsEventNames } from "../events/index.ts";
 import {
+  requestDomainApproval,
+  resolveDomainApproval,
+} from "../../../shared/operations/index.ts";
+import {
   EXEMPTIONS_STATUSES,
   EXEMPTIONS_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -95,6 +99,20 @@ export class ExemptionsService {
           domainEventMeta(clubId, actorId, "exemptions", row.id, correlationId),
         ),
       );
+
+      // Exemptions are raised as 'requested' and need sign-off.
+      await requestDomainApproval(tx, {
+        clubId,
+        title: `Fine exemption request`,
+        description: input.reason,
+        payload: {
+          playerId: input.playerId ?? null,
+          sanctionId: input.sanctionId ?? null,
+        },
+        sourceModule: "discipline",
+        sourceRef: `exemption:${row.id}`,
+        requestedByUserId: actorId,
+      });
       return row;
     });
 
@@ -258,6 +276,16 @@ export class ExemptionsService {
           ),
         ),
       );
+
+      if (targetStatus === "approved" || targetStatus === "rejected") {
+        await resolveDomainApproval(tx, {
+          clubId,
+          sourceModule: "discipline",
+          sourceRef: `exemption:${exemptionsId}`,
+          decision: targetStatus,
+          actorUserId: actorId,
+        });
+      }
       return row;
     });
 

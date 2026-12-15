@@ -12,6 +12,10 @@ import {
 import { invalidInput } from "../errors/index.ts";
 import { createPurchaseRequestsEvent, purchaseRequestsEventNames } from "../events/index.ts";
 import {
+  requestDomainApproval,
+  resolveDomainApproval,
+} from "../../../shared/operations/index.ts";
+import {
   PURCHASE_REQUESTS_STATUSES,
   PURCHASE_REQUESTS_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -98,6 +102,19 @@ export class PurchaseRequestsService {
           domainEventMeta(clubId, actorId, "purchase_requests", row.id, correlationId),
         ),
       );
+
+      // Purchase requests enter 'submitted' - raise the shared
+      // approval so the decision flows through the club-wide
+      // approvals inbox (and back here via the back-write consumer).
+      await requestDomainApproval(tx, {
+        clubId,
+        title: `Purchase request: ${input.title}`,
+        description: `Amount: ${input.amount}`,
+        payload: { amount: input.amount, budgetId: input.budgetId ?? null },
+        sourceModule: "finance",
+        sourceRef: `purchase_request:${row.id}`,
+        requestedByUserId: actorId,
+      });
       return row;
     });
 
@@ -262,6 +279,16 @@ export class PurchaseRequestsService {
           ),
         ),
       );
+
+      if (targetStatus === "approved" || targetStatus === "rejected") {
+        await resolveDomainApproval(tx, {
+          clubId,
+          sourceModule: "finance",
+          sourceRef: `purchase_request:${purchase_requestsId}`,
+          decision: targetStatus,
+          actorUserId: actorId,
+        });
+      }
       return row;
     });
 

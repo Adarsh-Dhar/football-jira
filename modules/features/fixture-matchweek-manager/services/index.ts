@@ -56,6 +56,7 @@ export type {
   MatchdaySquadListQuery,
   CreateMatchdaySquadInput,
   UpdateMatchdaySquadInput,
+  SaveTeamSheetInput,
 } from "./matchday-squad.service.ts";
 
 export {

@@ -11,6 +11,9 @@
 // Every transition writes a shared_audit_events row and notifies
 // the requester, so the decision trail is club-wide and uniform.
 import type { SqlClient } from "../eligibility/sql-client.ts";
+import { appendOutboxEvent } from "../events/outbox.ts";
+import type { DomainEventMeta } from "../events/envelope.ts";
+import { SHARED_EVENT_NAMES } from "../events/shared-event-names.ts";
 import { SharedOpsError } from "./services.ts";
 
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "cancelled";
@@ -71,6 +74,89 @@ function toApproval(r: Record<string, unknown>): SharedApproval {
     expiresAt: iso(r.expires_at),
     createdAt: iso(r.created_at)!,
   };
+}
+
+const USER_ID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Convenience entry point for feature modules: raise a shared
+ * approval for a domain record inside the caller's transaction.
+ * `sourceRef` must be "<entity>:<uuid>" - the approval back-write
+ * consumer parses it to find the record to update on decision.
+ * Non-uuid requester ids (external account ids) are dropped rather
+ * than failing the uuid column.
+ */
+export async function requestDomainApproval(
+  db: SqlClient,
+  input: {
+    clubId: string;
+    title: string;
+    description?: string;
+    payload?: Record<string, unknown>;
+    sourceModule: string;
+    sourceRef: string;
+    requestedByUserId?: string;
+  },
+): Promise<SharedApproval> {
+  return new SharedApprovalService(db).request(input.clubId, {
+    title: input.title,
+    description: input.description,
+    payload: input.payload,
+    sourceModule: input.sourceModule,
+    sourceRef: input.sourceRef,
+    requestedByUserId:
+      input.requestedByUserId && USER_ID_RE.test(input.requestedByUserId)
+        ? input.requestedByUserId
+        : undefined,
+  });
+}
+
+/**
+ * Mark the pending shared approval raised for a domain record as
+ * decided. Feature modules call this inside their own transition
+ * transaction when they approve/reject a record directly, so the
+ * shared approvals inbox never shows a stale pending request for
+ * an already-decided record. Returns true when a pending approval
+ * was resolved. No domain event is emitted - the back-write
+ * consumer only acts on shared.approval.* events, so this cannot
+ * loop back into the domain write.
+ */
+export async function resolveDomainApproval(
+  db: SqlClient,
+  input: {
+    clubId: string;
+    sourceModule: string;
+    sourceRef: string;
+    decision: "approved" | "rejected";
+    actorUserId?: string;
+    notes?: string;
+  },
+): Promise<boolean> {
+  const actor =
+    input.actorUserId && USER_ID_RE.test(input.actorUserId)
+      ? input.actorUserId
+      : null;
+  const r = await db.query(
+    `UPDATE shared_approvals
+        SET status = $4,
+            decided_by_user_id = $5,
+            decided_at = now(),
+            decision_notes = COALESCE($6, decision_notes),
+            updated_at = now()
+      WHERE club_id = $1 AND source_module = $2 AND source_ref = $3
+        AND status = 'pending'
+      RETURNING id`,
+    [
+      input.clubId,
+      input.sourceModule,
+      input.sourceRef,
+      input.decision,
+      actor,
+      input.notes ?? null,
+    ],
+  );
+  return r.rows.length > 0;
 }
 
 export class SharedApprovalService {
@@ -140,6 +226,11 @@ export class SharedApprovalService {
       ],
     );
     const approval = toApproval(r.rows[0]!);
+    await this.emit(
+      approval,
+      SHARED_EVENT_NAMES.approval.requested,
+      { status: approval.status },
+    );
     await this.audit(clubId, approval.requestedByUserId ?? undefined, "approval.requested", approval);
     await this.notifyRequester(clubId, approval, "approval.requested", `Approval requested: ${approval.title}`);
     return approval;
@@ -193,6 +284,16 @@ export class SharedApprovalService {
         existing.requestedByUserId !== actorUserId) {
       throw new SharedOpsError("Only the requester can cancel this approval", 403);
     }
+    // Separation of duties: the requester cannot decide their own
+    // approval. Requests without a recorded requester (system or
+    // legacy rows) are exempt.
+    if (!isCancel && existing.requestedByUserId && actorUserId &&
+        existing.requestedByUserId === actorUserId) {
+      throw new SharedOpsError(
+        "The requester cannot decide their own approval",
+        403,
+      );
+    }
     const r = await this.db.query<Record<string, unknown>>(
       `UPDATE shared_approvals
        SET status = $3,
@@ -215,6 +316,17 @@ export class SharedApprovalService {
       );
     }
     const approval = toApproval(row);
+    const eventName =
+      target === "approved"
+        ? SHARED_EVENT_NAMES.approval.approved
+        : target === "rejected"
+          ? SHARED_EVENT_NAMES.approval.rejected
+          : SHARED_EVENT_NAMES.approval.cancelled;
+    await this.emit(approval, eventName, {
+      status: approval.status,
+      decidedByUserId: approval.decidedByUserId,
+      decisionNotes: approval.decisionNotes,
+    });
     await this.audit(
       clubId,
       actorUserId,
@@ -229,6 +341,39 @@ export class SharedApprovalService {
       actorUserId,
     );
     return approval;
+  }
+
+  /**
+   * Publish the approval lifecycle onto the shared outbox so the
+   * shared relay can fan the decision out to tasks, notifications
+   * and the domain back-write consumers. Emitted on the caller's
+   * client, so it commits atomically with the approval write.
+   */
+  private async emit(
+    approval: SharedApproval,
+    eventName: string,
+    extra: Record<string, unknown>,
+  ): Promise<void> {
+    const meta: DomainEventMeta = {
+      clubId: approval.clubId,
+      aggregateType: "shared_approval",
+      aggregateId: approval.id,
+      actorId: approval.requestedByUserId ?? undefined,
+    };
+    await appendOutboxEvent(
+      this.db,
+      "shared_event_outbox",
+      eventName,
+      {
+        approvalId: approval.id,
+        title: approval.title,
+        sourceModule: approval.sourceModule,
+        sourceRef: approval.sourceRef,
+        requestedByUserId: approval.requestedByUserId,
+        ...extra,
+      },
+      meta,
+    );
   }
 
   private async audit(

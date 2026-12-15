@@ -80,16 +80,16 @@ describe("ExpenseReportsService", () => {
     );
   });
 
-  it("Reject emits a approved event", async () => {
+  it("Reject returns the report to draft", async () => {
     const db = new FakeSqlClient();
-    seedExpenseReports(db, { status: "draft" });
+    seedExpenseReports(db, { status: "submitted" });
     const service = new ExpenseReportsService(db);
 
     const record = await service.reject(CLUB, "user-1", "expense_reports-1");
 
-    assert.equal(record.status, "approved");
+    assert.equal(record.status, "draft");
     assert.ok(
-      db.outboxEvents().some((e) => e.event_type === "fin.expense_reports.approved"),
+      db.outboxEvents().some((e) => e.event_type === "fin.expense_reports.draft"),
     );
   });
 
