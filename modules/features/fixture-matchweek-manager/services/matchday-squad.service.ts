@@ -6,8 +6,10 @@ import {
 } from "../repositories/fixture.repository.ts";
 import {
   MatchdaySquadRepository,
+  matchdaySquadClassification,
   toMatchdaySquad,
 } from "../repositories/matchday-squad.repository.ts";
+import type { MatchdaySquadRow } from "../repositories/matchday-squad.repository.ts";
 import {
   TeamSheetRepository,
   toTeamSheet,
@@ -28,6 +30,7 @@ import {
   acquireEligibilityLocks,
   resolveEligibilityCompetition,
   squadSizeLimits,
+  squadSubstituteLimit,
 } from "../../../shared/eligibility/matchday-eligibility.ts";
 import type {
   MatchdayEligibilityChecker,
@@ -36,13 +39,89 @@ import { invalidInput } from "../errors/index.ts";
 import { createMatchdaySquadEvent } from "../events/index.ts";
 import {
   MATCHDAY_SQUAD_STATUSES,
+  FORMATION_CATALOGUE,
   domainEventMeta,
   nowIso,
   paginatedResult,
 } from "../utils/index.ts";
+import type { FormationDefinition } from "../utils/index.ts";
+
+/** Explicit matchday squad classifications. */
+export const MATCHDAY_CLASSIFICATIONS = [
+  "starter",
+  "substitute",
+  "reserve",
+  "excluded",
+] as const;
+export type MatchdayClassification =
+  (typeof MATCHDAY_CLASSIFICATIONS)[number];
+
+/** Legacy `status` values still accepted on the API surface. */
+const LEGACY_STATUS_TO_CLASSIFICATION: Record<
+  string,
+  MatchdayClassification
+> = {
+  selected: "substitute",
+  bench: "reserve",
+  excluded: "excluded",
+};
+
+/** Classification -> the legacy status column value. */
+function statusForClassification(
+  classification: MatchdayClassification,
+): string {
+  switch (classification) {
+    case "starter":
+    case "substitute":
+      return "selected";
+    case "reserve":
+      return "bench";
+    case "excluded":
+      return "excluded";
+  }
+}
+
+function isClassification(value: string): value is MatchdayClassification {
+  return (MATCHDAY_CLASSIFICATIONS as readonly string[]).includes(value);
+}
+
+/**
+ * Resolve the explicit classification for a write. `classification`
+ * wins when supplied; otherwise the legacy status (+ role) pair is
+ * mapped: selected+role -> starter, selected without role ->
+ * substitute, bench -> reserve, excluded -> excluded.
+ */
+function resolveClassification(input: {
+  classification?: string;
+  status?: string;
+  role?: string | null;
+  fallback?: MatchdayClassification;
+}): MatchdayClassification {
+  if (input.classification !== undefined) {
+    if (!isClassification(input.classification)) {
+      throw invalidInput(
+        `Unknown squad classification: ${input.classification}`,
+      );
+    }
+    return input.classification;
+  }
+  if (input.status !== undefined) {
+    if (input.status === "selected") {
+      return input.role ? "starter" : "substitute";
+    }
+    const mapped = LEGACY_STATUS_TO_CLASSIFICATION[input.status];
+    if (mapped) return mapped;
+    throw invalidInput(`Unknown squad status: ${input.status}`);
+  }
+  if (input.role !== undefined) {
+    return input.role ? "starter" : (input.fallback ?? "substitute");
+  }
+  return input.fallback ?? "substitute";
+}
 
 export interface MatchdaySquadListQuery {
   status?: string;
+  classification?: string;
   fixtureId?: string;
   page?: number;
   pageSize?: number;
@@ -53,17 +132,26 @@ export interface CreateMatchdaySquadInput {
   playerId: string;
   role?: string;
   status?: string;
+  classification?: string;
 }
 
 export interface UpdateMatchdaySquadInput {
   role?: string;
   status?: string;
+  classification?: string;
 }
 
 export interface SaveTeamSheetInput {
   fixtureId: string;
   formation: string;
-  starterCount?: number;
+}
+
+export interface AssignTeamSheetSlotInput {
+  fixtureId: string;
+  /** Existing squad row to place in the slot; omit to clear. */
+  squadRowId?: string | null;
+  /** Convenience: resolve the fixture's squad row by player id. */
+  playerId?: string;
 }
 
 /** Fixture statuses for which squad selection is allowed. */
@@ -79,10 +167,26 @@ export class MatchdaySquadService {
     private readonly eligibility: MatchdayEligibilityChecker = new DbMatchdayEligibilityChecker(
       db,
     ),
+    /**
+     * Formation catalogue. Defaults to the built-in football
+     * formations; tests may inject a smaller catalogue. The server
+     * - never the client - decides which formations and slot roles
+     * are valid.
+     */
+    private readonly formations: readonly FormationDefinition[] =
+      FORMATION_CATALOGUE,
   ) {
     this.squads = new MatchdaySquadRepository(db);
     this.fixtures = new FixtureRepository(db);
     this.teamSheets = new TeamSheetRepository(db);
+  }
+
+  /** Look up a formation in the configured catalogue. */
+  private formation(
+    name: string | null | undefined,
+  ): FormationDefinition | null {
+    if (!name) return null;
+    return this.formations.find((f) => f.name === name) ?? null;
   }
 
   /** Checker bound to the transaction when the default DB checker is in use. */
@@ -103,7 +207,10 @@ export class MatchdaySquadService {
     clubId: string,
     fixtureId: string,
   ): Promise<void> {
-    const sheet = await new TeamSheetRepository(db).findByFixture(
+    // FOR UPDATE inside the caller's transaction: squad writes
+    // serialise against finalisation so a sheet cannot lock while
+    // a selection is mid-flight.
+    const sheet = await new TeamSheetRepository(db).findByFixtureForUpdate(
       clubId,
       fixtureId,
     );
@@ -122,9 +229,18 @@ export class MatchdaySquadService {
     if (query.status && !MATCHDAY_SQUAD_STATUSES.includes(query.status as never)) {
       throw invalidInput(`Unknown squad status: ${query.status}`);
     }
+    if (
+      query.classification &&
+      !isClassification(query.classification)
+    ) {
+      throw invalidInput(
+        `Unknown squad classification: ${query.classification}`,
+      );
+    }
 
     const { rows, total } = await this.squads.list(clubId, {
       status: query.status,
+      classification: query.classification,
       fixtureId: query.fixtureId,
       page,
       limit,
@@ -174,8 +290,28 @@ export class MatchdaySquadService {
       if (input.status && !MATCHDAY_SQUAD_STATUSES.includes(input.status as never)) {
         throw invalidInput(`Unknown squad status: ${input.status}`);
       }
+      const classification = resolveClassification({
+        classification: input.classification,
+        status: input.status,
+        role: input.role,
+      });
+      // status and classification are two views of one fact; a
+      // caller supplying both must not contradict itself. Legacy
+      // 'selected' covers both starter and substitute, so it can
+      // never conflict.
+      if (
+        input.status !== undefined &&
+        input.status !== "selected" &&
+        input.classification !== undefined &&
+        LEGACY_STATUS_TO_CLASSIFICATION[input.status] !==
+          input.classification
+      ) {
+        throw invalidInput(
+          `Conflicting squad status '${input.status}' and classification '${input.classification}'`,
+        );
+      }
 
-      if (input.status !== "excluded") {
+      if (classification !== "excluded") {
         // Competition lock first, then the per-player lock, so a
         // competition-rule change cannot race this selection.
         const competition = await resolveEligibilityCompetition(tx, clubId, {
@@ -216,7 +352,8 @@ export class MatchdaySquadService {
         fixtureId: input.fixtureId,
         playerId: input.playerId,
         role: input.role,
-        status: input.status,
+        status: statusForClassification(classification),
+        classification,
         eligibilitySnapshot,
       });
 
@@ -249,7 +386,17 @@ export class MatchdaySquadService {
       }
       await this.assertTeamSheetNotLocked(tx, clubId, existing.fixture_id);
 
-      if (existing.approval_status !== "pending") {
+      // A rejected selection may be re-included: putting the player
+      // back into the matchday squad resets the approval to pending
+      // so it must be approved again. Approved selections stay
+      // frozen - changing them goes through the team sheet.
+      const reincluding =
+        existing.approval_status === "rejected" &&
+        (fields.classification === "starter" ||
+          fields.classification === "substitute" ||
+          (fields.classification === undefined &&
+            fields.status === "selected"));
+      if (existing.approval_status !== "pending" && !reincluding) {
         throw matchdaySquadInvalidTransition({
           reason: `Squad selection is ${existing.approval_status}`,
         });
@@ -259,12 +406,75 @@ export class MatchdaySquadService {
         throw invalidInput(`Unknown squad status: ${fields.status}`);
       }
 
-      // Moving a player INTO the matchday squad (status 'selected')
-      // re-opens selection, so it must pass the same eligibility
-      // rules as a new selection. Bench and excluded rows are not
-      // playing, so they never need an eligibility verdict.
+      // Resolve the target classification from whichever of the
+      // three squad fields the caller supplied, keeping the legacy
+      // status column in sync. An excluded player stays excluded:
+      // re-inclusion must go through an explicit classification.
+      const currentClassification = matchdaySquadClassification(existing);
+      let classification: MatchdayClassification;
+      if (fields.classification !== undefined || fields.status !== undefined) {
+        classification = resolveClassification({
+          classification: fields.classification,
+          status: fields.status,
+          role: fields.role ?? existing.role,
+          fallback: currentClassification,
+        });
+      } else if (fields.role !== undefined) {
+        if (currentClassification === "excluded") {
+          classification = "excluded";
+        } else {
+          classification = fields.role
+            ? "starter"
+            : currentClassification === "starter"
+              ? "substitute"
+              : currentClassification;
+        }
+      } else {
+        classification = currentClassification;
+      }
+
+      // Re-inclusion of a rejected row only resets the approval when
+      // the resolved classification actually puts the player back
+      // into the matchday squad.
+      const reinsertingApproval =
+        reincluding &&
+        (classification === "starter" || classification === "substitute");
+
+      // A pitch slot may only ever be held by one player; reject
+      // role writes that would collide inside this fixture.
+      const nextRole =
+        fields.role !== undefined
+          ? fields.role || null
+          : existing.role;
+      if (nextRole && classification === "starter") {
+        const siblings = await squads.listByFixture(
+          clubId,
+          existing.fixture_id,
+        );
+        const clash = siblings.find(
+          (r) =>
+            r.id !== existing.id &&
+            r.role === nextRole &&
+            matchdaySquadClassification(r) === "starter",
+        );
+        if (clash) {
+          throw invalidInput(
+            "Another player already holds this team-sheet slot",
+            { fixtureId: existing.fixture_id, role: nextRole },
+          );
+        }
+      }
+      // Non-starters never hold a pitch slot.
+      const role =
+        classification === "starter" ? nextRole : null;
+
+      // Moving a player INTO the matchday squad (classification
+      // 'starter' or 'substitute') re-opens selection, so it must
+      // pass the same eligibility rules as a new selection. Reserve
+      // and excluded rows are not playing, so they never need an
+      // eligibility verdict.
       let eligibilitySnapshot: unknown;
-      if (fields.status === "selected") {
+      if (classification === "starter" || classification === "substitute") {
         const competition = await resolveEligibilityCompetition(tx, clubId, {
           fixtureId: existing.fixture_id,
         });
@@ -287,9 +497,18 @@ export class MatchdaySquadService {
       }
 
       const updated = await squads.update(clubId, selectionId, {
-        role: fields.role,
-        status: fields.status,
+        role,
+        status: statusForClassification(classification),
+        classification,
         eligibilitySnapshot,
+        // Re-including a rejected selection re-opens the approval.
+        ...(reinsertingApproval
+          ? {
+              approvalStatus: "pending",
+              reviewedBy: null,
+              reviewedAt: null,
+            }
+          : {}),
       });
       if (!updated) {
         throw matchdaySquadNotFound(selectionId);
@@ -334,9 +553,9 @@ export class MatchdaySquadService {
 
       // Re-check at approval (finalisation) time under the lock:
       // the player may have been injured, suspended, deregistered
-      // or had a contract lapse since selection. Excluded rows are
-      // not being played, so they need no check.
-      if (existing.status !== "excluded") {
+      // or had a contract lapse since selection. Reserve and
+      // excluded rows are not being played, so they need no check.
+      if (matchdaySquadClassification(existing) !== "excluded") {
         const competition = await resolveEligibilityCompetition(tx, clubId, {
           fixtureId: existing.fixture_id,
         });
@@ -405,6 +624,8 @@ export class MatchdaySquadService {
     const updated = await this.squads.update(clubId, selectionId, {
       approvalStatus: "rejected",
       status: "excluded",
+      classification: "excluded",
+      role: null,
       reviewedBy: actorId ?? null,
       reviewedAt: nowIso(),
     });
@@ -432,9 +653,11 @@ export class MatchdaySquadService {
   }
 
   /**
-   * Persists the chosen formation (and expected starter count) for
-   * a fixture. Draft sheets can be re-saved freely; a locked sheet
-   * rejects further changes.
+   * Persists the chosen formation for a fixture. The formation must
+   * exist in the server-side catalogue; the starter count stored on
+   * the sheet is DERIVED from that catalogue - the client never
+   * supplies it. Draft sheets can be re-saved freely; a locked
+   * sheet rejects further changes.
    */
   async saveTeamSheet(
     clubId: string,
@@ -452,7 +675,19 @@ export class MatchdaySquadService {
         throw fixtureNotFound(input.fixtureId);
       }
 
-      const existing = await teamSheets.findByFixture(
+      const formation = this.formation(input.formation);
+      if (!formation) {
+        throw invalidInput(
+          `Unknown formation '${input.formation}' - choose one of: ${this.formations
+            .map((f) => f.name)
+            .join(", ")}`,
+          { fixtureId: input.fixtureId, formation: input.formation },
+        );
+      }
+
+      // Locking read: serialises against slot assignment and
+      // finalisation running concurrently on this fixture.
+      const existing = await teamSheets.findByFixtureForUpdate(
         clubId,
         input.fixtureId,
       );
@@ -465,14 +700,14 @@ export class MatchdaySquadService {
 
       const row = existing
         ? await teamSheets.update(clubId, existing.id, {
-            formation: input.formation,
-            starterCount: input.starterCount ?? null,
+            formation: formation.name,
+            starterCount: formation.starterCount,
           })
         : await teamSheets.create({
             clubId,
             fixtureId: input.fixtureId,
-            formation: input.formation,
-            starterCount: input.starterCount,
+            formation: formation.name,
+            starterCount: formation.starterCount,
           });
       if (!row) {
         throw matchdaySquadNotFound(input.fixtureId);
@@ -497,15 +732,266 @@ export class MatchdaySquadService {
   }
 
   /**
+   * Atomically assign a squad player to a formation slot (or clear
+   * the slot when no player is supplied). One transaction:
+   *
+   *   1. the fixture's team sheet row is locked FOR UPDATE,
+   *   2. the sheet must exist, be a draft and name a catalogue
+   *      formation containing this slot,
+   *   3. the incoming player's eligibility is evaluated under the
+   *      competition + per-player advisory locks,
+   *   4. the previous slot occupant drops to the substitute pool,
+   *   5. the target row takes the slot as a starter.
+   *
+   * The unique index on (club_id, fixture_id, role) is the final
+   * arbiter - two players can never share a slot even under a race.
+   */
+  async assignTeamSheetSlot(
+    clubId: string,
+    actorId: string | undefined,
+    slot: string,
+    input: AssignTeamSheetSlotInput,
+    correlationId?: string,
+  ) {
+    return withTransaction(this.db, async (tx) => {
+      const fixtures = new FixtureRepository(tx);
+      const squads = new MatchdaySquadRepository(tx);
+      const teamSheets = new TeamSheetRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const eligibility = this.txEligibility(tx);
+
+      const fixture = await fixtures.findById(clubId, input.fixtureId);
+      if (!fixture) {
+        throw fixtureNotFound(input.fixtureId);
+      }
+      if (!SELECTABLE_FIXTURE_STATUSES.includes(fixture.status)) {
+        throw matchdaySquadFixtureNotSelectable({
+          fixtureId: input.fixtureId,
+          status: fixture.status,
+        });
+      }
+
+      const sheet = await teamSheets.findByFixtureForUpdate(
+        clubId,
+        input.fixtureId,
+      );
+      if (!sheet) {
+        throw invalidInput(
+          "No team sheet exists for this fixture - save a formation first",
+          { fixtureId: input.fixtureId },
+        );
+      }
+      if (sheet.status === "locked") {
+        throw matchdaySquadInvalidTransition({
+          reason: "Team sheet is locked for this fixture",
+          fixtureId: input.fixtureId,
+        });
+      }
+      const formation = this.formation(sheet.formation);
+      if (!formation || !formation.roles.includes(slot)) {
+        throw invalidInput(
+          `Slot '${slot}' is not part of the ${sheet.formation ?? "current"} formation`,
+          { fixtureId: input.fixtureId, slot, formation: sheet.formation },
+        );
+      }
+
+      const allRows = await squads.listByFixture(clubId, input.fixtureId);
+      // The unique slot index covers ANY row holding the role, so
+      // the holder is found by role alone - a reserve or excluded
+      // row with a stale role must be vacated too.
+      const occupant = allRows.find((r) => r.role === slot);
+      const vacate = async (row: MatchdaySquadRow) => {
+        const cls = matchdaySquadClassification(row);
+        const cleared = await squads.update(clubId, row.id, {
+          role: null,
+          status: statusForClassification(
+            cls === "starter" ? "substitute" : (cls as MatchdayClassification),
+          ),
+          classification: cls === "starter" ? "substitute" : cls,
+        });
+        if (!cleared) {
+          throw matchdaySquadNotFound(row.id);
+        }
+        await outbox.append(
+          createMatchdaySquadEvent(
+            "updated",
+            { slot, squadRowId: cleared.id, displaced: true },
+            domainEventMeta(
+              clubId,
+              actorId,
+              "matchday_squad",
+              cleared.id,
+              correlationId,
+            ),
+          ),
+        );
+        return cleared;
+      };
+
+      // Resolve the target squad row: explicit row id wins, then
+      // player id, then row creation for a player not yet on the
+      // sheet. No target at all means "clear the slot".
+      let target: MatchdaySquadRow | null = null;
+      if (input.squadRowId) {
+        target =
+          allRows.find((r) => r.id === input.squadRowId) ??
+          (await squads.findById(clubId, input.squadRowId));
+        if (!target || target.fixture_id !== input.fixtureId) {
+          throw matchdaySquadNotFound(input.squadRowId);
+        }
+      } else if (input.playerId) {
+        target =
+          allRows.find((r) => r.player_id === input.playerId) ?? null;
+      }
+
+      if (!target && !input.squadRowId && !input.playerId) {
+        // Clear the slot: the occupant drops out of the pitch.
+        if (!occupant) {
+          return { slot, occupant: null, assigned: null };
+        }
+        const cleared = await vacate(occupant);
+        return {
+          slot,
+          occupant: null,
+          assigned: toMatchdaySquad(cleared),
+        };
+      }
+
+      if (input.playerId && !target) {
+        // Player has no squad row for this fixture yet: create one
+        // directly as the slot's starter (eligibility is checked
+        // below before the insert commits).
+        const competition = await resolveEligibilityCompetition(tx, clubId, {
+          fixtureId: input.fixtureId,
+        });
+        await acquireEligibilityCompetitionLocks(tx, clubId, [competition]);
+        await acquireEligibilityLock(tx, clubId, input.playerId);
+        const result = await eligibility.evaluate(
+          clubId,
+          input.playerId,
+          { fixtureId: input.fixtureId },
+        );
+        if (!result.eligible) {
+          throw matchdaySquadPlayerIneligible({
+            playerId: input.playerId,
+            blockers: result.blockers,
+            warnings: result.warnings,
+            unchecked: result.unchecked,
+          });
+        }
+        const duplicate = await squads.findByFixtureAndPlayer(
+          clubId,
+          input.fixtureId,
+          input.playerId,
+        );
+        if (duplicate) {
+          throw invalidInput(
+            "Player already has a squad selection for this fixture",
+            { fixtureId: input.fixtureId, playerId: input.playerId },
+          );
+        }
+        target = await squads.create({
+          clubId,
+          fixtureId: input.fixtureId,
+          playerId: input.playerId,
+          role: slot,
+          status: "selected",
+          classification: "starter",
+          eligibilitySnapshot: result,
+        });
+        await outbox.append(
+          createMatchdaySquadEvent(
+            "selected",
+            toMatchdaySquad(target),
+            domainEventMeta(
+              clubId,
+              actorId,
+              "matchday_squad",
+              target.id,
+              correlationId,
+            ),
+          ),
+        );
+      } else if (target) {
+        // Existing row: a no-op re-assignment needs no work; any
+        // real change re-checks eligibility before promoting to
+        // starter - including formerly excluded players, who are
+        // now named in the matchday squad.
+        const alreadyThere =
+          target.role === slot &&
+          matchdaySquadClassification(target) === "starter";
+        if (!alreadyThere) {
+          const competition = await resolveEligibilityCompetition(tx, clubId, {
+            fixtureId: input.fixtureId,
+          });
+          await acquireEligibilityCompetitionLocks(tx, clubId, [competition]);
+          await acquireEligibilityLock(tx, clubId, target.player_id);
+          const result = await eligibility.evaluate(
+            clubId,
+            target.player_id,
+            { fixtureId: input.fixtureId },
+          );
+          if (!result.eligible) {
+            throw matchdaySquadPlayerIneligible({
+              playerId: target.player_id,
+              blockers: result.blockers,
+              warnings: result.warnings,
+              unchecked: result.unchecked,
+            });
+          }
+        }
+
+        if (occupant && occupant.id !== target.id) {
+          await vacate(occupant);
+        }
+
+        if (!alreadyThere) {
+          const updated = await squads.update(clubId, target.id, {
+            role: slot,
+            status: "selected",
+            classification: "starter",
+          });
+          if (!updated) {
+            throw matchdaySquadNotFound(target.id);
+          }
+          target = updated;
+          await outbox.append(
+            createMatchdaySquadEvent(
+              "updated",
+              { slot, squadRowId: target.id },
+              domainEventMeta(
+                clubId,
+                actorId,
+                "matchday_squad",
+                target.id,
+                correlationId,
+              ),
+            ),
+          );
+        }
+      }
+
+      return {
+        slot,
+        occupant: occupant ? toMatchdaySquad(occupant) : null,
+        assigned: target ? toMatchdaySquad(target) : null,
+      };
+    });
+  }
+
+  /**
    * Final team-sheet approval: validates the complete formation and
    * substitute list, re-checks eligibility for every matchday player
    * and approves all pending selections atomically, then locks the
    * sheet so the squad cannot change afterwards.
    *
-   * Squad semantics: rows with status 'selected' are the matchday
-   * squad (pitch starters carry a `role`; substitutes do not),
-   * 'bench' rows are reserves outside the matchday squad and
-   * 'excluded' rows are ignored entirely.
+   * Squad semantics (explicit `classification` column):
+   *   starter    - occupies a formation slot (pitch XI)
+   *   substitute - in the matchday squad, no slot assigned
+   *   reserve    - outside the matchday squad entirely
+   *   excluded   - ignored
+   * The formation itself comes from the server-side catalogue - an
+   * unknown formation or an arbitrary starter count cannot finalise.
    */
   async finalizeTeamSheet(
     clubId: string,
@@ -531,7 +1017,14 @@ export class MatchdaySquadService {
         });
       }
 
-      const sheet = await teamSheets.findByFixture(clubId, fixtureId);
+      // Lock the sheet row for the rest of the transaction: slot
+      // assignment, squad edits and a concurrent finalisation all
+      // serialise on this row, and the squad is re-read below under
+      // the same lock.
+      const sheet = await teamSheets.findByFixtureForUpdate(
+        clubId,
+        fixtureId,
+      );
       if (!sheet) {
         throw invalidInput(
           "No team sheet exists for this fixture - save a formation first",
@@ -551,8 +1044,28 @@ export class MatchdaySquadService {
         );
       }
 
+      // The formation must resolve against the server catalogue;
+      // starter count and valid slot roles are derived from it,
+      // never trusted from the client.
+      const formation = this.formation(sheet.formation);
+      if (!formation) {
+        throw invalidInput(
+          `Team sheet references unknown formation '${sheet.formation}'`,
+          { fixtureId, formation: sheet.formation },
+        );
+      }
+      const requiredRoles = formation.roles;
+
       const allRows = await squads.listByFixture(clubId, fixtureId);
-      const matchdayRows = allRows.filter((r) => r.status === "selected");
+      const starters = allRows.filter(
+        (r) => matchdaySquadClassification(r) === "starter",
+      );
+      const substitutes = allRows.filter(
+        (r) => matchdaySquadClassification(r) === "substitute",
+      );
+      // Reserves and excluded players are outside the matchday
+      // squad and take no part in finalisation.
+      const matchdayRows = [...starters, ...substitutes];
       if (matchdayRows.length === 0) {
         throw invalidInput(
           "No players are selected for this fixture's matchday squad",
@@ -560,25 +1073,44 @@ export class MatchdaySquadService {
         );
       }
 
-      // Formation completeness: every pitch slot must be filled by a
-      // distinct starter (a starter is a selected row carrying a
-      // role). Duplicate roles mean two players share one slot.
-      const starters = matchdayRows.filter((r) => r.role);
-      const roles = starters.map((r) => r.role as string);
-      if (new Set(roles).size !== roles.length) {
+      // Formation completeness: every catalogue slot must be filled
+      // by exactly one starter, and no starter may hold a role
+      // outside the formation.
+      const assignedRoles = starters.map((r) => r.role);
+      if (assignedRoles.some((r) => r === null || r === undefined)) {
         throw invalidInput(
-          "Two or more players are assigned to the same team-sheet slot",
-          { fixtureId, roles },
+          "Every starter must be assigned a formation slot",
+          { fixtureId, formation: formation.name },
         );
       }
-      if (sheet.starter_count != null && starters.length !== sheet.starter_count) {
+      const roleList = assignedRoles as string[];
+      if (new Set(roleList).size !== roleList.length) {
         throw invalidInput(
-          `Team sheet is incomplete: ${starters.length} of ${sheet.starter_count} formation slots are filled`,
+          "Two or more players are assigned to the same team-sheet slot",
+          { fixtureId, roles: roleList },
+        );
+      }
+      const unknownRoles = roleList.filter(
+        (r) => !requiredRoles.includes(r),
+      );
+      if (unknownRoles.length > 0) {
+        throw invalidInput(
+          `Starters hold slots that are not part of the ${formation.name} formation`,
+          { fixtureId, formation: formation.name, roles: unknownRoles },
+        );
+      }
+      const missingRoles = requiredRoles.filter(
+        (r) => !roleList.includes(r),
+      );
+      if (missingRoles.length > 0) {
+        throw invalidInput(
+          `Team sheet is incomplete: ${missingRoles.length} of ${requiredRoles.length} formation slots are unfilled`,
           {
             fixtureId,
-            formation: sheet.formation,
-            filled: starters.length,
-            required: sheet.starter_count,
+            formation: formation.name,
+            missing: missingRoles,
+            filled: roleList.length,
+            required: requiredRoles.length,
           },
         );
       }
@@ -605,6 +1137,27 @@ export class MatchdaySquadService {
         throw invalidInput(
           `Matchday squad has ${matchdayRows.length} player(s); the competition maximum is ${limits.max}`,
           { fixtureId, squadSize: matchdayRows.length, max: limits.max },
+        );
+      }
+
+      // Substitute count is validated against the competition's
+      // substitute rule when one exists ('squad.max_substitutes' /
+      // 'squad.substitutes'); the squad-size maximum still bounds
+      // the total sheet.
+      const maxSubstitutes = await squadSubstituteLimit(
+        tx,
+        clubId,
+        competition.competitionId,
+        competition.competitionName,
+      );
+      if (maxSubstitutes !== null && substitutes.length > maxSubstitutes) {
+        throw invalidInput(
+          `Matchday squad has ${substitutes.length} substitute(s); the competition allows at most ${maxSubstitutes}`,
+          {
+            fixtureId,
+            substitutes: substitutes.length,
+            maxSubstitutes,
+          },
         );
       }
 

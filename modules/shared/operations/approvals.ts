@@ -49,6 +49,34 @@ export interface SharedApproval {
   sourceModule: string | null;
   sourceRef: string | null;
   expiresAt: string | null;
+  /** Policy template that produced this approval's steps, if any. */
+  policyId: string | null;
+  createdAt: string;
+}
+
+/** Per-approval step instance (shared_approval_steps, approval_id set). */
+export interface ApprovalStep {
+  id: string;
+  clubId: string;
+  approvalId: string;
+  stepOrder: number;
+  name: string;
+  approverUserId: string | null;
+  requiredApprovals: number;
+  delegatedToUserId: string | null;
+  status: "pending" | "approved" | "rejected" | "skipped";
+  createdAt: string;
+}
+
+/** Append-only decision row (shared_approval_decisions). */
+export interface ApprovalStepDecision {
+  id: string;
+  clubId: string;
+  approvalId: string;
+  stepId: string;
+  decidedByUserId: string | null;
+  decision: "approved" | "rejected";
+  notes: string | null;
   createdAt: string;
 }
 
@@ -72,6 +100,35 @@ function toApproval(r: Record<string, unknown>): SharedApproval {
     sourceModule: (r.source_module as string) ?? null,
     sourceRef: (r.source_ref as string) ?? null,
     expiresAt: iso(r.expires_at),
+    policyId: (r.policy_id as string) ?? null,
+    createdAt: iso(r.created_at)!,
+  };
+}
+
+function toStep(r: Record<string, unknown>): ApprovalStep {
+  return {
+    id: String(r.id),
+    clubId: String(r.club_id),
+    approvalId: String(r.approval_id),
+    stepOrder: Number(r.step_order),
+    name: String(r.name),
+    approverUserId: (r.approver_user_id as string) ?? null,
+    requiredApprovals: Number(r.required_approvals ?? 1),
+    delegatedToUserId: (r.delegated_to_user_id as string) ?? null,
+    status: r.status as ApprovalStep["status"],
+    createdAt: iso(r.created_at)!,
+  };
+}
+
+function toStepDecision(r: Record<string, unknown>): ApprovalStepDecision {
+  return {
+    id: String(r.id),
+    clubId: String(r.club_id),
+    approvalId: String(r.approval_id),
+    stepId: String(r.step_id),
+    decidedByUserId: (r.decided_by_user_id as string) ?? null,
+    decision: r.decision as "approved" | "rejected",
+    notes: (r.notes as string) ?? null,
     createdAt: iso(r.created_at)!,
   };
 }
@@ -208,11 +265,19 @@ export class SharedApprovalService {
       requestedByUserId?: string;
     },
   ): Promise<SharedApproval> {
+    // Resolve the matching policy BEFORE the insert so policy_id
+    // lands on the row atomically; template steps are snapshotted
+    // onto the approval immediately after.
+    const policyId = await this.resolvePolicyId(
+      clubId,
+      input.sourceModule,
+      input.payload,
+    );
     const r = await this.db.query<Record<string, unknown>>(
       `INSERT INTO shared_approvals
          (club_id, title, description, payload, source_module,
-          source_ref, expires_at, requested_by_user_id)
-       VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8)
+          source_ref, expires_at, requested_by_user_id, policy_id)
+       VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9)
        RETURNING *`,
       [
         clubId,
@@ -223,9 +288,14 @@ export class SharedApprovalService {
         input.sourceRef ?? null,
         input.expiresAt ?? null,
         input.requestedByUserId ?? null,
+        policyId,
       ],
     );
     const approval = toApproval(r.rows[0]!);
+    approval.policyId = policyId;
+    if (policyId) {
+      await this.snapshotPolicySteps(approval, policyId);
+    }
     await this.emit(
       approval,
       SHARED_EVENT_NAMES.approval.requested,
@@ -241,8 +311,11 @@ export class SharedApprovalService {
     approvalId: string,
     decidedByUserId: string | undefined,
     notes?: string,
+    stepId?: string,
   ): Promise<SharedApproval | null> {
-    return this.decide(clubId, approvalId, "approved", decidedByUserId, notes);
+    return this.decide(
+      clubId, approvalId, "approved", decidedByUserId, notes, false, stepId,
+    );
   }
 
   async reject(
@@ -250,8 +323,11 @@ export class SharedApprovalService {
     approvalId: string,
     decidedByUserId: string | undefined,
     notes?: string,
+    stepId?: string,
   ): Promise<SharedApproval | null> {
-    return this.decide(clubId, approvalId, "rejected", decidedByUserId, notes);
+    return this.decide(
+      clubId, approvalId, "rejected", decidedByUserId, notes, false, stepId,
+    );
   }
 
   /** Requester (or a manager) withdraws a pending approval. */
@@ -263,6 +339,256 @@ export class SharedApprovalService {
     return this.decide(clubId, approvalId, "cancelled", actorUserId, undefined, true);
   }
 
+  /**
+   * Pick the policy template for a request. Active policies for
+   * the source_module whose min_amount threshold (when set) is met
+   * by payload.amount; the highest threshold wins, unconditional
+   * policies are the fallback.
+   */
+  private async resolvePolicyId(
+    clubId: string,
+    sourceModule: string | undefined,
+    payload: Record<string, unknown> | undefined,
+  ): Promise<string | null> {
+    if (!sourceModule) return null;
+    const amountRaw = payload?.amount;
+    const amount = Number(amountRaw);
+    const hasAmount = Number.isFinite(amount);
+
+    // Candidate policies for this module; active flag, amount
+    // threshold and precedence are resolved in JS so the query
+    // stays a plain club+module equality lookup.
+    const candidates = await this.db.query<Record<string, unknown>>(
+      `SELECT * FROM shared_approval_policies
+        WHERE club_id = $1 AND source_module = $2`,
+      [clubId, sourceModule],
+    );
+    const eligible = candidates.rows
+      .filter((p) => p.active === true || p.active === "true")
+      .filter((p) => {
+        if (p.min_amount === null || p.min_amount === undefined) {
+          return true;
+        }
+        return hasAmount && amount >= Number(p.min_amount);
+      })
+      // Highest threshold wins; unconditional policies last.
+      .sort(
+        (a, b) =>
+          Number(b.min_amount ?? -Infinity) -
+          Number(a.min_amount ?? -Infinity),
+      );
+    return (eligible[0]?.id as string) ?? null;
+  }
+
+  /**
+   * Copy a policy's template steps onto the approval as instance
+   * rows, so later policy edits never mutate in-flight approvals.
+   */
+  private async snapshotPolicySteps(
+    approval: SharedApproval,
+    policyId: string,
+  ): Promise<void> {
+    const templates = (
+      await this.db.query<Record<string, unknown>>(
+        `SELECT * FROM shared_approval_steps
+          WHERE club_id = $1 AND policy_id = $2`,
+        [approval.clubId, policyId],
+      )
+    ).rows
+      .filter(
+        (s) => s.approval_id === null || s.approval_id === undefined,
+      )
+      .sort((a, b) => Number(a.step_order) - Number(b.step_order));
+    if (templates.length === 0) return;
+
+    for (const t of templates) {
+      await this.db.query(
+        `INSERT INTO shared_approval_steps
+           (club_id, approval_id, step_order, name, approver_user_id,
+            required_approvals)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [
+          approval.clubId,
+          approval.id,
+          Number(t.step_order),
+          String(t.name),
+          (t.approver_user_id as string) ?? null,
+          Number(t.required_approvals ?? 1),
+        ],
+      );
+    }
+  }
+
+  // ------------------------------------------------- policies --
+
+  /** List approval policy templates with their step definitions. */
+  async listPolicies(clubId: string): Promise<
+    Array<Record<string, unknown>>
+  > {
+    const policies = await this.db.query<Record<string, unknown>>(
+      `SELECT * FROM shared_approval_policies
+        WHERE club_id = $1 ORDER BY created_at`,
+      [clubId],
+    );
+    const steps = (
+      await this.db.query<Record<string, unknown>>(
+        `SELECT * FROM shared_approval_steps
+          WHERE club_id = $1`,
+        [clubId],
+      )
+    ).rows.filter(
+      (s) =>
+        s.policy_id !== null &&
+        s.policy_id !== undefined &&
+        (s.approval_id === null || s.approval_id === undefined),
+    );
+    const byPolicy = new Map<string, Record<string, unknown>[]>();
+    for (const s of steps) {
+      const key = String(s.policy_id);
+      const list = byPolicy.get(key) ?? [];
+      list.push(s);
+      byPolicy.set(key, list);
+    }
+    return policies.rows.map((p) => ({
+      ...p,
+      steps: (byPolicy.get(String(p.id)) ?? []).map((s) => ({
+        id: s.id,
+        stepOrder: Number(s.step_order),
+        name: s.name,
+        approverUserId: s.approver_user_id ?? null,
+        requiredApprovals: Number(s.required_approvals ?? 1),
+      })),
+    }));
+  }
+
+  /**
+   * Create an approval policy template. `steps` are stored as
+   * template rows (approval_id NULL); matching approvals snapshot
+   * them at request time.
+   */
+  async createPolicy(
+    clubId: string,
+    input: {
+      name: string;
+      sourceModule: string;
+      minAmount?: number;
+      active?: boolean;
+      steps: Array<{
+        stepOrder: number;
+        name: string;
+        approverUserId?: string;
+        requiredApprovals?: number;
+      }>;
+    },
+  ): Promise<Record<string, unknown>> {
+    if (!input.name || !input.sourceModule) {
+      throw new SharedOpsError("name and sourceModule are required", 400);
+    }
+    if (!Array.isArray(input.steps) || input.steps.length === 0) {
+      throw new SharedOpsError("A policy needs at least one step", 400);
+    }
+    const r = await this.db.query<Record<string, unknown>>(
+      `INSERT INTO shared_approval_policies
+         (club_id, name, source_module, min_amount, active)
+       VALUES ($1,$2,$3,$4,$5)
+       RETURNING *`,
+      [
+        clubId,
+        input.name,
+        input.sourceModule,
+        input.minAmount ?? null,
+        input.active ?? true,
+      ],
+    );
+    const policy = r.rows[0]!;
+    for (const s of input.steps) {
+      if (!Number.isInteger(s.stepOrder) || s.stepOrder < 1) {
+        throw new SharedOpsError("stepOrder must be a positive integer", 400);
+      }
+      if (!s.name) {
+        throw new SharedOpsError("Every step needs a name", 400);
+      }
+      await this.db.query(
+        `INSERT INTO shared_approval_steps
+           (club_id, policy_id, step_order, name, approver_user_id,
+            required_approvals)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [
+          clubId,
+          String(policy.id),
+          s.stepOrder,
+          s.name,
+          s.approverUserId ?? null,
+          Math.max(1, Math.floor(s.requiredApprovals ?? 1)),
+        ],
+      );
+    }
+    return policy;
+  }
+
+  /** Instance steps for an approval, in sequence order. */
+  async listSteps(
+    clubId: string,
+    approvalId: string,
+  ): Promise<ApprovalStep[]> {
+    const r = await this.db.query<Record<string, unknown>>(
+      `SELECT * FROM shared_approval_steps
+        WHERE club_id = $1 AND approval_id = $2
+        ORDER BY step_order, created_at`,
+      [clubId, approvalId],
+    );
+    return r.rows.map(toStep);
+  }
+
+  /** Decision history for an approval's steps. */
+  async listStepDecisions(
+    clubId: string,
+    approvalId: string,
+  ): Promise<ApprovalStepDecision[]> {
+    const r = await this.db.query<Record<string, unknown>>(
+      `SELECT * FROM shared_approval_decisions
+        WHERE club_id = $1 AND approval_id = $2
+        ORDER BY created_at`,
+      [clubId, approvalId],
+    );
+    return r.rows.map(toStepDecision);
+  }
+
+  /**
+   * Delegate a pending step to another user. Only a still-pending
+   * step on a pending approval can be delegated; the delegate gains
+   * decision rights alongside (or instead of) the named approver.
+   */
+  async delegateStep(
+    clubId: string,
+    approvalId: string,
+    stepId: string,
+    delegateUserId: string,
+    actorUserId: string | undefined,
+  ): Promise<ApprovalStep | null> {
+    const approval = await this.get(clubId, approvalId);
+    if (!approval || approval.status !== "pending") return null;
+    const r = await this.db.query<Record<string, unknown>>(
+      `UPDATE shared_approval_steps
+          SET delegated_to_user_id = $4, updated_at = now()
+        WHERE club_id = $1 AND approval_id = $2 AND id = $3
+          AND status = 'pending'
+        RETURNING *`,
+      [clubId, approvalId, stepId, delegateUserId],
+    );
+    const row = r.rows[0];
+    if (!row) {
+      throw new SharedOpsError("Step not found or already decided", 409);
+    }
+    await this.audit(
+      clubId,
+      actorUserId,
+      "approval.step.delegated",
+      approval,
+    );
+    return toStep(row);
+  }
+
   private async decide(
     clubId: string,
     approvalId: string,
@@ -270,6 +596,7 @@ export class SharedApprovalService {
     actorUserId: string | undefined,
     notes?: string,
     isCancel = false,
+    stepId?: string,
   ): Promise<SharedApproval | null> {
     const existing = await this.get(clubId, approvalId);
     if (!existing) return null;
@@ -294,6 +621,236 @@ export class SharedApprovalService {
         403,
       );
     }
+
+    // Multi-stage approvals collect per-step decisions first; the
+    // approval itself only finalises when the chain resolves.
+    if (!isCancel && existing.status === "pending") {
+      const steps = await this.listSteps(clubId, approvalId);
+      if (steps.length > 0) {
+        return this.decideStep(
+          clubId, existing, steps,
+          target as "approved" | "rejected",
+          actorUserId, notes, stepId,
+        );
+      }
+    }
+
+    const approval = await this.finalizeDecision(
+      clubId, existing, target, actorUserId, notes,
+    );
+    if (!approval) return null;
+
+    // A cancelled multi-stage approval retires its pending steps so
+    // the chain cannot be decided after the fact.
+    if (isCancel) {
+      await this.db.query(
+        `UPDATE shared_approval_steps
+            SET status = 'skipped', updated_at = now()
+          WHERE club_id = $1 AND approval_id = $2
+            AND status = 'pending'`,
+        [clubId, approvalId],
+      );
+    }
+    return approval;
+  }
+
+  /**
+   * Record a decision against one step of a multi-stage approval.
+   *
+   * Sequencing: steps sharing a step_order form a parallel group;
+   * a group is decidable only once every lower order is fully
+   * approved. Within the decidable group an explicit stepId picks
+   * the step; without one the decision applies only when the group
+   * holds exactly one pending step.
+   *
+   * Quorum: a step reaches 'approved' once it collects
+   * required_approvals 'approved' decisions; any 'rejected'
+   * decision fails the step (and therefore the approval).
+   */
+  private async decideStep(
+    clubId: string,
+    approval: SharedApproval,
+    steps: ApprovalStep[],
+    target: "approved" | "rejected",
+    actorUserId: string | undefined,
+    notes: string | undefined,
+    stepId: string | undefined,
+  ): Promise<SharedApproval> {
+    const decision = target === "approved" ? "approved" : "rejected";
+    const pending = steps.filter((s) => s.status === "pending");
+    if (pending.length === 0) {
+      throw new SharedOpsError("All approval steps are already decided", 409);
+    }
+    const earliestOrder = Math.min(...pending.map((s) => s.stepOrder));
+    const stage = pending.filter((s) => s.stepOrder === earliestOrder);
+
+    let step: ApprovalStep;
+    if (stepId) {
+      const found = stage.find((s) => s.id === stepId);
+      if (!found) {
+        throw new SharedOpsError(
+          "Step is not awaiting a decision at this stage",
+          409,
+        );
+      }
+      step = found;
+    } else if (stage.length === 1) {
+      step = stage[0]!;
+    } else {
+      throw new SharedOpsError(
+        "This approval stage has multiple steps - stepId is required",
+        400,
+      );
+    }
+
+    // Step-level authorisation: a pinned approver (or their
+    // delegate) decides; unpinned steps are open to any caller
+    // already holding shared.approvals.decide.
+    if (
+      step.approverUserId &&
+      actorUserId !== step.approverUserId &&
+      actorUserId !== step.delegatedToUserId
+    ) {
+      throw new SharedOpsError(
+        "This approval step is assigned to a different approver",
+        403,
+      );
+    }
+
+    // Append the decision first; the step status is recomputed
+    // from the full decision set so quorum counts stay correct.
+    // The INSERT only lands while the step is still pending, and
+    // the (step, decider, decision) unique index makes a replayed
+    // call a no-op instead of a duplicate vote.
+    const inserted = await this.db.query<{ id: string }>(
+      `INSERT INTO shared_approval_decisions
+         (club_id, approval_id, step_id, decided_by_user_id,
+          decision, notes)
+       SELECT $1,$2,$3,$4,$5,$6
+       WHERE EXISTS (
+         SELECT 1 FROM shared_approval_steps s
+          WHERE s.club_id = $1 AND s.id = $3 AND s.status = 'pending'
+       )
+       ON CONFLICT DO NOTHING
+       RETURNING id`,
+      [
+        clubId, approval.id, step.id,
+        actorUserId ?? null, decision, notes ?? null,
+      ],
+    );
+    if ((inserted.rows ?? []).length === 0) {
+      throw new SharedOpsError("Step was already decided", 409);
+    }
+
+    const tally = await this.db.query<Record<string, unknown>>(
+      `SELECT
+         COUNT(*) FILTER (WHERE decision = 'approved') AS approved_count,
+         COUNT(*) FILTER (WHERE decision = 'rejected') AS rejected_count
+       FROM shared_approval_decisions
+       WHERE club_id = $1 AND step_id = $2`,
+      [clubId, step.id],
+    );
+    const approvedCount = Number(tally.rows[0]?.approved_count ?? 0);
+    const rejectedCount = Number(tally.rows[0]?.rejected_count ?? 0);
+    const nextStepStatus =
+      rejectedCount > 0
+        ? "rejected"
+        : approvedCount >= step.requiredApprovals
+          ? "approved"
+          : "pending";
+
+    const updatedStep = await this.db.query<Record<string, unknown>>(
+      `UPDATE shared_approval_steps
+          SET status = $4, updated_at = now()
+        WHERE club_id = $1 AND id = $2 AND approval_id = $3
+          AND status = 'pending'
+        RETURNING *`,
+      [clubId, step.id, approval.id, nextStepStatus],
+    );
+    if ((updatedStep.rows ?? []).length === 0) {
+      // A concurrent decision resolved this step first. If it
+      // reached the same status our vote still counted - re-read
+      // and continue rather than reporting a spurious conflict.
+      const current = await this.db.query<Record<string, unknown>>(
+        `SELECT status FROM shared_approval_steps
+          WHERE club_id = $1 AND id = $2`,
+        [clubId, step.id],
+      );
+      if (current.rows[0]?.status !== nextStepStatus) {
+        throw new SharedOpsError("Step was already decided", 409);
+      }
+    }
+
+    const stepName = step.name;
+    if (nextStepStatus === "rejected") {
+      const final = await this.finalizeDecision(
+        clubId,
+        approval,
+        "rejected",
+        actorUserId,
+        notes ?? `Step '${stepName}' rejected`,
+      );
+      return final ?? approval;
+    }
+
+    const allSteps = await this.listSteps(clubId, approval.id);
+    if (allSteps.every((s) => s.status === "approved")) {
+      const final = await this.finalizeDecision(
+        clubId,
+        approval,
+        "approved",
+        actorUserId,
+        notes,
+      );
+      return final ?? approval;
+    }
+
+    // Still in progress: record the step decision on the shared
+    // outbox so projections can track chain progress.
+    const meta: DomainEventMeta = {
+      clubId,
+      aggregateType: "shared_approval",
+      aggregateId: approval.id,
+      actorId: actorUserId,
+    };
+    await appendOutboxEvent(
+      this.db,
+      "shared_event_outbox",
+      SHARED_EVENT_NAMES.approval.stepDecided,
+      {
+        approvalId: approval.id,
+        stepId: step.id,
+        stepName,
+        stepOrder: step.stepOrder,
+        decision,
+        stepStatus: nextStepStatus,
+        sourceModule: approval.sourceModule,
+        sourceRef: approval.sourceRef,
+      },
+      meta,
+    );
+    await this.audit(
+      clubId,
+      actorUserId,
+      `approval.step.${decision}`,
+      approval,
+    );
+    const fresh = await this.get(clubId, approval.id);
+    return fresh ?? approval;
+  }
+
+  /**
+   * Apply the terminal transition to the approval row itself and
+   * publish the lifecycle event. Shared by single-stage decisions
+   * and the final step of a multi-stage chain.
+   */
+  private async finalizeDecision(
+    clubId: string,
+    existing: SharedApproval,
+    target: ApprovalStatus,
+    actorUserId: string | undefined,
+    notes?: string,
+  ): Promise<SharedApproval | null> {
     const r = await this.db.query<Record<string, unknown>>(
       `UPDATE shared_approvals
        SET status = $3,
@@ -303,12 +860,12 @@ export class SharedApprovalService {
            updated_at = now()
        WHERE club_id = $1 AND id = $2 AND status = 'pending'
        RETURNING *`,
-      [clubId, approvalId, target, actorUserId ?? null, notes ?? null],
+      [clubId, existing.id, target, actorUserId ?? null, notes ?? null],
     );
     const row = r.rows[0];
     if (!row) {
       // Lost a race with another decision - re-read and report.
-      const current = await this.get(clubId, approvalId);
+      const current = await this.get(clubId, existing.id);
       if (!current) return null;
       throw new SharedOpsError(
         `Approval was already decided as '${current.status}'`,

@@ -7,6 +7,15 @@ export const Permission = {
   MatchweeksManage: "fixt.matchweeks.manage",
   MatchweekTasksRead: "fixt.matchweek-tasks.read",
   MatchweekTasksManage: "fixt.matchweek-tasks.manage",
+  MatchweekSignoffsRead: "fixt.matchweek-signoffs.read",
+  MatchweekSignoffsManage: "fixt.matchweek-signoffs.manage",
+  // Department-scoped sign-off grants: a holder may attest only
+  // their own department (e.g. the medical head signs "medical").
+  MatchweekSignoffMedicalManage: "fixt.matchweek-signoffs.medical.manage",
+  MatchweekSignoffTacticalManage: "fixt.matchweek-signoffs.tactical.manage",
+  MatchweekSignoffTravelManage: "fixt.matchweek-signoffs.travel.manage",
+  MatchweekSignoffSecurityManage: "fixt.matchweek-signoffs.security.manage",
+  MatchweekSignoffOperationsManage: "fixt.matchweek-signoffs.operations.manage",
   KickoffChangesRead: "fixt.kickoff-changes.read",
   KickoffChangesManage: "fixt.kickoff-changes.manage",
   MatchdaySquadsRead: "fixt.restricted.matchday-squads.read",

@@ -963,10 +963,21 @@ function DocumentDetail({ doc, onDownload, onChanged, setError }) {
   );
 }
 
+/**
+ * ApprovalsPanel is the shared approval inbox. Approvals created
+ * under a multi-stage policy carry step instances; expanding a row
+ * loads the chain (GET /approvals/:id/steps) and decisions are
+ * recorded per step. Steps sharing a stepOrder form a parallel
+ * group - only the earliest undecided group is actionable, and a
+ * step pinned to a specific approver rejects decisions from anyone
+ * else (the backend enforces this).
+ */
 function ApprovalsPanel({ roles }) {
   const [statusFilter, setStatusFilter] = useState("pending");
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
+  const [openId, setOpenId] = useState(null);
+  const [chains, setChains] = useState({});
   const approvals = useApiList(`${APPROVALS}?pageSize=100`);
   const rows = approvals.items.filter((a) => !statusFilter || a.status === statusFilter);
 
@@ -982,14 +993,61 @@ function ApprovalsPanel({ roles }) {
     }
   }
 
-  async function decide(id, action) {
+  async function toggleChain(approval) {
+    if (openId === approval.id) {
+      setOpenId(null);
+      return;
+    }
+    setOpenId(approval.id);
+    if (chains[approval.id]) return;
+    setChains((prev) => ({
+      ...prev,
+      [approval.id]: { loading: true, error: "" },
+    }));
+    try {
+      const payload = await apiRequest(
+        `${APPROVALS}/${encodeURIComponent(approval.id)}/steps`,
+      );
+      setChains((prev) => ({
+        ...prev,
+        [approval.id]: {
+          loading: false,
+          error: "",
+          ...(payload?.data || {}),
+        },
+      }));
+    } catch (err) {
+      setChains((prev) => ({
+        ...prev,
+        [approval.id]: { loading: false, error: normaliseError(err) },
+      }));
+    }
+  }
+
+  async function decide(id, action, stepId) {
     setError("");
     try {
-      await apiRequest(`${APPROVALS}/${encodeURIComponent(id)}/${action}`, { method: "POST", body: {} });
+      await apiRequest(`${APPROVALS}/${encodeURIComponent(id)}/${action}`, {
+        method: "POST",
+        body: stepId ? { stepId } : {},
+      });
+      setChains((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       approvals.reload();
     } catch (err) {
       setError(normaliseError(err));
     }
+  }
+
+  /** Steps in the earliest undecided group are the only decidable ones. */
+  function actionableSteps(steps) {
+    const pending = (steps || []).filter((s) => s.status === "pending");
+    if (pending.length === 0) return [];
+    const earliest = Math.min(...pending.map((s) => s.stepOrder));
+    return pending.filter((s) => s.stepOrder === earliest);
   }
 
   return (
@@ -1013,29 +1071,113 @@ function ApprovalsPanel({ roles }) {
         />
       </Inline>
       <Stack space="space.100">
-        {rows.map((a) => (
-          <Box key={a.id} xcss={softPanelStyles}>
-            <Inline spread="space-between" alignBlock="center" shouldWrap>
-              <Stack space="space.050">
-                <Text size="small" weight="semibold">{safeText(a.title, 80)}</Text>
-                <Text size="small" color="color.text.subtle">
-                  {a.sourceModule ? `${a.sourceModule} · ` : ""}
-                  {formatDate(a.createdAt)}
-                  {a.decisionNotes ? ` · ${safeText(a.decisionNotes, 60)}` : ""}
-                </Text>
-              </Stack>
-              <Inline space="space.050" alignBlock="center">
-                <StatusBadge status={a.status} />
-                {a.status === "pending" ? (
-                  <>
-                    <Button appearance="primary" onClick={() => decide(a.id, "approve")}>Approve</Button>
-                    <Button appearance="subtle" onClick={() => decide(a.id, "reject")}>Reject</Button>
-                  </>
-                ) : null}
+        {rows.map((a) => {
+          const chain = chains[a.id];
+          const steps = chain?.steps ?? [];
+          const decisions = chain?.decisions ?? [];
+          const actionable = a.status === "pending" ? actionableSteps(steps) : [];
+          const hasChain = steps.length > 0;
+          return (
+            <Box key={a.id} xcss={softPanelStyles}>
+              <Inline spread="space-between" alignBlock="center" shouldWrap>
+                <Stack space="space.050">
+                  <Text size="small" weight="semibold">{safeText(a.title, 80)}</Text>
+                  <Text size="small" color="color.text.subtle">
+                    {a.sourceModule ? `${a.sourceModule} · ` : ""}
+                    {formatDate(a.createdAt)}
+                    {a.decisionNotes ? ` · ${safeText(a.decisionNotes, 60)}` : ""}
+                    {hasChain ? ` · ${steps.length} step(s)` : ""}
+                  </Text>
+                </Stack>
+                <Inline space="space.050" alignBlock="center">
+                  <StatusBadge status={a.status} />
+                  {hasChain || a.status === "pending" ? (
+                    <Button
+                      appearance="subtle"
+                      onClick={() => void toggleChain(a)}
+                    >
+                      {openId === a.id ? "Hide chain" : "Chain"}
+                    </Button>
+                  ) : null}
+                  {/* Single-stage approvals decide directly; policy
+                      approvals must go through their step chain. */}
+                  {a.status === "pending" && !a.policyId ? (
+                    <>
+                      <Button appearance="primary" onClick={() => decide(a.id, "approve")}>Approve</Button>
+                      <Button appearance="subtle" onClick={() => decide(a.id, "reject")}>Reject</Button>
+                    </>
+                  ) : null}
+                </Inline>
               </Inline>
-            </Inline>
-          </Box>
-        ))}
+
+              {openId === a.id ? (
+                <Stack space="space.100">
+                  {chain?.loading ? (
+                    <Text size="small" color="color.text.subtle">Loading approval chain…</Text>
+                  ) : chain?.error ? (
+                    <SectionMessage appearance="warning">{chain.error}</SectionMessage>
+                  ) : hasChain ? (
+                    <Stack space="space.050">
+                      {[...steps]
+                        .sort((x, y) => x.stepOrder - y.stepOrder)
+                        .map((step) => {
+                          const isActionable = actionable.some((s) => s.id === step.id);
+                          const stepDecisions = decisions.filter((d) => d.stepId === step.id);
+                          return (
+                            <Inline
+                              key={step.id}
+                              spread="space-between"
+                              alignBlock="center"
+                              shouldWrap
+                            >
+                              <Stack space="space.050">
+                                <Text size="small">
+                                  {step.stepOrder + 1}. {safeText(step.name, 60)}
+                                  {step.requiredApprovals > 1
+                                    ? ` (${stepDecisions.filter((d) => d.decision === "approved").length}/${step.requiredApprovals} approvals)`
+                                    : ""}
+                                </Text>
+                                {stepDecisions.length > 0 ? (
+                                  <Text size="small" color="color.text.subtle">
+                                    {stepDecisions
+                                      .map((d) => `${d.decision} by ${safeText(d.decidedByUserId ?? "unknown", 12)}`)
+                                      .join(" · ")}
+                                  </Text>
+                                ) : null}
+                              </Stack>
+                              <Inline space="space.050" alignBlock="center">
+                                <StatusBadge status={step.status} />
+                                {isActionable ? (
+                                  <>
+                                    <Button
+                                      appearance="primary"
+                                      onClick={() => decide(a.id, "approve", step.id)}
+                                    >
+                                      Approve
+                                    </Button>
+                                    <Button
+                                      appearance="subtle"
+                                      onClick={() => decide(a.id, "reject", step.id)}
+                                    >
+                                      Reject
+                                    </Button>
+                                  </>
+                                ) : null}
+                              </Inline>
+                            </Inline>
+                          );
+                        })}
+                    </Stack>
+                  ) : (
+                    <Text size="small" color="color.text.subtle">
+                      Single-stage approval - use the approve/reject actions above.
+                    </Text>
+                  )}
+                </Stack>
+              ) : null}
+            </Box>
+          );
+        })}
       </Stack>
     </Panel>
   );

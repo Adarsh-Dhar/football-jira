@@ -28,6 +28,27 @@ const TEAM_SHEET_PATH = `${SQUADS_PATH}/team-sheet`;
 const PLAYERS_PATH = "/modules/squad-player-coordination/players";
 
 /**
+ * Explicit matchday classifications returned by the backend.
+ * Reserves are OUTSIDE the matchday squad; only starters and
+ * substitutes are submitted with the team sheet.
+ */
+const CLASSIFICATIONS = ["starter", "substitute", "reserve", "excluded"];
+
+/**
+ * The persisted classification wins; rows written before the
+ * classification column existed fall back to the legacy
+ * status + role derivation the backend applies.
+ */
+function classificationOf(row) {
+  if (row?.classification && CLASSIFICATIONS.includes(row.classification)) {
+    return row.classification;
+  }
+  if (row?.status === "excluded") return "excluded";
+  if (row?.status === "bench") return "reserve";
+  return row?.role ? "starter" : "substitute";
+}
+
+/**
  * Formations are declared as rows of slot labels so the pitch can be
  * rendered as horizontal bands (keeper / defence / midfield /
  * attack) without any canvas or custom drawing.
@@ -182,13 +203,14 @@ export default function TeamSelectionBoard({ roles = [] }) {
     setSheetSaving(true);
     setActionError("");
     try {
-      const rows = FORMATIONS[nextFormation];
       const payload = await apiRequest(TEAM_SHEET_PATH, {
         method: "PUT",
         body: {
           fixtureId,
           formation: nextFormation,
-          starterCount: rows ? formationSlotCount(rows) : undefined,
+          // starterCount is deliberately NOT sent: the server
+          // derives it from its own formation catalogue and
+          // rejects client-supplied counts.
         },
       });
       setTeamSheet(payload?.data ?? null);
@@ -205,26 +227,43 @@ export default function TeamSelectionBoard({ roles = [] }) {
     void saveFormation(next);
   };
 
-  // Only "selected" rows occupy pitch slots; bench players stay in
-  // the assignment pool and can be moved up by picking a slot.
-  const selectedRows = useMemo(
-    () => squads.filter((s) => s.status === "selected"),
+  // Squad rows grouped by their explicit matchday classification.
+  // Only starters occupy pitch slots; substitutes are the official
+  // bench; reserves stay outside the submitted matchday squad.
+  const starterRows = useMemo(
+    () => squads.filter((s) => classificationOf(s) === "starter"),
     [squads],
   );
 
-  const benchRows = useMemo(
-    () => squads.filter((s) => s.status === "bench"),
+  const substituteRows = useMemo(
+    () => squads.filter((s) => classificationOf(s) === "substitute"),
     [squads],
+  );
+
+  const reserveRows = useMemo(
+    () => squads.filter((s) => classificationOf(s) === "reserve"),
+    [squads],
+  );
+
+  const excludedRows = useMemo(
+    () => squads.filter((s) => classificationOf(s) === "excluded"),
+    [squads],
+  );
+
+  /** Starters + substitutes = the official matchday squad. */
+  const matchdayRows = useMemo(
+    () => [...starterRows, ...substituteRows],
+    [starterRows, substituteRows],
   );
 
   /** squadRowId -> slot role, derived from persisted `role`. */
   const assignments = useMemo(() => {
     const map = new Map();
-    for (const row of selectedRows) {
+    for (const row of starterRows) {
       if (row.role) map.set(row.id, row.role);
     }
     return map;
-  }, [selectedRows]);
+  }, [starterRows]);
 
   const slotOccupant = useMemo(() => {
     const map = new Map();
@@ -235,14 +274,16 @@ export default function TeamSelectionBoard({ roles = [] }) {
   /**
    * Every squad row that may hold a pitch slot - INCLUDING current
    * occupants, so each dropdown can display its selected value.
-   * Each row stores a single role, so a player can only ever occupy
+   * Reserves are assignable (they are promoted to starter); only
+   * excluded and rejected rows are kept out of the picker. Each
+   * row stores a single role, so a player can only ever occupy
    * one slot at a time.
    */
   const assignableRows = useMemo(
     () =>
       squads.filter(
         (s) =>
-          (s.status === "selected" || s.status === "bench") &&
+          classificationOf(s) !== "excluded" &&
           s.approvalStatus !== "rejected",
       ),
     [squads],
@@ -265,37 +306,58 @@ export default function TeamSelectionBoard({ roles = [] }) {
   }
 
   /**
-   * Assign a squad row to a pitch slot. If the slot is occupied the
-   * previous holder is moved to the substitute pool (role cleared)
-   * FIRST, so two players can never share one slot; if the incoming
-   * player already held another slot that slot frees automatically
-   * because each row persists a single role.
+   * Assign a squad row to a pitch slot through the backend's
+   * atomic slot endpoint: one transaction locks the team sheet,
+   * checks eligibility, vacates the previous occupant and places
+   * the player - the client can no longer race a clear-then-assign
+   * pair of requests.
    */
   async function assignToSlot(slotRole, squadRowId) {
     if (!squadRowId || sheetLocked) return;
-    const occupantId = slotOccupant.get(slotRole);
-    if (occupantId && occupantId !== squadRowId) {
-      await patchSquad(occupantId, { role: "" });
+    setBusyId(squadRowId);
+    setActionError("");
+    try {
+      await apiRequest(
+        `${TEAM_SHEET_PATH}/slots/${encodeURIComponent(slotRole)}`,
+        {
+          method: "PUT",
+          body: { fixtureId, squadRowId },
+        },
+      );
+      await loadSquads(fixtureId);
+    } catch (err) {
+      setActionError(normaliseError(err));
+    } finally {
+      setBusyId(null);
     }
-    const row = squads.find((s) => s.id === squadRowId);
-    if (!row) return;
-    await patchSquad(row.id, {
-      role: slotRole,
-      status: "selected",
-    });
   }
 
   /** Clear a pitch slot: the occupant drops to the substitute pool. */
   async function clearSlot(slotRole) {
     if (sheetLocked) return;
-    const occupantId = slotOccupant.get(slotRole);
-    if (!occupantId) return;
-    await patchSquad(occupantId, { role: "" });
+    setActionError("");
+    try {
+      await apiRequest(
+        `${TEAM_SHEET_PATH}/slots/${encodeURIComponent(slotRole)}`,
+        {
+          method: "PUT",
+          body: { fixtureId, squadRowId: null },
+        },
+      );
+      await loadSquads(fixtureId);
+    } catch (err) {
+      setActionError(normaliseError(err));
+    }
   }
 
-  /** Move a squad player to the bench (clears them off the pitch). */
-  async function moveToBench(squadRowId) {
-    await patchSquad(squadRowId, { status: "bench", role: "" });
+  /** Move a matchday player to reserves (outside the squad). */
+  async function moveToReserve(squadRowId) {
+    await patchSquad(squadRowId, { classification: "reserve" });
+  }
+
+  /** Re-include a reserve or excluded player as a substitute. */
+  async function moveToSquad(squadRowId) {
+    await patchSquad(squadRowId, { classification: "substitute" });
   }
 
   async function addPlayer() {
@@ -304,7 +366,11 @@ export default function TeamSelectionBoard({ roles = [] }) {
     try {
       await apiRequest(SQUADS_PATH, {
         method: "POST",
-        body: { fixtureId, playerId: addPlayerId, status: "selected" },
+        body: {
+          fixtureId,
+          playerId: addPlayerId,
+          classification: "substitute",
+        },
       });
       setAddPlayerId("");
       await loadSquads(fixtureId);
@@ -351,11 +417,11 @@ export default function TeamSelectionBoard({ roles = [] }) {
         `Formation incomplete: ${filledSlots} of ${slotCount} slots filled.`,
       );
     }
-    const matchdayCount = selectedRows.length;
+    const matchdayCount = matchdayRows.length;
     if (matchdayCount === 0) {
       issues.push("No players selected for the matchday squad.");
     }
-    const provisional = selectedRows.filter(
+    const provisional = matchdayRows.filter(
       (r) => r.eligibility?.provisional === true,
     ).length;
     if (provisional > 0) {
@@ -364,7 +430,7 @@ export default function TeamSelectionBoard({ roles = [] }) {
       );
     }
     return issues;
-  }, [teamSheet, filledSlots, slotCount, selectedRows]);
+  }, [teamSheet, filledSlots, slotCount, matchdayRows]);
 
   /**
    * Final team-sheet approval: the backend validates the formation,
@@ -450,7 +516,7 @@ export default function TeamSelectionBoard({ roles = [] }) {
         <>
           <Panel
             title="Squad pool"
-            subtitle={`${selectedRows.length} selected · ${benchRows.length} bench · add players below`}
+            subtitle={`${starterRows.length} starters · ${substituteRows.length} substitutes · ${reserveRows.length} reserves · ${excludedRows.length} excluded`}
           >
             <LoadingOrError loading={loading} error={error} />
             <Inline shouldWrap space="space.100" alignBlock="end">
@@ -477,7 +543,7 @@ export default function TeamSelectionBoard({ roles = [] }) {
               </Button>
             </Inline>
 
-            {selectedRows.length === 0 && !loading ? (
+            {matchdayRows.length === 0 && reserveRows.length === 0 && excludedRows.length === 0 && !loading ? (
               <Text color="color.text.subtle" size="small">
                 No players in the matchday squad yet.
               </Text>
@@ -487,6 +553,7 @@ export default function TeamSelectionBoard({ roles = [] }) {
                   const player = playerName.get(row.playerId);
                   const elig = row.eligibility;
                   const provisional = elig?.provisional === true;
+                  const classification = classificationOf(row);
                   return (
                     <Box key={row.id} xcss={softPanelStyles}>
                       <Inline
@@ -500,7 +567,7 @@ export default function TeamSelectionBoard({ roles = [] }) {
                             {player?.squadNumber ? ` (#${player.squadNumber})` : ""}
                           </Text>
                           <Text size="small" color="color.text.subtle">
-                            {safeText(player?.position)} · {row.status}
+                            {safeText(player?.position)} · {classification}
                             {row.role ? ` · ${row.role}` : ""}
                           </Text>
                           {provisional ? (
@@ -514,17 +581,32 @@ export default function TeamSelectionBoard({ roles = [] }) {
                         </Stack>
                         <Inline space="space.100" alignBlock="center">
                           <StatusBadge status={row.approvalStatus} />
-                          {row.status === "selected" && !sheetLocked ? (
+                          {!sheetLocked &&
+                          (classification === "starter" ||
+                            classification === "substitute") ? (
                             <Button
                               appearance="subtle"
                               isDisabled={busyId === row.id}
-                              onClick={() => moveToBench(row.id)}
+                              onClick={() => moveToReserve(row.id)}
                             >
-                              Bench
+                              Reserve
+                            </Button>
+                          ) : null}
+                          {!sheetLocked &&
+                          (classification === "reserve" ||
+                            classification === "excluded") ? (
+                            <Button
+                              appearance="subtle"
+                              isDisabled={busyId === row.id}
+                              onClick={() => moveToSquad(row.id)}
+                            >
+                              {classification === "excluded"
+                                ? "Include"
+                                : "To squad"}
                             </Button>
                           ) : null}
                           {row.approvalStatus === "pending" &&
-                          row.status !== "excluded" &&
+                          classification !== "excluded" &&
                           !sheetLocked ? (
                             <>
                               <Button
@@ -614,9 +696,16 @@ export default function TeamSelectionBoard({ roles = [] }) {
                 </Inline>
               ))}
             </Stack>
-            {benchRows.length > 0 ? (
+            {substituteRows.length > 0 ? (
               <Text size="small" color="color.text.subtle">
-                Bench: {benchRows
+                Substitutes: {substituteRows
+                  .map((s) => safeText(playerName.get(s.playerId)?.fullName, 30))
+                  .join(", ")}
+              </Text>
+            ) : null}
+            {reserveRows.length > 0 ? (
+              <Text size="small" color="color.text.subtle">
+                Reserves (not in matchday squad): {reserveRows
                   .map((s) => safeText(playerName.get(s.playerId)?.fullName, 30))
                   .join(", ")}
               </Text>
@@ -653,7 +742,7 @@ export default function TeamSelectionBoard({ roles = [] }) {
                     {finalising ? "Finalising…" : "Approve & lock team sheet"}
                   </Button>
                   <Text size="small" color="color.text.subtle">
-                    {selectedRows.length} matchday player(s) ·{" "}
+                    {matchdayRows.length} matchday player(s) ·{" "}
                     {filledSlots}/{slotCount} slots filled
                   </Text>
                 </Inline>

@@ -5,12 +5,16 @@ import {
   toSquadPlayer,
 } from "../repositories/player.repository.ts";
 import { playerNotFound } from "../errors/index.ts";
+import { hasPermission } from "../../../shared/permissions/matcher.ts";
 
 /** Postgres undefined_table - a module table that is not migrated. */
 const UNDEFINED_TABLE = "42P01";
+/** Postgres undefined_column - a migrated table missing a newer column. */
+const UNDEFINED_COLUMN = "42703";
 
-function isUndefinedTable(error: unknown): boolean {
-  return (error as { code?: string } | null)?.code === UNDEFINED_TABLE;
+function isMissingSchemaObject(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  return code === UNDEFINED_TABLE || code === UNDEFINED_COLUMN;
 }
 
 interface ProfileSection {
@@ -18,6 +22,22 @@ interface ProfileSection {
   key: string;
   /** Table queried; every section is scoped by club_id + player_id. */
   table: string;
+  /**
+   * Permission required to see this section at all. This is the
+   * ORIGINATING module's own read permission for the resource -
+   * e.g. clinical detail sits behind "injury.restricted.injuries.read"
+   * while availability sits behind "injury.availability.read" - so a
+   * general "squad.players.read" grant can never pull confidential
+   * medical, welfare, discipline or contact data through the
+   * aggregated profile.
+   */
+  permission: string;
+  /**
+   * Explicit column allowlist. SELECT * is never used: only fields
+   * approved for profile display are returned, so columns added to a
+   * module table later cannot leak through this endpoint.
+   */
+  fields: readonly string[];
   limit: number;
 }
 
@@ -25,48 +45,427 @@ interface ProfileSection {
  * The Player 360 aggregation surface. One request fans out to every
  * module table that keys on the squad player's id, so the frontend
  * renders a complete profile without coordinating a growing list of
- * per-module calls. Sections whose module table has not been
- * migrated yet degrade to an empty list - a missing module must
- * never break the whole profile.
+ * per-module calls. Each section is gated by the originating
+ * module's read permission and projected through an explicit field
+ * allowlist; sections the principal may not read are omitted
+ * entirely (their keys are not present in the response, so their
+ * existence is not leaked either). Sections whose module table has
+ * not been migrated yet degrade to an empty list - a missing module
+ * must never break the whole profile.
  *
- * NOTE: academy-youth-development keeps its own player namespace
- * (academy_players.id is not squad_players.id), so academy
- * progression is intentionally absent until a cross-reference
- * exists.
+ * Academy linkage: promotion consumers copy the academy player id
+ * onto the first-team squad_players row (see
+ * squad-player-coordination/events/consumer-helpers.ts), so for
+ * promoted players the same id keys both namespaces and the
+ * academy sections below join directly. For players who were never
+ * in the academy those sections simply return empty.
  */
 const PROFILE_SECTIONS: readonly ProfileSection[] = [
   // Squad & availability
-  { key: "memberships", table: "squad_memberships", limit: 10 },
-  { key: "availability", table: "squad_availability", limit: 25 },
-  { key: "emergencyContacts", table: "squad_emergency_contacts", limit: 5 },
+  {
+    key: "memberships",
+    table: "squad_memberships",
+    permission: "squad.memberships.read",
+    fields: ["id", "squad_id", "joined_on", "status", "created_at", "updated_at"],
+    limit: 10,
+  },
+  {
+    key: "availability",
+    table: "squad_availability",
+    permission: "squad.availability.read",
+    fields: [
+      "id",
+      "availability_status",
+      "source_module",
+      "effective_from",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 25,
+  },
+  {
+    key: "emergencyContacts",
+    table: "squad_emergency_contacts",
+    permission: "squad.restricted.emergency-contacts.read",
+    fields: [
+      "id",
+      "contact_name",
+      "relationship",
+      "phone",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 5,
+  },
   // Eligibility & selection
-  { key: "suspensions", table: "elig_suspensions", limit: 10 },
-  { key: "selections", table: "squad_selections", limit: 25 },
-  { key: "matchdaySquads", table: "fixt_matchday_squads", limit: 25 },
-  // Medical
-  { key: "injuries", table: "injury_injuries", limit: 10 },
-  { key: "injuryClearances", table: "injury_clearances", limit: 10 },
-  { key: "injuryAvailability", table: "injury_availability", limit: 10 },
-  { key: "medicalAppointments", table: "medp_appointments", limit: 10 },
+  {
+    key: "suspensions",
+    table: "elig_suspensions",
+    permission: "elig.suspensions.read",
+    fields: [
+      "id",
+      "competition",
+      "competition_id",
+      "reason",
+      "matches_banned",
+      "starts_on",
+      "ends_on",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 10,
+  },
+  {
+    key: "selections",
+    table: "squad_selections",
+    permission: "squad.selections.read",
+    fields: [
+      "id",
+      "fixture_id",
+      "selection_type",
+      "status",
+      "eligibility_snapshot",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 25,
+  },
+  {
+    key: "matchdaySquads",
+    table: "fixt_matchday_squads",
+    permission: "fixt.restricted.matchday-squads.read",
+    fields: [
+      "id",
+      "fixture_id",
+      "role",
+      "status",
+      "classification",
+      "approval_status",
+      "reviewed_by",
+      "reviewed_at",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 25,
+  },
+  // Medical - clinical detail requires the module's restricted read;
+  // availability is the non-restricted feed other departments use.
+  {
+    key: "injuries",
+    table: "injury_injuries",
+    permission: "injury.restricted.injuries.read",
+    fields: [
+      "id",
+      "occurred_on",
+      "location",
+      "classification_ref",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 10,
+  },
+  {
+    key: "injuryClearances",
+    table: "injury_clearances",
+    permission: "injury.restricted.clearances.read",
+    fields: ["id", "injury_id", "cleared_on", "status", "created_at", "updated_at"],
+    limit: 10,
+  },
+  {
+    key: "injuryAvailability",
+    table: "injury_availability",
+    permission: "injury.availability.read",
+    fields: [
+      "id",
+      "availability_status",
+      "effective_from",
+      "expected_return_on",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 10,
+  },
+  {
+    key: "medicalAppointments",
+    table: "medp_appointments",
+    permission: "medp.restricted.appointments.read",
+    fields: [
+      "id",
+      "appointment_type",
+      "scheduled_at",
+      "clinician_id",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 10,
+  },
   // Contracts, registration & mobility
-  { key: "contracts", table: "ctr_contracts", limit: 10 },
-  { key: "registrations", table: "ctr_registrations", limit: 10 },
-  { key: "workPermits", table: "ctr_work_permits", limit: 5 },
-  { key: "loans", table: "ctr_loans", limit: 5 },
-  { key: "transfers", table: "ctr_transfers", limit: 5 },
+  {
+    key: "contracts",
+    table: "ctr_contracts",
+    permission: "ctr.restricted.contracts.read",
+    fields: [
+      "id",
+      "title",
+      "starts_on",
+      "expires_on",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 10,
+  },
+  {
+    key: "registrations",
+    table: "ctr_registrations",
+    permission: "ctr.registrations.read",
+    fields: [
+      "id",
+      "title",
+      "competition",
+      "competition_id",
+      "due_on",
+      "effective_from",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 10,
+  },
+  {
+    key: "workPermits",
+    table: "ctr_work_permits",
+    permission: "ctr.restricted.work-permits.read",
+    fields: [
+      "id",
+      "title",
+      "permit_type",
+      "jurisdiction",
+      "expires_on",
+      "effective_from",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 5,
+  },
+  {
+    key: "loans",
+    table: "ctr_loans",
+    permission: "ctr.restricted.loans.read",
+    fields: [
+      "id",
+      "title",
+      "other_club",
+      "starts_on",
+      "ends_on",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 5,
+  },
+  {
+    key: "transfers",
+    table: "ctr_transfers",
+    permission: "ctr.restricted.transfers.read",
+    fields: [
+      "id",
+      "title",
+      "other_club",
+      "direction",
+      "window_id",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 5,
+  },
   // Performance & training
-  { key: "fitnessResults", table: "perf_fitness_results", limit: 10 },
-  { key: "trainingLoads", table: "perf_training_loads", limit: 14 },
-  { key: "matchSummaries", table: "perf_match_summaries", limit: 10 },
-  { key: "performanceObjectives", table: "perf_objectives", limit: 10 },
-  { key: "trainingAttendance", table: "coach_attendance", limit: 20 },
-  { key: "developmentObjectives", table: "coach_development_objectives", limit: 10 },
-  // Welfare, relations & discipline
-  { key: "welfareCheckIns", table: "welf_check_ins", limit: 10 },
-  { key: "playerRelations", table: "rel_meetings", limit: 10 },
-  { key: "disciplineIncidents", table: "disc_incidents", limit: 10 },
+  {
+    key: "fitnessResults",
+    table: "perf_fitness_results",
+    permission: "perf.fitness-results.read",
+    fields: ["id", "test_id", "result_value", "created_at", "updated_at"],
+    limit: 10,
+  },
+  {
+    key: "trainingLoads",
+    table: "perf_training_loads",
+    permission: "perf.training-loads.read",
+    fields: [
+      "id",
+      "load_date",
+      "load_value",
+      "load_unit",
+      "source_ref",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 14,
+  },
+  {
+    key: "matchSummaries",
+    table: "perf_match_summaries",
+    permission: "perf.match-summaries.read",
+    fields: ["id", "fixture_id", "summary_ref", "created_at", "updated_at"],
+    limit: 10,
+  },
+  {
+    key: "performanceObjectives",
+    table: "perf_objectives",
+    permission: "perf.objectives.read",
+    fields: ["id", "title", "review_on", "status", "created_at", "updated_at"],
+    limit: 10,
+  },
+  {
+    key: "trainingAttendance",
+    table: "coach_attendance",
+    permission: "coach.attendance.read",
+    fields: ["id", "session_id", "status", "created_at", "updated_at"],
+    limit: 20,
+  },
+  {
+    key: "developmentObjectives",
+    table: "coach_development_objectives",
+    permission: "coach.development-objectives.read",
+    fields: ["id", "objective", "review_on", "status", "created_at", "updated_at"],
+    limit: 10,
+  },
+  // Welfare, relations & discipline - all restricted reads in their
+  // owning modules; a squad read grant alone never unlocks them.
+  {
+    key: "welfareCheckIns",
+    table: "welf_check_ins",
+    permission: "welf.restricted.check-ins.read",
+    fields: ["id", "scheduled_at", "status", "created_at", "updated_at"],
+    limit: 10,
+  },
+  {
+    key: "playerRelations",
+    table: "rel_meetings",
+    permission: "rel.restricted.meetings.read",
+    fields: ["id", "meeting_type", "scheduled_at", "status", "created_at", "updated_at"],
+    limit: 10,
+  },
+  {
+    key: "disciplineIncidents",
+    table: "disc_incidents",
+    permission: "disc.restricted.incidents.read",
+    fields: [
+      "id",
+      "category_id",
+      "occurred_on",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 10,
+  },
   // Tactics
-  { key: "tacticalRoles", table: "tact_player_roles", limit: 10 },
+  {
+    key: "tacticalRoles",
+    table: "tact_player_roles",
+    permission: "tact.player-roles.read",
+    fields: ["id", "game_plan_id", "role", "created_at", "updated_at"],
+    limit: 10,
+  },
+  // Academy & pathway - joined on the shared player id. Each
+  // section sits behind the academy module's own read permission.
+  {
+    key: "academyIdentity",
+    table: "academy_players",
+    permission: "academy.players.read",
+    fields: [
+      "id",
+      "first_name",
+      "last_name",
+      "date_of_birth",
+      "gender",
+      "status",
+      "joined_at",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 1,
+  },
+  {
+    key: "academyTeams",
+    table: "team_players",
+    permission: "academy.teams.read",
+    fields: [
+      "id",
+      "team_id",
+      "jersey_number",
+      "role",
+      "joined_at",
+      "left_at",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 10,
+  },
+  {
+    key: "academyTransitions",
+    table: "player_transitions",
+    permission: "academy.pathways.read",
+    fields: [
+      "id",
+      "pathway_id",
+      "from_stage",
+      "to_stage",
+      "status",
+      "effective_date",
+      "approved_at",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 15,
+  },
+  {
+    key: "academyAssessments",
+    table: "assessments",
+    permission: "academy.assessments.read",
+    fields: [
+      "id",
+      "template_id",
+      "assessment_date",
+      "overall_score",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 10,
+  },
+  {
+    key: "academyDevelopment",
+    table: "development_goals",
+    permission: "academy.development.read",
+    fields: [
+      "id",
+      "plan_id",
+      "category",
+      "title",
+      "target_date",
+      "status",
+      "progress",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 15,
+  },
+  {
+    key: "academyAttendance",
+    table: "attendance_records",
+    permission: "academy.attendance.read",
+    fields: ["id", "session_id", "status", "recorded_at", "updated_at"],
+    limit: 20,
+  },
 ];
 
 export class PlayerProfileService {
@@ -79,7 +478,7 @@ export class PlayerProfileService {
   ): Promise<Record<string, unknown>[]> {
     try {
       const result = await this.db.query<Record<string, unknown>>(
-        `SELECT * FROM ${spec.table}
+        `SELECT ${spec.fields.join(", ")} FROM ${spec.table}
          WHERE club_id = $1 AND player_id = $2
          ORDER BY created_at DESC
          LIMIT $3`,
@@ -87,7 +486,7 @@ export class PlayerProfileService {
       );
       return result.rows;
     } catch (error) {
-      if (isUndefinedTable(error)) return [];
+      if (isMissingSchemaObject(error)) return [];
       throw error;
     }
   }
@@ -95,8 +494,16 @@ export class PlayerProfileService {
   /**
    * Full single-player profile. The player row itself is required -
    * a 404 here means the id is not a squad player of this club.
+   *
+   * `permissions` is the caller's permission set; sections whose
+   * originating-module read permission is absent are skipped
+   * entirely rather than returned with redacted fields.
    */
-  async getProfile(clubId: string, playerId: string) {
+  async getProfile(
+    clubId: string,
+    playerId: string,
+    permissions: readonly string[] = [],
+  ) {
     const row = await new SquadPlayerRepository(this.db).findById(
       clubId,
       playerId,
@@ -106,7 +513,9 @@ export class PlayerProfileService {
     }
 
     const sections = await Promise.all(
-      PROFILE_SECTIONS.map(async (spec) => [
+      PROFILE_SECTIONS.filter((spec) =>
+        hasPermission(permissions, spec.permission),
+      ).map(async (spec) => [
         spec.key,
         await this.section(clubId, playerId, spec),
       ] as const),

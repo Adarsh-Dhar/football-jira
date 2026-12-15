@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { HttpError } from "../errors/app-error.ts";
 import { getMatchdaySquadService } from "../services/index.ts";
 import type {
+  AssignTeamSheetSlotInput,
   CreateMatchdaySquadInput,
   MatchdaySquadListQuery,
   SaveTeamSheetInput,
@@ -108,6 +109,19 @@ export const controller = {
       req.requestId,
     );
     res.json({ data: sheet });
+  },
+
+  async assignTeamSheetSlot(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getMatchdaySquadService();
+    const result = await service.assignTeamSheetSlot(
+      clubId,
+      actorId,
+      req.params.slot as string,
+      req.body as AssignTeamSheetSlotInput,
+      req.requestId,
+    );
+    res.json({ data: result });
   },
 
   async finalizeTeamSheet(req: Request, res: Response) {

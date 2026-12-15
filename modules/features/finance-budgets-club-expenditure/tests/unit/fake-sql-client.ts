@@ -26,6 +26,9 @@ interface Tables {
   fin_audit_logs: Row[];
   fin_event_outbox: Row[];
   shared_approvals: Row[];
+  shared_approval_policies: Row[];
+  shared_approval_steps: Row[];
+  shared_approval_decisions: Row[];
   shared_event_outbox: Row[];
   shared_audit_events: Row[];
   shared_notifications: Row[];
@@ -54,6 +57,9 @@ const TABLE_NAMES = [
   "fin_audit_logs",
   "fin_event_outbox",
   "shared_approvals",
+  "shared_approval_policies",
+  "shared_approval_steps",
+  "shared_approval_decisions",
   "shared_event_outbox",
   "shared_audit_events",
   "shared_notifications",
@@ -99,6 +105,15 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
   shared_approvals: {
     status: "pending",
   },
+  shared_approval_policies: {
+    active: true,
+  },
+  shared_approval_steps: {
+    status: "pending",
+    required_approvals: 1,
+  },
+  shared_approval_decisions: {
+  },
   shared_event_outbox: {
   },
   shared_audit_events: {
@@ -131,6 +146,9 @@ export class FakeSqlClient implements SqlClient {
     fin_audit_logs: [],
     fin_event_outbox: [],
     shared_approvals: [],
+    shared_approval_policies: [],
+    shared_approval_steps: [],
+    shared_approval_decisions: [],
     shared_event_outbox: [],
     shared_audit_events: [],
     shared_notifications: [],

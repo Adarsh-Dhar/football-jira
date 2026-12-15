@@ -18,6 +18,7 @@ interface Tables {
   fixt_fixtures: Row[];
   fixt_matchweeks: Row[];
   fixt_matchweek_tasks: Row[];
+  fixt_matchweek_signoffs: Row[];
   fixt_kickoff_changes: Row[];
   fixt_matchday_squads: Row[];
   fixt_matchday_team_sheets: Row[];
@@ -43,6 +44,7 @@ const TABLE_NAMES = [
   "fixt_fixtures",
   "fixt_matchweeks",
   "fixt_matchweek_tasks",
+  "fixt_matchweek_signoffs",
   "fixt_kickoff_changes",
   "fixt_matchday_squads",
   "fixt_matchday_team_sheets",
@@ -62,9 +64,16 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
   fixt_fixtures: { status: "scheduled", competition_id: null, venue: null, home_away: null },
   fixt_matchweeks: { status: "planning" },
   fixt_matchweek_tasks: { status: "open", department_id: null, due_at: null },
+  fixt_matchweek_signoffs: {
+    status: "pending",
+    notes: null,
+    decided_by: null,
+    decided_at: null,
+  },
   fixt_kickoff_changes: { status: "proposed", previous_kickoff: null, reason: null },
   fixt_matchday_squads: {
     status: "selected",
+    classification: "substitute",
     role: null,
     approval_status: "pending",
     reviewed_by: null,
@@ -107,6 +116,7 @@ export class FakeSqlClient implements SqlClient {
     fixt_fixtures: [],
     fixt_matchweeks: [],
     fixt_matchweek_tasks: [],
+    fixt_matchweek_signoffs: [],
     fixt_kickoff_changes: [],
     fixt_matchday_squads: [],
     fixt_matchday_team_sheets: [],
@@ -140,7 +150,13 @@ export class FakeSqlClient implements SqlClient {
     params: unknown[] = [],
   ): Promise<QueryResult<TRow>> {
     this.statements.push({ text, params });
-    const sql = text.replace(/\s+/g, " ").trim();
+    // FOR UPDATE is a no-op for the in-memory fake: there is no
+    // concurrency to serialise. Strip it so statement matching
+    // sees the same shape as the non-locking variants.
+    const sql = text
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/ FOR UPDATE$/i, "");
 
     const result = this.dispatch(sql, params);
     return { rows: result.rows as TRow[], rowCount: result.rowCount };

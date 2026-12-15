@@ -9,6 +9,13 @@ export interface MatchdaySquadRow {
   player_id: string;
   role: string | null;
   status: string;
+  /**
+   * Explicit matchday classification (starter | substitute |
+   * reserve | excluded). Nullable only for rows written before
+   * migration 015; matchdaySquadClassification() derives the
+   * equivalent value for those.
+   */
+  classification: string | null;
   approval_status: string;
   reviewed_by: string | null;
   reviewed_at: string | Date | null;
@@ -20,6 +27,7 @@ export interface MatchdaySquadRow {
 
 export interface MatchdaySquadListOptions {
   status?: string;
+  classification?: string;
   approvalStatus?: string;
   fixtureId?: string;
   page: number;
@@ -35,6 +43,26 @@ function iso(value: string | Date | null | undefined): string | null {
     : String(value);
 }
 
+/**
+ * The explicit matchday classification for a squad row. Rows
+ * predating migration 015 have classification NULL; derive the
+ * same value the backfill used (status + role).
+ */
+export function matchdaySquadClassification(
+  row: Pick<MatchdaySquadRow, "status" | "role" | "classification">,
+): "starter" | "substitute" | "reserve" | "excluded" {
+  if (row.classification) {
+    return row.classification as
+      | "starter"
+      | "substitute"
+      | "reserve"
+      | "excluded";
+  }
+  if (row.status === "excluded") return "excluded";
+  if (row.status === "bench") return "reserve";
+  return row.role ? "starter" : "substitute";
+}
+
 export function toMatchdaySquad(row: MatchdaySquadRow) {
   return {
     id: row.id,
@@ -43,6 +71,7 @@ export function toMatchdaySquad(row: MatchdaySquadRow) {
     playerId: row.player_id,
     role: row.role ?? undefined,
     status: row.status,
+    classification: matchdaySquadClassification(row),
     approvalStatus: row.approval_status,
     reviewedBy: row.reviewed_by ?? undefined,
     reviewedAt: iso(row.reviewed_at) ?? undefined,
@@ -65,12 +94,13 @@ export class MatchdaySquadRepository {
     playerId: string;
     role?: string;
     status?: string;
+    classification?: string;
     eligibilitySnapshot?: unknown;
   }): Promise<MatchdaySquadRow> {
     const result = await this.db.query<MatchdaySquadRow>(
       `INSERT INTO fixt_matchday_squads
-         (club_id, fixture_id, player_id, role, status, eligibility_snapshot)
-       VALUES ($1, $2, $3, $4, COALESCE($5, 'selected'), $6)
+         (club_id, fixture_id, player_id, role, status, classification, eligibility_snapshot)
+       VALUES ($1, $2, $3, $4, COALESCE($5, 'selected'), COALESCE($6, 'substitute'), $7)
        RETURNING *`,
       [
         input.clubId,
@@ -78,6 +108,7 @@ export class MatchdaySquadRepository {
         input.playerId,
         input.role ?? null,
         input.status ?? null,
+        input.classification ?? null,
         input.eligibilitySnapshot ?? null,
       ],
     );
@@ -129,6 +160,9 @@ export class MatchdaySquadRepository {
 
     if (options.status) {
       add("s.status = ?", options.status);
+    }
+    if (options.classification) {
+      add("s.classification = ?", options.classification);
     }
     if (options.approvalStatus) {
       add("s.approval_status = ?", options.approvalStatus);
@@ -182,6 +216,7 @@ export class MatchdaySquadRepository {
     fields: {
       role?: string | null;
       status?: string;
+      classification?: string;
       approvalStatus?: string;
       reviewedBy?: string | null;
       reviewedAt?: string | null;
@@ -202,6 +237,9 @@ export class MatchdaySquadRepository {
     }
     if (fields.status !== undefined) {
       push("status", fields.status);
+    }
+    if (fields.classification !== undefined) {
+      push("classification", fields.classification);
     }
     if (fields.approvalStatus !== undefined) {
       push("approval_status", fields.approvalStatus);

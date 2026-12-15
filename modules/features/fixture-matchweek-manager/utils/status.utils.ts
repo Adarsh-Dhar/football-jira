@@ -76,6 +76,22 @@ export const KICKOFF_CHANGE_STATUSES = [
   "confirmed",
 ] as const;
 
+// Departments that must attest readiness for a matchweek before
+// it can be considered operationally signed off.
+export const MATCHWEEK_SIGNOFF_DEPARTMENTS = [
+  "medical",
+  "tactical",
+  "travel",
+  "security",
+  "operations",
+] as const;
+
+export const MATCHWEEK_SIGNOFF_STATUSES = [
+  "pending",
+  "signed",
+  "declined",
+] as const;
+
 export const MATCHDAY_SQUAD_STATUSES = [
   "selected",
   "bench",

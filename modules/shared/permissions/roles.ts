@@ -82,6 +82,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "shared.notifications.*",
     "shared.documents.read",
     "shared.audit.read",
+    // Matchweek sign-offs: staff run club operations readiness.
+    "fixt.matchweek-signoffs.read",
+    "fixt.matchweek-signoffs.operations.manage",
     // No blanket confidential reads: clinical, safeguarding,
     // welfare, financial and employment fields each require the
     // dedicated role that owns them (medical, finance, hr, ...).
@@ -100,6 +103,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "shared.calendar.read",
     "shared.tasks.read",
     "shared.notifications.read",
+    "fixt.matchweek-signoffs.read",
+    "fixt.matchweek-signoffs.tactical.manage",
   ],
   medical: [
     "squad.players.read",
@@ -113,6 +118,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "shared.calendar.read",
     "shared.tasks.read",
     "shared.notifications.read",
+    "fixt.matchweek-signoffs.read",
+    "fixt.matchweek-signoffs.medical.manage",
   ],
   finance: [
     "squad.players.read",

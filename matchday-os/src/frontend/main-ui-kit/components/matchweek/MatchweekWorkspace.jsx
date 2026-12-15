@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import {
   Box,
+  Button,
   Heading,
   Inline,
   ProgressBar,
@@ -10,7 +11,7 @@ import {
   Text,
 } from "@forge/react";
 
-import { toQueryString } from "../../api";
+import { apiRequest, toQueryString } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
 import {
   Field,
@@ -26,7 +27,19 @@ const FIXTURES_PATH = "/modules/fixture-matchweek-manager/fixtures";
 const SQUADS_PATH = "/modules/fixture-matchweek-manager/matchday-squads";
 const MATCHWEEKS_PATH = "/modules/fixture-matchweek-manager/matchweeks";
 const TASKS_PATH = "/modules/fixture-matchweek-manager/matchweek-tasks";
+const SIGNOFFS_PATH = "/modules/fixture-matchweek-manager/matchweek-signoffs";
 const APPROVALS_PATH = "/shared/approvals";
+
+// Mirrors MATCHWEEK_SIGNOFF_DEPARTMENTS in the backend. The API
+// also returns the authoritative list; this constant is only the
+// fallback while the request is in flight.
+const SIGNOFF_DEPARTMENTS = [
+  "medical",
+  "tactical",
+  "travel",
+  "security",
+  "operations",
+];
 
 /**
  * MatchweekWorkspace is the match-preparation command view: pick a
@@ -117,6 +130,7 @@ export default function MatchweekWorkspace({ roles = [] }) {
       {fixtureId ? (
         <>
           <SquadReadiness fixtureId={fixtureId} />
+          <DepartmentSignoffs matchweekId={matchweek?.id} />
           <PreparationTasks matchweekId={matchweek?.id} />
           <OutstandingApprovals
             fixtureId={fixtureId}
@@ -141,7 +155,9 @@ function SquadReadiness({ fixtureId }) {
 
   const stats = useMemo(() => {
     const rows = squads.items;
-    const active = rows.filter((r) => r.status !== "excluded");
+    // Matchday squad = starters + substitutes only; reserves and
+    // excluded players are not part of the submitted team sheet.
+    const active = rows.filter(isMatchdaySquadMember);
     const approved = active.filter((r) => r.approvalStatus === "approved");
     const pending = active.filter((r) => r.approvalStatus === "pending");
     const rejected = active.filter((r) => r.approvalStatus === "rejected");
@@ -208,6 +224,141 @@ function SquadReadiness({ fixtureId }) {
   );
 }
 
+/**
+ * Departmental readiness sign-offs for the fixture's matchweek.
+ * Each department head (or the matchweek operations manager)
+ * attests their area as signed, declined or reopened. Missing rows
+ * are pending. The backend enforces that a department-scoped grant
+ * can only sign its own department.
+ */
+function DepartmentSignoffs({ matchweekId }) {
+  const signoffs = useApiList(
+    matchweekId
+      ? `${SIGNOFFS_PATH}${toQueryString({ matchweekId })}`
+      : "",
+    { enabled: Boolean(matchweekId) },
+  );
+  const [busy, setBusy] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  const byDepartment = useMemo(() => {
+    const map = new Map();
+    for (const s of signoffs.items) {
+      map.set(s.department, s);
+    }
+    return map;
+  }, [signoffs.items]);
+
+  // The department list is fixed by the backend contract; rows that
+  // were never attested simply have no entry in byDepartment.
+  const departments = SIGNOFF_DEPARTMENTS;
+
+  async function setStatus(department, status) {
+    setBusy(`${department}:${status}`);
+    setActionError("");
+    try {
+      await apiRequest(SIGNOFFS_PATH, {
+        method: "PUT",
+        body: JSON.stringify({
+          matchweekId,
+          department,
+          status,
+        }),
+      });
+      await signoffs.reload();
+    } catch (err) {
+      setActionError(err?.message ?? "Failed to update sign-off");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const signed = departments.filter(
+    (d) => byDepartment.get(d)?.status === "signed",
+  ).length;
+  const declined = departments.filter(
+    (d) => byDepartment.get(d)?.status === "declined",
+  ).length;
+
+  return (
+    <Panel
+      title="Department sign-offs"
+      subtitle={
+        matchweekId
+          ? "Medical, tactical, travel, security and operations readiness."
+          : "Sign-offs appear once the fixture's matchweek is resolved."
+      }
+    >
+      {!matchweekId ? (
+        <Text color="color.text.subtle" size="small">
+          No matchweek covers this fixture, so departmental sign-offs
+          cannot be recorded.
+        </Text>
+      ) : (
+        <>
+          <LoadingOrError loading={signoffs.loading} error={signoffs.error} />
+          {actionError ? (
+            <SectionMessage appearance="error">{actionError}</SectionMessage>
+          ) : null}
+          <Inline spread="space-between" alignBlock="center">
+            <Text size="small">
+              {signed}/{departments.length} departments signed
+              {declined > 0 ? ` · ${declined} declined` : ""}
+            </Text>
+          </Inline>
+          <Stack space="space.100">
+            {departments.map((dept) => {
+              const row = byDepartment.get(dept);
+              const status = row?.status ?? "pending";
+              return (
+                <Box key={dept} xcss={softPanelStyles}>
+                  <Inline spread="space-between" alignBlock="center">
+                    <Inline space="space.200" alignBlock="center">
+                      <Text size="small" weight="semibold">
+                        {safeText(dept)}
+                      </Text>
+                      <StatusBadge status={status} />
+                    </Inline>
+                    <Inline space="space.100">
+                      <Button
+                        appearance="primary"
+                        isDisabled={busy !== "" || status === "signed"}
+                        onClick={() => setStatus(dept, "signed")}
+                      >
+                        {busy === `${dept}:signed` ? "Signing…" : "Sign"}
+                      </Button>
+                      <Button
+                        appearance="warning"
+                        isDisabled={busy !== "" || status === "declined"}
+                        onClick={() => setStatus(dept, "declined")}
+                      >
+                        {busy === `${dept}:declined` ? "Declining…" : "Decline"}
+                      </Button>
+                      <Button
+                        isDisabled={busy !== "" || status === "pending"}
+                        onClick={() => setStatus(dept, "pending")}
+                      >
+                        Reopen
+                      </Button>
+                    </Inline>
+                  </Inline>
+                  {row?.decidedAt ? (
+                    <Text size="small" color="color.text.subtle">
+                      {status === "signed" ? "Signed" : "Declined"}{" "}
+                      {formatDate(row.decidedAt)}
+                      {row.notes ? ` · ${safeText(row.notes, 80)}` : ""}
+                    </Text>
+                  ) : null}
+                </Box>
+              );
+            })}
+          </Stack>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 function PreparationTasks({ matchweekId }) {
   // Tasks are scoped to the fixture's matchweek - without a
   // resolved matchweek there is nothing match-specific to show.
@@ -270,18 +421,7 @@ function PreparationTasks({ matchweekId }) {
   );
 }
 
-/**
- * Pending approvals relevant to the selected fixture/matchweek.
- * Approvals carry their origin in sourceModule/sourceRef and an
- * optional payload snapshot, so relevance is decided by matching
- * the fixture or matchweek id against those fields - club-wide
- * approvals for unrelated work are deliberately hidden here.
- */
-function approvalRelevant(a, fixtureId, matchweekId) {
-  if (a.sourceModule === "fixture-matchweek-manager") return true;
-  const refs = [a.sourceRef, a.payload?.fixtureId, a.payload?.matchweekId];
-  return refs.some((ref) => ref === fixtureId || ref === matchweekId);
-}
+import { approvalRelevant, isMatchdaySquadMember } from "./matchweek-utils";
 
 function OutstandingApprovals({ fixtureId, matchweekId }) {
   const approvals = useApiList(`${APPROVALS_PATH}?status=pending`);

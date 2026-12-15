@@ -39,6 +39,15 @@ export type {
 } from "./matchweek-task.service.ts";
 
 export {
+  MatchweekSignoffService,
+  getMatchweekSignoffService,
+} from "./matchweek-signoff.service.ts";
+export type {
+  MatchweekSignoffListQuery,
+  UpsertMatchweekSignoffInput,
+} from "./matchweek-signoff.service.ts";
+
+export {
   KickoffChangeService,
   getKickoffChangeService,
 } from "./kickoff-change.service.ts";
@@ -57,6 +66,7 @@ export type {
   CreateMatchdaySquadInput,
   UpdateMatchdaySquadInput,
   SaveTeamSheetInput,
+  AssignTeamSheetSlotInput,
 } from "./matchday-squad.service.ts";
 
 export {

@@ -552,14 +552,19 @@ describe("shared notification consumers", () => {
       }),
       { db: db as never },
     );
-    // calendar + notification projections both ran
-    assert.equal(outcome.delivered, 2);
+    // calendar + notification + derived-task projections all ran
+    assert.equal(outcome.delivered, 3);
     assert.equal(db.notifications.length, 1);
     assert.equal(db.notifications[0]!.type, "match");
     assert.equal(db.notifications[0]!.title, "Fixture postponed");
     assert.equal(db.notifications[0]!.source_module, "fixture-matchweek-manager");
     // calendar row also flipped to cancelled
     assert.equal([...db.calendar.values()][0]!.status, "cancelled");
+    // postponement fans out into dependent reschedule tasks
+    const rescheduleTitles = [...db.tasks.values()]
+      .map((t) => t.title)
+      .filter((t) => t.startsWith("Reschedule") || t.startsWith("Rebook") || t.startsWith("Reconfirm"));
+    assert.equal(rescheduleTitles.length, 4);
   });
 });
 

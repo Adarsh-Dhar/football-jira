@@ -591,6 +591,67 @@ export async function squadSizeLimits(
   return limits;
 }
 
+/**
+ * Maximum substitutes a competition allows on the matchday sheet,
+ * or null when no rule caps it (the squad-size maximum still
+ * bounds the total). Supported ACTIVE rule keys:
+ *
+ *   'squad.max_substitutes' - rule_data { "value": n } | { "max": n }
+ *   'squad.substitutes'     - rule_data { "value": n } | { "max": n }
+ */
+export async function squadSubstituteLimit(
+  db: SqlClient,
+  clubId: string,
+  competitionId: string | null,
+  competitionName: string | null,
+): Promise<number | null> {
+  if (!competitionId && !competitionName) {
+    return null;
+  }
+  let rows: RuleRow[];
+  try {
+    const r = await db.query<RuleRow>(
+      `SELECT competition, competition_id, rule_key, rule_data
+       FROM comp_competition_rules
+       WHERE club_id = $1 AND status = 'active'`,
+      [clubId],
+    );
+    rows = r.rows;
+  } catch (error) {
+    if (!isUndefinedTable(error)) throw error;
+    return null;
+  }
+
+  const applicable = rows.filter((row) => {
+    if (competitionId && row.competition_id === competitionId) {
+      return true;
+    }
+    return (
+      competitionName !== null &&
+      row.competition === competitionName
+    );
+  });
+
+  let limit: number | null = null;
+  for (const row of applicable) {
+    if (
+      row.rule_key !== "squad.max_substitutes" &&
+      row.rule_key !== "squad.substitutes"
+    ) {
+      continue;
+    }
+    const data = (row.rule_data ?? {}) as {
+      max?: unknown;
+      value?: unknown;
+    };
+    const n = Number(data.value ?? data.max);
+    if (Number.isFinite(n) && n >= 0) {
+      limit = Math.floor(n);
+    }
+  }
+  return limit;
+}
+
 export class DbMatchdayEligibilityChecker
   implements MatchdayEligibilityChecker
 {

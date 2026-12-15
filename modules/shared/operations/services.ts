@@ -7,6 +7,7 @@
 // request's clubId and record (source_module, source_ref) so a
 // shared row always points back at the domain record that owns it.
 import type { SqlClient } from "../eligibility/sql-client.ts";
+import { hasPermission } from "../permissions/matcher.ts";
 
 export type TaskStatus =
   | "open"
@@ -972,6 +973,106 @@ function assertClassification(value: string | undefined): void {
   }
 }
 
+/**
+ * Classification -> read permission. "public" and "internal"
+ * documents are visible to anyone holding the base
+ * shared.documents.read grant; "confidential" and "restricted"
+ * documents need the matching elevated grant.
+ */
+export const DOCUMENT_CLASSIFICATION_PERMISSIONS: Record<
+  DocumentClassification,
+  string
+> = {
+  public: "shared.documents.read",
+  internal: "shared.documents.read",
+  confidential: "shared.documents.confidential.read",
+  restricted: "shared.documents.restricted.read",
+};
+
+/**
+ * Sensitive document categories -> read permission. A document in
+ * one of these categories needs the category grant IN ADDITION to
+ * whatever its classification requires, so e.g. a "confidential"
+ * HR file is not readable by a holder of only the generic
+ * confidential grant.
+ */
+export const DOCUMENT_CATEGORY_PERMISSIONS: Record<string, string> = {
+  medical: "shared.documents.medical.read",
+  financial: "shared.documents.financial.read",
+  legal: "shared.documents.legal.read",
+  employment: "shared.documents.employment.read",
+  hr: "shared.documents.hr.read",
+  safeguarding: "shared.documents.safeguarding.read",
+};
+
+/** Permission needed to CHANGE a document's classification. */
+export const DOCUMENT_CLASSIFICATION_MANAGE_PERMISSION =
+  "shared.documents.classification.manage";
+
+function documentPermissionNeeded(
+  doc: { classification: string; category?: string | null },
+): string[] {
+  const needed: string[] = [];
+  const classification =
+    DOCUMENT_CLASSIFICATION_PERMISSIONS[
+      doc.classification as DocumentClassification
+    ] ?? "shared.documents.restricted.read";
+  needed.push(classification);
+  const category = doc.category?.trim().toLowerCase();
+  const categoryPermission = category
+    ? DOCUMENT_CATEGORY_PERMISSIONS[category]
+    : undefined;
+  if (categoryPermission) {
+    needed.push(categoryPermission);
+  }
+  return needed;
+}
+
+/**
+ * Field-level access check for a single document. Every permission
+ * the document's classification and category demand must be held
+ * (wildcards and "*" are honoured by the shared matcher). Returns
+ * false for unknown classifications - fail closed.
+ */
+export function canAccessDocument(
+  doc: { classification: string; category?: string | null },
+  permissions: readonly string[] | null | undefined,
+): boolean {
+  if (
+    !DOCUMENT_CLASSIFICATIONS.includes(
+      doc.classification as DocumentClassification,
+    )
+  ) {
+    return false;
+  }
+  // Imported lazily at module top would be circular-free; matcher
+  // is a leaf module so a static import is safe.
+  return documentPermissionNeeded(doc).every((required) =>
+    hasPermission(permissions, required),
+  );
+}
+
+/**
+ * Manual registration accepts a caller-supplied storage key, so the
+ * key must live under this club's own prefix - otherwise a member
+ * of club A could register (and later download) an object stored
+ * for club B.
+ */
+function assertStorageKeyOwnership(clubId: string, storageKey: string): void {
+  const prefix = `clubs/${clubId}/`;
+  if (
+    typeof storageKey !== "string" ||
+    storageKey.length === 0 ||
+    storageKey.includes("..") ||
+    !storageKey.startsWith(prefix)
+  ) {
+    throw new SharedOpsError(
+      "storageKey must reference an object owned by this club",
+      400,
+    );
+  }
+}
+
 /** Filesystem-safe object key segment from a user-supplied name. */
 function safeFileName(name: string): string {
   const cleaned = name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
@@ -1234,6 +1335,7 @@ export class SharedDocumentService {
     },
   ): Promise<SharedDocument> {
     assertClassification(input.classification);
+    assertStorageKeyOwnership(clubId, input.storageKey);
     const r = await this.db.query<Record<string, unknown>>(
       `INSERT INTO shared_documents
          (club_id, title, category, storage_key, content_type,
@@ -1274,6 +1376,7 @@ export class SharedDocumentService {
   ): Promise<SharedDocument | null> {
     const parent = await this.findWithKey(clubId, documentId);
     if (!parent) return null;
+    assertStorageKeyOwnership(clubId, input.storageKey);
     const r = await this.db.query<Record<string, unknown>>(
       `INSERT INTO shared_documents
          (club_id, title, category, storage_key, content_type,

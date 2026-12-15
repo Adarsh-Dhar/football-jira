@@ -16,6 +16,9 @@ import {
 } from "express";
 import type { SqlClient } from "../eligibility/sql-client.ts";
 import {
+  canAccessDocument,
+  DOCUMENT_CLASSIFICATION_MANAGE_PERMISSION,
+  DOCUMENT_CLASSIFICATIONS,
   SharedAuditService,
   SharedCalendarService,
   SharedDocumentService,
@@ -26,6 +29,7 @@ import {
   type TaskStatus,
 } from "./services.ts";
 import { SharedApprovalService } from "./approvals.ts";
+import { hasPermission } from "../permissions/matcher.ts";
 
 export interface SharedOpsDeps {
   authenticate: RequestHandler;
@@ -44,6 +48,52 @@ function clubId(req: Request): string {
 
 function actorId(req: Request): string | undefined {
   return (req as Request & { auth?: { userId?: string } }).auth?.userId;
+}
+
+/** Permission strings on the authenticated principal ("*" = admin). */
+function permissionsOf(req: Request): string[] {
+  return (
+    (req as Request & { auth?: { permissions?: string[] } }).auth
+      ?.permissions ?? []
+  );
+}
+
+/**
+ * True when the caller may see this document. Confidential and
+ * restricted classifications (and sensitive categories) need
+ * their elevated grants on top of shared.documents.read.
+ */
+function canReadDocument(
+  req: Request,
+  doc: { classification: string; category?: string | null },
+): boolean {
+  return canAccessDocument(doc, permissionsOf(req));
+}
+
+/**
+ * Classification changes are a privileged act: assigning or
+ * changing a document to/from confidential or restricted requires
+ * the classification-manage grant, separate from plain manage.
+ */
+function classificationChangeAllowed(
+  req: Request,
+  classification: string | undefined,
+): boolean {
+  if (classification === undefined) return true;
+  if (
+    !DOCUMENT_CLASSIFICATIONS.includes(
+      classification as (typeof DOCUMENT_CLASSIFICATIONS)[number],
+    )
+  ) {
+    return true; // service-side validation reports the bad value
+  }
+  if (classification === "public" || classification === "internal") {
+    return true;
+  }
+  return hasPermission(
+    permissionsOf(req),
+    DOCUMENT_CLASSIFICATION_MANAGE_PERMISSION,
+  );
 }
 
 function sendError(res: Response, error: unknown): void {
@@ -383,11 +433,14 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
     wrap(async (req, res) => {
       const db = await deps.dbFactory();
       const svc = new SharedDocumentService(db, deps.documentStorage);
+      const docs = await svc.list(clubId(req), {
+        category: req.query.category as string | undefined,
+        classification: req.query.classification as string | undefined,
+      });
+      // Classification is access control, not just a label: drop
+      // documents the caller's grants do not cover.
       res.json({
-        data: await svc.list(clubId(req), {
-          category: req.query.category as string | undefined,
-          classification: req.query.classification as string | undefined,
-        }),
+        data: docs.filter((d) => canReadDocument(req, d)),
       });
     }),
   );
@@ -401,6 +454,18 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
       const body = req.body as Record<string, unknown>;
       if (!body.title || !body.storageKey) {
         res.status(400).json({ error: "title and storageKey are required" });
+        return;
+      }
+      if (
+        !classificationChangeAllowed(
+          req,
+          body.classification as string | undefined,
+        )
+      ) {
+        res.status(403).json({
+          error:
+            "Missing permission to register a document with this classification",
+        });
         return;
       }
       const doc = await svc.register(clubId(req), {
@@ -424,7 +489,9 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
       const db = await deps.dbFactory();
       const svc = new SharedDocumentService(db, deps.documentStorage);
       const doc = await svc.get(clubId(req), req.params.id as string);
-      if (!doc) {
+      // 404 rather than 403 so restricted documents do not leak
+      // their existence to callers without the read grant.
+      if (!doc || !canReadDocument(req, doc)) {
         res.status(404).json({ error: "Document not found" });
         return;
       }
@@ -447,7 +514,9 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
         res.status(404).json({ error: "Document not found" });
         return;
       }
-      res.json({ data: versions });
+      res.json({
+        data: versions.filter((v) => canReadDocument(req, v)),
+      });
     }),
   );
 
@@ -459,6 +528,25 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
       const db = await deps.dbFactory();
       const svc = new SharedDocumentService(db, deps.documentStorage);
       const body = req.body as Record<string, unknown>;
+      const existing = await svc.get(clubId(req), req.params.id as string);
+      if (existing && !canReadDocument(req, existing)) {
+        res.status(403).json({
+          error: "Missing permission for this document's classification",
+        });
+        return;
+      }
+      const requestedClassification =
+        body.classification as string | undefined;
+      if (
+        requestedClassification !== undefined &&
+        requestedClassification !== existing?.classification &&
+        !classificationChangeAllowed(req, requestedClassification)
+      ) {
+        res.status(403).json({
+          error: "Missing permission to change document classification",
+        });
+        return;
+      }
       const doc = await svc.update(clubId(req), req.params.id as string, {
         title: body.title as string | undefined,
         category: body.category as string | null | undefined,
@@ -512,6 +600,18 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
         res.status(400).json({ error: "title is required" });
         return;
       }
+      if (
+        !classificationChangeAllowed(
+          req,
+          body.classification as string | undefined,
+        )
+      ) {
+        res.status(403).json({
+          error:
+            "Missing permission to upload a document with this classification",
+        });
+        return;
+      }
       const file = decodeUploadBody(res, body);
       if (!file) return;
       const db = await deps.dbFactory();
@@ -538,6 +638,13 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
       if (!file) return;
       const db = await deps.dbFactory();
       const svc = new SharedDocumentService(db, deps.documentStorage);
+      const existing = await svc.get(clubId(req), req.params.id as string);
+      if (existing && !canReadDocument(req, existing)) {
+        res.status(403).json({
+          error: "Missing permission for this document's classification",
+        });
+        return;
+      }
       const doc = await svc.uploadVersion(
         clubId(req),
         req.params.id as string,
@@ -563,6 +670,13 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
       const db = await deps.dbFactory();
       const svc = new SharedDocumentService(db, deps.documentStorage);
       const body = req.body as Record<string, unknown>;
+      const existing = await svc.get(clubId(req), req.params.id as string);
+      if (existing && !canReadDocument(req, existing)) {
+        res.status(403).json({
+          error: "Missing permission for this document's classification",
+        });
+        return;
+      }
       if (!body.storageKey) {
         res.status(400).json({ error: "storageKey is required" });
         return;
@@ -590,6 +704,15 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
     wrap(async (req, res) => {
       const db = await deps.dbFactory();
       const svc = new SharedDocumentService(db, deps.documentStorage);
+      const doc = await svc.get(clubId(req), req.params.id as string);
+      // Same 404 as a missing document: the download grant alone
+      // must not reveal that a restricted file exists.
+      if (!doc || !canReadDocument(req, doc)) {
+        res.status(404).json({
+          error: "Document not found or storage not configured",
+        });
+        return;
+      }
       const result = await svc.createDownloadUrl(
         clubId(req),
         req.params.id as string,
@@ -666,7 +789,7 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
       wrap(async (req, res) => {
         const db = await deps.dbFactory();
         const svc = new SharedApprovalService(db);
-        const body = req.body as { notes?: string };
+        const body = req.body as { notes?: string; stepId?: string };
         const approval =
           decision === "approve"
             ? await svc.approve(
@@ -674,12 +797,14 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
                 req.params.id as string,
                 actorId(req),
                 body.notes,
+                body.stepId,
               )
             : await svc.reject(
                 clubId(req),
                 req.params.id as string,
                 actorId(req),
                 body.notes,
+                body.stepId,
               );
         if (!approval) {
           res.status(404).json({ error: "Approval not found" });
@@ -689,6 +814,98 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
       }),
     );
   }
+
+  // Multi-stage chain visibility: steps plus their decision log.
+  router.get(
+    "/approvals/:id/steps",
+    deps.requirePermission("shared.approvals.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedApprovalService(db);
+      const approval = await svc.get(clubId(req), req.params.id as string);
+      if (!approval) {
+        res.status(404).json({ error: "Approval not found" });
+        return;
+      }
+      const [steps, decisions] = await Promise.all([
+        svc.listSteps(clubId(req), approval.id),
+        svc.listStepDecisions(clubId(req), approval.id),
+      ]);
+      res.json({ data: { steps, decisions } });
+    }),
+  );
+
+  // Delegate a pending step to another user.
+  router.post(
+    "/approvals/:id/steps/:stepId/delegate",
+    deps.requirePermission("shared.approvals.manage"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedApprovalService(db);
+      const body = req.body as { userId?: string };
+      if (!body.userId) {
+        res.status(400).json({ error: "userId is required" });
+        return;
+      }
+      const step = await svc.delegateStep(
+        clubId(req),
+        req.params.id as string,
+        req.params.stepId as string,
+        String(body.userId),
+        actorId(req),
+      );
+      if (!step) {
+        res.status(404).json({ error: "Approval not found" });
+        return;
+      }
+      res.json({ data: step });
+    }),
+  );
+
+  // Approval policy templates (multi-stage chains).
+  router.get(
+    "/approval-policies",
+    deps.requirePermission("shared.approvals.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedApprovalService(db);
+      res.json({ data: await svc.listPolicies(clubId(req)) });
+    }),
+  );
+
+  router.post(
+    "/approval-policies",
+    deps.requirePermission("shared.approvals.manage"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedApprovalService(db);
+      const body = req.body as {
+        name?: string;
+        sourceModule?: string;
+        minAmount?: number;
+        active?: boolean;
+        steps?: Array<{
+          stepOrder?: number;
+          name?: string;
+          approverUserId?: string;
+          requiredApprovals?: number;
+        }>;
+      };
+      const policy = await svc.createPolicy(clubId(req), {
+        name: String(body.name ?? ""),
+        sourceModule: String(body.sourceModule ?? ""),
+        minAmount: body.minAmount,
+        active: body.active,
+        steps: (body.steps ?? []).map((s) => ({
+          stepOrder: Number(s.stepOrder),
+          name: String(s.name ?? ""),
+          approverUserId: s.approverUserId,
+          requiredApprovals: s.requiredApprovals,
+        })),
+      });
+      res.status(201).json({ data: policy });
+    }),
+  );
 
   router.post(
     "/approvals/:id/cancel",

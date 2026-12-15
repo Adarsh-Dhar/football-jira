@@ -61,6 +61,25 @@ export class TeamSheetRepository {
     return result.rows[0] ?? null;
   }
 
+  /**
+   * Locking read of the team sheet. Must be called inside a
+   * transaction: FOR UPDATE serialises slot assignment, squad
+   * edits and finalisation against each other so a sheet cannot
+   * be finalised while a slot is being reassigned.
+   */
+  async findByFixtureForUpdate(
+    clubId: string,
+    fixtureId: string,
+  ): Promise<TeamSheetRow | null> {
+    const result = await this.db.query<TeamSheetRow>(
+      `SELECT * FROM fixt_matchday_team_sheets
+       WHERE club_id = $1 AND fixture_id = $2
+       FOR UPDATE`,
+      [clubId, fixtureId],
+    );
+    return result.rows[0] ?? null;
+  }
+
   async findById(
     clubId: string,
     sheetId: string,

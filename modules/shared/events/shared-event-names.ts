@@ -8,5 +8,6 @@ export const SHARED_EVENT_NAMES = {
     approved: "shared.approval.approved",
     rejected: "shared.approval.rejected",
     cancelled: "shared.approval.cancelled",
+    stepDecided: "shared.approval.step_decided",
   },
 } as const;

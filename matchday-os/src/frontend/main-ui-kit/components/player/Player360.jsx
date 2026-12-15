@@ -365,12 +365,173 @@ const SECTIONS = [
       secondary: r.phone ? safeText(r.phone, 30) : undefined,
     }),
   },
+  {
+    key: "academyIdentity",
+    title: "Academy profile",
+    subtitle: "Youth-development identity record.",
+    empty: "No academy record for this player.",
+    render: (r) => ({
+      primary: `${safeText(r.first_name)} ${safeText(r.last_name)}`,
+      secondary: `joined ${formatDate(r.joined_at)}`,
+      status: r.status,
+    }),
+  },
+  {
+    key: "academyTeams",
+    title: "Academy teams",
+    subtitle: "Youth team memberships.",
+    empty: "No academy team memberships.",
+    render: (r) => ({
+      primary: `team ${safeText(r.team_id, 8)}${r.jersey_number ? ` · #${r.jersey_number}` : ""}`,
+      secondary: `${safeText(r.role)} · joined ${formatDate(r.joined_at)}`,
+      status: r.left_at ? "left" : "active",
+    }),
+  },
+  {
+    key: "academyTransitions",
+    title: "Pathway transitions",
+    subtitle: "Academy stage progression and promotion history.",
+    empty: "No pathway transitions recorded.",
+    render: (r) => ({
+      primary: `${safeText(r.from_stage, 30)} → ${safeText(r.to_stage, 30)}`,
+      secondary: formatDate(r.effective_date ?? r.created_at),
+      status: r.status,
+    }),
+  },
+  {
+    key: "academyAssessments",
+    title: "Academy assessments",
+    subtitle: "Scouted ability assessments.",
+    empty: "No assessments recorded.",
+    render: (r) => ({
+      primary: r.overall_score != null ? `score ${r.overall_score}` : "assessment",
+      secondary: formatDate(r.assessment_date ?? r.created_at),
+      status: r.status,
+    }),
+  },
+  {
+    key: "academyDevelopment",
+    title: "Development goals",
+    subtitle: "Academy development plan objectives.",
+    empty: "No development goals recorded.",
+    render: (r) => ({
+      primary: `${safeText(r.title, 60)}${r.category ? ` · ${safeText(r.category, 30)}` : ""}`,
+      secondary: `progress ${r.progress ?? 0}%${r.target_date ? ` · due ${formatDate(r.target_date)}` : ""}`,
+      status: r.status,
+    }),
+  },
+  {
+    key: "academyAttendance",
+    title: "Academy attendance",
+    subtitle: "Recent training attendance.",
+    empty: "No attendance records.",
+    render: (r) => ({
+      primary: `session ${safeText(r.session_id, 8)}`,
+      secondary: formatDate(r.recorded_at),
+      status: r.status,
+    }),
+  },
 ];
 
-function SectionPanel({ section, rows }) {
+/**
+ * Picks the most meaningful timestamp off a raw section row for the
+ * unified timeline. Rows are snake_case database records; the first
+ * present key wins, preferring event dates over audit timestamps.
+ */
+const TIMELINE_DATE_KEYS = [
+  "occurred_on",
+  "occurred_at",
+  "assessment_date",
+  "recorded_at",
+  "decided_at",
+  "cleared_on",
+  "effective_date",
+  "effective_from",
+  "session_date",
+  "target_date",
+  "joined_at",
+  "scheduled_at",
+  "starts_at",
+  "created_at",
+];
+
+function rowTimelineDate(row) {
+  for (const key of TIMELINE_DATE_KEYS) {
+    const value = row?.[key];
+    if (typeof value === "string" && value.length >= 10) return value;
+  }
+  return null;
+}
+
+/**
+ * Unified chronological timeline across every permitted section -
+ * injuries, selections, contracts, academy transitions, attendance
+ * and welfare events merged into one reverse-chronological feed.
+ */
+function TimelinePanel({ sections }) {
+  const entries = useMemo(() => {
+    const out = [];
+    for (const section of SECTIONS) {
+      for (const row of sections[section.key] ?? []) {
+        const date = rowTimelineDate(row);
+        if (!date) continue;
+        const view = section.render(row);
+        out.push({
+          date,
+          label: view.primary,
+          section: section.title,
+          status: view.status,
+        });
+      }
+    }
+    return out
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+      .slice(0, 15);
+  }, [sections]);
+
+  return (
+    <Panel
+      title="Timeline"
+      subtitle="Recent activity across every module, newest first."
+    >
+      {entries.length === 0 ? (
+        <Text color="color.text.subtle" size="small">
+          No dated records yet.
+        </Text>
+      ) : (
+        <Stack space="space.100">
+          {entries.map((entry, index) => (
+            <Box key={index} xcss={softPanelStyles}>
+              <Inline spread="space-between" alignBlock="center">
+                <Stack space="space.050">
+                  <Text size="small" weight="semibold">
+                    {entry.label}
+                  </Text>
+                  <Line subtle>
+                    {entry.section} · {formatDate(entry.date)}
+                  </Line>
+                </Stack>
+                {entry.status ? <StatusBadge status={entry.status} /> : null}
+              </Inline>
+            </Box>
+          ))}
+        </Stack>
+      )}
+    </Panel>
+  );
+}
+
+function SectionPanel({ section, rows, permitted }) {
   return (
     <Panel title={section.title} subtitle={section.subtitle}>
-      {rows.length === 0 ? (
+      {/* The backend omits sections the caller's permissions do not
+          cover; show a restricted note instead of an empty panel so
+          staff know the data exists but is not theirs to see. */}
+      {permitted === false ? (
+        <Text color="color.text.subtle" size="small">
+          Restricted — you do not have access to this section.
+        </Text>
+      ) : rows.length === 0 ? (
         <Text color="color.text.subtle" size="small">
           {section.empty}
         </Text>
@@ -466,11 +627,14 @@ function PlayerDetail({ playerId }) {
         )}
       </Panel>
 
+      <TimelinePanel sections={sections} />
+
       {SECTIONS.map((section) => (
         <SectionPanel
           key={section.key}
           section={section}
           rows={sections[section.key] ?? []}
+          permitted={profile == null ? true : section.key in sections}
         />
       ))}
     </Stack>

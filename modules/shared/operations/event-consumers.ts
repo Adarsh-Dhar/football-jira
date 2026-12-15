@@ -327,6 +327,10 @@ const TASK_RULES: readonly TaskRule[] = [
   { pattern: "hr.offboarding_tasks.", sourceModule: "staff-management-human-resources", titlePrefix: "Offboarding: " },
   { pattern: "accom.relocation_tasks.", sourceModule: "travel-accommodation-relocation", titlePrefix: "Relocation: " },
   { pattern: "medp.coordination_task.", sourceModule: "medical-performance-coordination" },
+  // Contract renewals and work permits need cross-department
+  // follow-up (sporting decision, HR/legal, registration).
+  { pattern: "ctr.renewal.", sourceModule: "contracts-transfers-registration", titlePrefix: "Contract renewal: " },
+  { pattern: "ctr.work_permit.", sourceModule: "contracts-transfers-registration", titlePrefix: "Work permit: " },
 ];
 
 function taskProjection(
@@ -363,6 +367,332 @@ function taskProjection(
     // existing shared status rather than resetting to "open".
     syncStatus: !(isUpdate && fromName === null && fromPayload === null),
   };
+}
+
+// ------------------------------------------------------------------
+// Derived task projectors
+// ------------------------------------------------------------------
+//
+// Some events require SEVERAL downstream actions (a postponed
+// fixture must reschedule training, travel, staffing and catering;
+// an approved transfer must finish the contract, registration and
+// onboarding). The generic TASK_RULES mirror one record into one
+// shared task; these rules fan one event out into several tasks.
+// Each derived task gets a deterministic source_ref
+// ("<recordKey>#<taskKey>") so repeat occurrences of the same
+// trigger UPDATE the existing shared task instead of duplicating
+// it, while distinct triggers on the same record stay separate.
+
+interface DerivedTaskSpec {
+  /** Stable slug making this task's source_ref unique per record. */
+  key: string;
+  title: string;
+  description?: string;
+  priority?: TaskPriority;
+  dueOn?: string;
+}
+
+type DerivedTaskProjector = (
+  event: DomainEventEnvelope,
+) => DerivedTaskSpec[] | null;
+
+/** Best stable record key for derived source_refs. */
+function recordKeyOf(event: DomainEventEnvelope): string {
+  const p = payloadOf(event);
+  return (
+    str(p.id) ??
+    str(p.fixtureId) ??
+    str(p.transferId) ??
+    str(p.playerId) ??
+    str(p.staffId) ??
+    str(p.incidentId) ??
+    event.aggregateId ??
+    event.eventId
+  );
+}
+
+function playerLabel(p: Record<string, unknown>): string {
+  const name = str(p.playerName) ?? str(p.name);
+  const id = str(p.playerId);
+  if (name) return name;
+  return id ? `player ${id.slice(0, 8)}` : "player";
+}
+
+const DERIVED_TASK_PROJECTORS: ReadonlyArray<{
+  pattern: string;
+  sourceModule: string;
+  project: DerivedTaskProjector;
+}> = [
+  {
+    // Player injured -> medical assessment, availability update and
+    // a selection review for the coaching staff.
+    pattern: "injury.player.injured",
+    sourceModule: "injury-management-rehabilitation",
+    project: (e) => {
+      const p = payloadOf(e);
+      const who = playerLabel(p);
+      const ret = str(p.expectedReturnOn);
+      return [
+        {
+          key: "medical-assessment",
+          title: `Medical assessment: ${who}`,
+          description: ret
+            ? `Injury reported; expected return ${ret}.`
+            : "Injury reported; assessment and return plan required.",
+          priority: "high",
+        },
+        {
+          key: "availability-update",
+          title: `Update availability for ${who}`,
+          description: "Reflect the injury in squad availability.",
+        },
+        {
+          key: "selection-review",
+          title: `Review selections for ${who}`,
+          description: "Check proposed/pending selections against availability.",
+        },
+      ];
+    },
+  },
+  {
+    // Player cleared -> restore availability, recalculate
+    // eligibility and notify selection staff.
+    pattern: "injury.player.cleared",
+    sourceModule: "injury-management-rehabilitation",
+    project: (e) => {
+      const who = playerLabel(payloadOf(e));
+      return [
+        {
+          key: "availability-restore",
+          title: `Restore availability for ${who}`,
+          description: "Medical clearance received; make the player selectable.",
+        },
+        {
+          key: "eligibility-recalc",
+          title: `Recalculate eligibility for ${who}`,
+          description: "Clearance may change registration/selection eligibility.",
+        },
+      ];
+    },
+  },
+  {
+    // Transfer approved -> contract finalisation, registration and
+    // first-team onboarding.
+    pattern: "ctr.transfer.approved",
+    sourceModule: "contracts-transfers-registration",
+    project: (e) => {
+      const p = payloadOf(e);
+      const who = playerLabel(p);
+      return [
+        {
+          key: "contract-finalisation",
+          title: `Finalise contract for ${who}`,
+          description: "Transfer approved; complete and activate the contract.",
+          priority: "high",
+        },
+        {
+          key: "registration",
+          title: `Complete registration for ${who}`,
+          description: "Submit registration with the relevant authority.",
+        },
+        {
+          key: "onboarding",
+          title: `Onboarding for ${who}`,
+          description: "First-team onboarding: kit, medical, profile setup.",
+        },
+      ];
+    },
+  },
+  {
+    // Contract expired -> sporting decision plus HR/legal follow-up.
+    pattern: "ctr.contract.expired",
+    sourceModule: "contracts-transfers-registration",
+    project: (e) => {
+      const p = payloadOf(e);
+      const who = str(p.playerName) ?? playerLabel(p);
+      return [
+        {
+          key: "sporting-decision",
+          title: `Sporting decision: ${who} contract expired`,
+          description: "Decide on renewal, release or replacement.",
+          priority: "high",
+        },
+        {
+          key: "hr-legal",
+          title: `HR/legal follow-up: ${who} contract expired`,
+          description: "Close out employment and eligibility records.",
+        },
+      ];
+    },
+  },
+  {
+    // Fixture created -> full matchweek preparation task set.
+    pattern: "fixt.fixture.created",
+    sourceModule: "fixture-matchweek-manager",
+    project: (e) => {
+      const p = payloadOf(e);
+      const opp = str(p.opponent);
+      const label = opp ? ` vs ${opp}` : "";
+      const kickoff = str(p.kickoffAt);
+      return [
+        {
+          key: "ops-plan",
+          title: `Matchday operations plan${label}`,
+          description: kickoff ? `Kickoff ${kickoff}` : undefined,
+        },
+        {
+          key: "travel",
+          title: `Travel & accommodation${label}`,
+        },
+        {
+          key: "catering",
+          title: `Catering & hospitality${label}`,
+        },
+        {
+          key: "staffing",
+          title: `Matchday staffing & stewards${label}`,
+        },
+        {
+          key: "medical-cover",
+          title: `Medical cover${label}`,
+        },
+      ];
+    },
+  },
+  {
+    // Fixture postponed -> reschedule the dependent arrangements.
+    pattern: "fixt.fixture.postponed",
+    sourceModule: "fixture-matchweek-manager",
+    project: (e) => {
+      const p = payloadOf(e);
+      const opp = str(p.opponent);
+      const label = opp ? ` vs ${opp}` : "";
+      return [
+        {
+          key: "reschedule-training",
+          title: `Reschedule training${label}`,
+          description: "Postponed fixture - adjust the training week.",
+        },
+        {
+          key: "reschedule-travel",
+          title: `Rebook travel${label}`,
+          description: "Confirm or cancel travel and accommodation.",
+        },
+        {
+          key: "reschedule-staffing",
+          title: `Reconfirm matchday staffing${label}`,
+        },
+        {
+          key: "reschedule-catering",
+          title: `Reconfirm catering numbers${label}`,
+        },
+      ];
+    },
+  },
+  {
+    // Purchase approved -> committed-expenditure reconciliation.
+    pattern: "fin.purchase_requests.approved",
+    sourceModule: "finance-budgets-club-expenditure",
+    project: (e) => {
+      const p = payloadOf(e);
+      const title =
+        str(p.title) ?? str(p.description) ?? str(p.requestNumber);
+      return [
+        {
+          key: "expenditure-reconciliation",
+          title: `Record committed expenditure${title ? `: ${title}` : ""}`,
+          description: "Approved purchase - update budget commitment.",
+        },
+      ];
+    },
+  },
+  {
+    // Academy promotion -> first-team onboarding and profile link.
+    pattern: "academy.player.promoted",
+    sourceModule: "academy-youth-development",
+    project: (e) => {
+      const who = playerLabel(payloadOf(e));
+      return [
+        {
+          key: "first-team-onboarding",
+          title: `First-team onboarding: ${who}`,
+          description: "Promoted from the academy - complete onboarding.",
+          priority: "high",
+        },
+        {
+          key: "profile-linkage",
+          title: `Verify profile linkage: ${who}`,
+          description: "Confirm academy and first-team profiles are joined.",
+        },
+      ];
+    },
+  },
+  {
+    // Staff departure -> revoke access and reassign outstanding work.
+    pattern: "hr.staff.left",
+    sourceModule: "staff-management-human-resources",
+    project: (e) => {
+      const p = payloadOf(e);
+      const who = str(p.staffName) ?? str(p.name) ?? "departed staff member";
+      return [
+        {
+          key: "revoke-access",
+          title: `Revoke system access: ${who}`,
+          description: "Deactivate accounts and credentials.",
+          priority: "high",
+        },
+        {
+          key: "reassign-tasks",
+          title: `Reassign outstanding tasks: ${who}`,
+          description: "Move open tasks and approvals to a successor.",
+        },
+      ];
+    },
+  },
+  {
+    // Matchday incident -> medical, security and operations
+    // escalation. Covers all three incident-reporting modules.
+    pattern: "mday.incidents.reported",
+    sourceModule: "matchday-operations-incident-centre",
+    project: incidentProjector,
+  },
+  {
+    pattern: "sec.incidents.reported",
+    sourceModule: "security-safety-risk-management",
+    project: incidentProjector,
+  },
+  {
+    pattern: "disc.incidents.reported",
+    sourceModule: "player-discipline-fines-behaviour-management",
+    project: incidentProjector,
+  },
+];
+
+function incidentProjector(
+  e: DomainEventEnvelope,
+): DerivedTaskSpec[] {
+  const p = payloadOf(e);
+  const what =
+    str(p.title) ?? str(p.description) ?? str(p.incidentType) ?? "incident";
+  return [
+    {
+      key: "medical-assessment",
+      title: `Medical assessment: ${what}`,
+      description: "Check for injuries and arrange treatment if needed.",
+      priority: "urgent",
+    },
+    {
+      key: "security-followup",
+      title: `Security follow-up: ${what}`,
+      description: "Review crowd/venue safety implications.",
+      priority: "high",
+    },
+    {
+      key: "ops-review",
+      title: `Operations review: ${what}`,
+      description: "Match control room review and any escalation.",
+    },
+  ];
 }
 
 // ------------------------------------------------------------------
@@ -426,6 +756,124 @@ const NOTIFICATION_PROJECTORS: ReadonlyArray<{
         body: kickoff ? `New kickoff: ${kickoff}` : undefined,
         sourceModule: "fixture-matchweek-manager",
         sourceRef: str(p.fixtureId) ?? str(p.id) ?? e.aggregateId,
+      };
+    },
+  },
+  {
+    pattern: "injury.player.injured",
+    project: (e) => {
+      const p = payloadOf(e);
+      return {
+        type: "medical",
+        title: "Player injured",
+        body: `Injury reported for ${playerLabel(p)}.`,
+        sourceModule: "injury-management-rehabilitation",
+        sourceRef: str(p.playerId) ?? e.aggregateId,
+      };
+    },
+  },
+  {
+    pattern: "injury.player.cleared",
+    project: (e) => {
+      const p = payloadOf(e);
+      return {
+        type: "medical",
+        title: "Player cleared",
+        body: `${playerLabel(p)} has been medically cleared.`,
+        sourceModule: "injury-management-rehabilitation",
+        sourceRef: str(p.playerId) ?? e.aggregateId,
+      };
+    },
+  },
+  {
+    pattern: "ctr.transfer.approved",
+    project: (e) => {
+      const p = payloadOf(e);
+      return {
+        type: "contract",
+        title: "Transfer approved",
+        body: `Transfer for ${playerLabel(p)} approved - start onboarding.`,
+        sourceModule: "contracts-transfers-registration",
+        sourceRef: str(p.id) ?? e.aggregateId,
+      };
+    },
+  },
+  {
+    pattern: "ctr.contract.expired",
+    project: (e) => {
+      const p = payloadOf(e);
+      return {
+        type: "contract",
+        title: "Contract expired",
+        body: `Contract for ${str(p.playerName) ?? playerLabel(p)} has expired.`,
+        sourceModule: "contracts-transfers-registration",
+        sourceRef: str(p.id) ?? e.aggregateId,
+      };
+    },
+  },
+  {
+    pattern: "academy.player.promoted",
+    project: (e) => {
+      const p = payloadOf(e);
+      return {
+        type: "academy",
+        title: "Academy player promoted",
+        body: `${playerLabel(p)} promoted to the first team.`,
+        sourceModule: "academy-youth-development",
+        sourceRef: str(p.playerId) ?? e.aggregateId,
+      };
+    },
+  },
+  {
+    pattern: "hr.staff.left",
+    project: (e) => {
+      const p = payloadOf(e);
+      const who = str(p.staffName) ?? str(p.name) ?? "A staff member";
+      return {
+        type: "hr",
+        title: "Staff departure",
+        body: `${who} has left the club - revoke access and reassign tasks.`,
+        sourceModule: "staff-management-human-resources",
+        sourceRef: str(p.id) ?? e.aggregateId,
+      };
+    },
+  },
+  {
+    pattern: "mday.incidents.reported",
+    project: (e) => {
+      const p = payloadOf(e);
+      return {
+        type: "incident",
+        title: "Matchday incident reported",
+        body: str(p.title) ?? str(p.description),
+        sourceModule: "matchday-operations-incident-centre",
+        sourceRef: str(p.id) ?? e.aggregateId,
+      };
+    },
+  },
+  {
+    pattern: "sec.incidents.reported",
+    project: (e) => {
+      const p = payloadOf(e);
+      return {
+        type: "incident",
+        title: "Security incident reported",
+        body: str(p.title) ?? str(p.description),
+        sourceModule: "security-safety-risk-management",
+        sourceRef: str(p.id) ?? e.aggregateId,
+      };
+    },
+  },
+  {
+    pattern: "disc.incidents.reported",
+    project: (e) => {
+      const p = payloadOf(e);
+      return {
+        type: "incident",
+        title: "Disciplinary incident reported",
+        body: str(p.title) ?? str(p.description),
+        sourceModule: "player-discipline-fines-behaviour-management",
+        sourceRef: str(p.id) ?? e.aggregateId,
       };
     },
   },
@@ -604,6 +1052,36 @@ export function registerSharedOpsConsumers(
       const out = taskProjection(rule, event);
       if (out) {
         await upsertSharedTaskProjection(db, event.clubId, out.proj, out.syncStatus);
+      }
+    });
+  }
+
+  // Derived rules fan one event out into several downstream tasks.
+  // Each task upserts on its own "<recordKey>#<taskKey>" source_ref
+  // so repeated triggers update rather than duplicate.
+  for (const rule of DERIVED_TASK_PROJECTORS) {
+    register(`derived:${rule.pattern}`, rule.pattern, async (event) => {
+      const specs = rule.project(event);
+      if (!specs || specs.length === 0) return;
+      const recordKey = recordKeyOf(event);
+      for (const spec of specs) {
+        await upsertSharedTaskProjection(
+          db,
+          event.clubId,
+          {
+            title: spec.title,
+            description: spec.description,
+            priority: spec.priority ?? "normal",
+            dueOn: spec.dueOn,
+            status: "open",
+            sourceModule: rule.sourceModule,
+            sourceRef: `${recordKey}#${spec.key}`,
+          },
+          // Point-in-time triggers always (re)open the task: a
+          // completed reschedule task must not silently stay done
+          // when the fixture is postponed again.
+          true,
+        );
       }
     });
   }

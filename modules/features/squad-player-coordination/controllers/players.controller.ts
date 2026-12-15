@@ -57,6 +57,7 @@ export const controller = {
     const profile = await service.getProfile(
       clubId,
       req.params.id as string,
+      req.auth?.permissions ?? [],
     );
     res.json({ data: profile });
   },
