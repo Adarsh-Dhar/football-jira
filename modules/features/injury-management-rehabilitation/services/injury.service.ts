@@ -1,4 +1,4 @@
-import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import {
   InjuryRepository,
@@ -21,6 +21,7 @@ import {
   domainEventMeta,
     paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface InjuryListQuery {
   status?: string;
@@ -86,22 +87,30 @@ export class InjuryService {
       throw error;
     }
 
-    const injury = await this.injuries.create({
-      clubId,
-      playerId: input.playerId,
-      occurredOn: input.occurredOn,
-      location: input.location,
-      classificationRef: input.classificationRef
-    });
+    // The injury row and its outbox event commit together under the
+    // per-player eligibility lock, so a selection writer can never
+    // observe an injury-free player between check and write.
+    return withTransaction(this.db, async (tx) => {
+      const injuries = new InjuryRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityLocks(tx, clubId, [input.playerId]);
+      const injury = await injuries.create({
+        clubId,
+        playerId: input.playerId,
+        occurredOn: input.occurredOn,
+        location: input.location,
+        classificationRef: input.classificationRef
+      });
 
-    await new EventOutboxWriter(this.db).append(
-      createInjuryEvent(
-        "created",
-        toInjury(injury),
-        domainEventMeta(clubId, actorId, "injury", injury.id, correlationId),
-      ),
-    );
-    return toInjury(injury);
+      await outbox.append(
+        createInjuryEvent(
+          "created",
+          toInjury(injury),
+          domainEventMeta(clubId, actorId, "injury", injury.id, correlationId),
+        ),
+      );
+      return toInjury(injury);
+    });
   }
 
   async update(
@@ -145,34 +154,43 @@ export class InjuryService {
         (fields.status === undefined && false)) {
       // no-op handled below
     }
-    const updated = await this.injuries.update(clubId, injuryId, {
-      playerId: fields.playerId,
-      occurredOn: fields.occurredOn,
-      location: fields.location,
-      classificationRef: fields.classificationRef,
-      status: fields.status
-    });
-    if (!updated) {
-      throw injuryNotFound(injuryId);
-    }
+    return withTransaction(this.db, async (tx) => {
+      const injuries = new InjuryRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
 
-    const meta = domainEventMeta(clubId, actorId, "injury", injuryId);
-    const outbox = new EventOutboxWriter(this.db);
-    if (fields.status === "recovered" && existing.status !== "recovered") {
+      await acquireEligibilityLocks(tx, clubId, [
+        existing.player_id,
+        fields.playerId,
+      ]);
+
+      const updated = await injuries.update(clubId, injuryId, {
+        playerId: fields.playerId,
+        occurredOn: fields.occurredOn,
+        location: fields.location,
+        classificationRef: fields.classificationRef,
+        status: fields.status
+      });
+      if (!updated) {
+        throw injuryNotFound(injuryId);
+      }
+
+      const meta = domainEventMeta(clubId, actorId, "injury", injuryId);
+      if (fields.status === "recovered" && existing.status !== "recovered") {
+        await outbox.append(
+          createInjuryEvent("recovered", toInjury(updated), meta),
+        );
+        return toInjury(updated);
+      }
       await outbox.append(
-        createInjuryEvent("recovered", toInjury(updated), meta),
+        createInjuryEvent(
+          "updated",
+          { injuryId, changes: Object.keys(fields) },
+          meta,
+        ),
       );
-      return toInjury(updated);
-    }
-    await outbox.append(
-      createInjuryEvent(
-        "updated",
-        { injuryId, changes: Object.keys(fields) },
-        meta,
-      ),
-    );
 
-    return toInjury(updated);
+      return toInjury(updated);
+    });
   }
 
 }

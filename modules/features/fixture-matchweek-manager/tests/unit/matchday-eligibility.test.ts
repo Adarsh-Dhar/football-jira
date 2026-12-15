@@ -12,7 +12,19 @@ interface Fixture {
   contracts?: { status: string; starts_on: string | null; expires_on: string | null }[];
   permits?: { status: string; expires_on: string | null }[];
   competitionName?: string | null;
-  rules?: { rule_key: string; rule_data: unknown }[];
+  competitionId?: string | null;
+  /** Fixture row resolved through fixt_fixtures (null = no row). */
+  fixture?: {
+    kickoff_at?: string | null;
+    competition_id?: string | null;
+    name?: string | null;
+  } | null;
+  rules?: {
+    rule_key: string;
+    rule_data: unknown;
+    competition?: string | null;
+    competition_id?: string | null;
+  }[];
   /** Simulate a missing module table (Postgres 42P01). */
   missingTables?: string[];
 }
@@ -59,7 +71,20 @@ function dbWith(f: Fixture) {
         fail("comp_competition_rules");
         return { rows: f.rules ?? [] };
       }
-      if (text.includes("FROM fixt_fixtures") || text.includes("FROM fixt_competitions")) {
+      if (text.includes("FROM fixt_fixtures")) {
+        fail("fixt_fixtures");
+        if (f.fixture === null) return { rows: [] };
+        return {
+          rows: [
+            f.fixture ?? {
+              kickoff_at: null,
+              competition_id: f.competitionId ?? null,
+              name: f.competitionName ?? null,
+            },
+          ],
+        };
+      }
+      if (text.includes("FROM fixt_competitions")) {
         fail("fixt_fixtures");
         return { rows: f.competitionName ? [{ name: f.competitionName }] : [] };
       }
@@ -171,9 +196,9 @@ describe("DbMatchdayEligibilityChecker", () => {
 
   it("competition rules make missing registration/contract/permit mandatory", async () => {
     const rules = [
-      { rule_key: "requires.player_registration", rule_data: null },
-      { rule_key: "requires.player_contract", rule_data: null },
-      { rule_key: "requires.work_permit", rule_data: null },
+      { rule_key: "requires.player_registration", rule_data: null, competition: "League" },
+      { rule_key: "requires.player_contract", rule_data: null, competition: "League" },
+      { rule_key: "requires.work_permit", rule_data: null, competition: "League" },
     ];
     const r = await evaluate({ rules }, { competition: "League" });
     const codes = r.blockers.map((b) => b.code);
@@ -188,6 +213,7 @@ describe("DbMatchdayEligibilityChecker", () => {
       {
         rule_key: "requires.player_contract",
         rule_data: { required: false },
+        competition: "League",
       },
     ];
     const r = await evaluate({ rules }, { competition: "League" });
@@ -227,5 +253,50 @@ describe("DbMatchdayEligibilityChecker", () => {
       permits: [{ status: "granted", expires_on: "2999-01-01" }],
     });
     assert.ok(!r.blockers.some((b) => b.source === "contracts"));
+  });
+
+  it("verified and canFinalize distinguish incomplete verification", async () => {
+    const incomplete = await evaluate({
+      missingTables: ["ctr_contracts"],
+    });
+    assert.equal(incomplete.eligible, true);
+    assert.equal(incomplete.verified, false);
+    assert.equal(incomplete.canFinalize, false);
+
+    const complete = await evaluate({});
+    assert.equal(complete.verified, true);
+    assert.equal(complete.canFinalize, true);
+  });
+
+  it("reports unchecked when a fixture's competition cannot be resolved", async () => {
+    const r = await evaluate({ fixture: null }, { fixtureId: "fx-1" });
+    assert.ok(r.unchecked.includes("fixture"));
+    assert.equal(r.verified, false);
+    assert.equal(r.canFinalize, false);
+  });
+
+  it("evaluates contract validity against the fixture date, not today", async () => {
+    const r = await evaluate(
+      {
+        fixture: {
+          kickoff_at: "2020-06-01T15:00:00.000Z",
+          competition_id: null,
+          name: null,
+        },
+        contracts: [
+          {
+            status: "active",
+            starts_on: "2019-01-01",
+            expires_on: "2020-12-31",
+          },
+        ],
+      },
+      { fixtureId: "fx-1" },
+    );
+    assert.equal(r.fixtureDate, "2020-06-01");
+    // The contract covers kickoff even though it has long expired
+    // relative to today, so it must not raise CONTRACT_LAPSED.
+    assert.ok(!r.warnings.some((w) => w.code === "CONTRACT_LAPSED"));
+    assert.equal(r.eligible, true);
   });
 });

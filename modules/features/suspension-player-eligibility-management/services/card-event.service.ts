@@ -13,6 +13,7 @@ import {
   domainEventMeta,
   paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface CardEventListQuery {
   playerId?: string;
@@ -91,6 +92,7 @@ export class CardEventService {
     const cardEvent = await withTransaction(this.db, async (tx) => {
       const repo = new CardEventRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityLocks(tx, clubId, [input.playerId]);
       const row = await repo.create({
         clubId,
         playerId: input.playerId,
@@ -141,6 +143,10 @@ export class CardEventService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new CardEventRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityLocks(tx, clubId, [
+        existing.player_id,
+        fields.playerId,
+      ]);
       const row = await repo.update(clubId, cardEventId, {
         playerId: fields.playerId,
         competition: fields.competition,

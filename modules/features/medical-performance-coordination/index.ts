@@ -14,11 +14,38 @@ import {
   notFound,
 } from "./middleware/index.ts";
 
+import {
+  confidentialFieldFilter,
+  registerSensitiveFields,
+} from "../../shared/permissions/index.ts";
+
+// Confidential field policy for this module. Registered field
+// names require "<domain>.restricted.<class>.read" on top of the
+// resource read permission; writes are rejected earlier inside
+// authenticate() when the principal lacks the grant.
+registerSensitiveFields("medp", [
+  { field: "clinical_notes", cls: "clinical" },
+  { field: "diagnosis", cls: "clinical" },
+  { field: "medical_notes", cls: "clinical" },
+  { field: "treatment_notes", cls: "clinical" },
+  { field: "assessment_notes", cls: "clinical" },
+  { field: "findings", cls: "clinical" },
+  { field: "restricted_details", cls: "clinical" },
+  { field: "clearance_notes", cls: "clinical" },
+  { field: "review_notes", cls: "clinical" },
+  { field: "notes", cls: "clinical" },
+  { field: "welfare_notes", cls: "welfare" },
+  { field: "safeguarding_notes", cls: "welfare" },
+  { field: "case_notes", cls: "welfare" },
+  { field: "wellbeing_notes", cls: "welfare" },
+]);
+
 const router = Router();
 
 // Authentication, club context, authorization, validation
 // and auditing are enforced inside each domain router so
 // every endpoint declares exactly the middleware it needs.
+router.use(confidentialFieldFilter("medp"));
 router.use(routes);
 router.use(notFound);
 router.use(errorHandler);

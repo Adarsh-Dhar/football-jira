@@ -29,3 +29,15 @@ export type {
   DispatchOutcome,
   EventHandler,
 } from "./consumer.ts";
+export { OUTBOX_SOURCES, assertOutboxSource } from "./outbox-sources.ts";
+export type { OutboxSource } from "./outbox-sources.ts";
+export { SharedEventRelay } from "./relay.ts";
+export type {
+  SharedRelayMetrics,
+  SharedRelayOptions,
+  SharedRelayStats,
+} from "./relay.ts";
+export {
+  createSharedEventRuntime,
+  registerSharedAuditConsumer,
+} from "./runtime.ts";

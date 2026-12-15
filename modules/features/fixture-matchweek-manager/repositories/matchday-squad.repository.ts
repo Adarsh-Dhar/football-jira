@@ -12,6 +12,7 @@ export interface MatchdaySquadRow {
   reviewed_by: string | null;
   reviewed_at: string | Date | null;
   review_notes: string | null;
+  eligibility_snapshot: unknown;
   created_at: string | Date;
   updated_at: string | Date;
 }
@@ -45,6 +46,7 @@ export function toMatchdaySquad(row: MatchdaySquadRow) {
     reviewedBy: row.reviewed_by ?? undefined,
     reviewedAt: iso(row.reviewed_at) ?? undefined,
     reviewNotes: row.review_notes ?? undefined,
+    eligibilitySnapshot: row.eligibility_snapshot ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -61,11 +63,12 @@ export class MatchdaySquadRepository {
     playerId: string;
     role?: string;
     status?: string;
+    eligibilitySnapshot?: unknown;
   }): Promise<MatchdaySquadRow> {
     const result = await this.db.query<MatchdaySquadRow>(
       `INSERT INTO fixt_matchday_squads
-         (club_id, fixture_id, player_id, role, status)
-       VALUES ($1, $2, $3, $4, COALESCE($5, 'selected'))
+         (club_id, fixture_id, player_id, role, status, eligibility_snapshot)
+       VALUES ($1, $2, $3, $4, COALESCE($5, 'selected'), $6)
        RETURNING *`,
       [
         input.clubId,
@@ -73,6 +76,7 @@ export class MatchdaySquadRepository {
         input.playerId,
         input.role ?? null,
         input.status ?? null,
+        input.eligibilitySnapshot ?? null,
       ],
     );
 
@@ -165,6 +169,7 @@ export class MatchdaySquadRepository {
       reviewedBy?: string | null;
       reviewedAt?: string | null;
       reviewNotes?: string | null;
+      eligibilitySnapshot?: unknown;
     },
   ): Promise<MatchdaySquadRow | null> {
     const sets: string[] = [];
@@ -192,6 +197,9 @@ export class MatchdaySquadRepository {
     }
     if (fields.reviewNotes !== undefined) {
       push("review_notes", fields.reviewNotes);
+    }
+    if (fields.eligibilitySnapshot !== undefined) {
+      push("eligibility_snapshot", fields.eligibilitySnapshot);
     }
 
     if (sets.length === 0) {

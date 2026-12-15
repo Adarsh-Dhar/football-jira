@@ -13,19 +13,40 @@ import { HttpError } from "../../errors/app-error.ts";
 const CLUB = "club-1";
 const PLAYER = "11111111-1111-4111-8111-111111111111";
 
+interface StubOptions {
+  blocked?: Record<string, MatchdayEligibility["blockers"]>;
+  /** Simulate incomplete verification (unchecked sources). */
+  unverified?: Record<string, string[]>;
+}
+
 /** Eligibility stub: everyone is eligible unless listed as blocked. */
 function checker(
-  blocked: Record<string, MatchdayEligibility["blockers"]> = {},
+  blockedOrOptions:
+    | Record<string, MatchdayEligibility["blockers"]>
+    | StubOptions = {},
 ): MatchdayEligibilityChecker {
+  const options: StubOptions =
+    "blocked" in blockedOrOptions || "unverified" in blockedOrOptions
+      ? (blockedOrOptions as StubOptions)
+      : { blocked: blockedOrOptions as Record<string, MatchdayEligibility["blockers"]> };
+  const blocked = options.blocked ?? {};
+  const unverified = options.unverified ?? {};
   return {
     async evaluate(_clubId, playerId) {
       const blockers = blocked[playerId] ?? [];
+      const unchecked = unverified[playerId] ?? [];
+      const eligible = blockers.length === 0;
+      const verified = unchecked.length === 0;
       return {
         playerId,
-        eligible: blockers.length === 0,
+        eligible,
+        verified,
+        canFinalize: verified && eligible,
         blockers,
         warnings: [],
-        unchecked: [],
+        unchecked,
+        fixtureDate: "2026-03-01",
+        competitionId: null,
         evaluatedAt: "2026-02-01T00:00:00.000Z",
       };
     },
@@ -266,6 +287,38 @@ describe("MatchdaySquadService", () => {
       (error: unknown) =>
         error instanceof HttpError &&
         error.code === FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE,
+    );
+  });
+
+  it("blocks approval when eligibility is eligible but unverified", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    // No blockers, but mandatory verification could not complete
+    // (e.g. competition rules unresolved). Drafting is allowed;
+    // final approval is not.
+    const service = new MatchdaySquadService(
+      db,
+      checker({ unverified: { [PLAYER]: ["competition_rules"] } }),
+    );
+
+    const selection = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER,
+    });
+    assert.equal(selection.approvalStatus, "pending");
+
+    await assert.rejects(
+      () => service.approve(CLUB, "approver-1", selection.id),
+      (error: unknown) => {
+        assert.ok(error instanceof HttpError);
+        assert.equal(
+          error.code,
+          FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE,
+        );
+        const details = error.details as { unchecked: string[] };
+        assert.ok(details.unchecked.includes("competition_rules"));
+        return true;
+      },
     );
   });
 });

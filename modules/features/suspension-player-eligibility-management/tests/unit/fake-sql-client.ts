@@ -144,6 +144,10 @@ export class FakeSqlClient implements SqlClient {
   private dispatch(sql: string, params: unknown[]) {
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return this.ok();
     if (sql === "SELECT 1") return this.ok([{ "?column?": 1 }]);
+    // Per-player/club eligibility advisory locks (no rows, just a lock).
+    if (sql.includes("pg_advisory_xact_lock")) {
+      return this.ok([{ pg_advisory_xact_lock: null }]);
+    }
 
     if (sql.startsWith("INSERT INTO ")) return this.insert(sql, params);
     if (sql.startsWith("UPDATE ")) return this.update(sql, params);

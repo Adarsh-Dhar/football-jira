@@ -18,6 +18,7 @@ import {
   isValidTransition,
   paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityClubLock } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface CompetitionRulesListQuery {
   status?: string;
@@ -83,6 +84,9 @@ export class CompetitionRulesService {
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new CompetitionRulesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      // Competition rules change eligibility for EVERY player, so
+      // they take the club-wide lock before any per-player write.
+      await acquireEligibilityClubLock(tx, clubId);
       const row = await repo.create({
         clubId,
         competition: input.competition,
@@ -138,6 +142,7 @@ export class CompetitionRulesService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new CompetitionRulesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityClubLock(tx, clubId);
 
       const row = await repo.update(clubId, competition_rulesId, {
         competition: fields.competition,
@@ -241,6 +246,7 @@ export class CompetitionRulesService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new CompetitionRulesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityClubLock(tx, clubId);
 
       const row = await repo.update(clubId, competition_rulesId, {
         status: targetStatus,

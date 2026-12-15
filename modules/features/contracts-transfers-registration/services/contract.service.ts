@@ -22,6 +22,7 @@ import {
   isValidTransition,
   paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface ContractListQuery {
   status?: string;
@@ -107,6 +108,7 @@ export class ContractService {
     const contract = await withTransaction(this.db, async (tx) => {
       const repo = new ContractRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityLocks(tx, clubId, [input.playerId]);
       const row = await repo.create({
         clubId,
         title: input.title,
@@ -173,6 +175,11 @@ export class ContractService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new ContractRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [
+        existing.player_id,
+        fields.playerId,
+      ]);
 
       const row = await repo.update(clubId, contractId, {
         title: fields.title,
@@ -267,6 +274,8 @@ export class ContractService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new ContractRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [existing.player_id]);
 
       const row = await repo.update(clubId, contractId, {
         status: targetStatus,

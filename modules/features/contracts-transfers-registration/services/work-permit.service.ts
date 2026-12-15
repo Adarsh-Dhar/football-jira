@@ -18,6 +18,7 @@ import {
   isValidTransition,
   paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface WorkPermitListQuery {
   status?: string;
@@ -90,6 +91,7 @@ export class WorkPermitService {
     const workPermit = await withTransaction(this.db, async (tx) => {
       const repo = new WorkPermitRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityLocks(tx, clubId, [input.playerId]);
       const row = await repo.create({
         clubId,
         title: input.title,
@@ -144,6 +146,11 @@ export class WorkPermitService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new WorkPermitRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [
+        existing.player_id,
+        fields.playerId,
+      ]);
 
       const row = await repo.update(clubId, workPermitId, {
         title: fields.title,

@@ -9,6 +9,8 @@ import { migration as m008 } from "./008_forge_club_invitations.ts";
 import { migration as m009 } from "./009_multi_club_membership.ts";
 import { migration as m010 } from "./010_shared_operations.ts";
 import { migration as m011 } from "./011_clubs_provision_scope.ts";
+import { migration as m012 } from "./012_forge_control_plane_security.ts";
+import { migration as m013 } from "./013_shared_event_relay.ts";
 
 export const migrations = [
   m001,
@@ -22,4 +24,6 @@ export const migrations = [
   m009,
   m010,
   m011,
+  m012,
+  m013,
 ];

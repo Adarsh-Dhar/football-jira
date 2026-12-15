@@ -13,3 +13,7 @@ export type {
   SharedNotification,
   SharedDocument,
 } from "./services.ts";
+export {
+  registerSharedOpsConsumers,
+  registerSharedCalendarConsumers,
+} from "./event-consumers.ts";

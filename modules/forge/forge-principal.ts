@@ -22,6 +22,27 @@ import {
   verifyForgeInvocationToken,
 } from "./forge-invocation-token.ts";
 
+import {
+  permissionsForRoles,
+} from "../shared/permissions/index.ts";
+
+/**
+ * A membership's effective permissions are the union of the
+ * default bundles implied by its roles and any explicitly stored
+ * grants. Roles alone must never resolve to zero permissions.
+ */
+function resolveMembershipPermissions(
+  roles: readonly string[],
+  explicitPermissions: readonly string[],
+): string[] {
+  return [
+    ...new Set([
+      ...permissionsForRoles(roles),
+      ...explicitPermissions,
+    ]),
+  ];
+}
+
 interface ForgeAccessRow {
   internal_user_id: string;
   club_ref: string;
@@ -156,6 +177,9 @@ export async function verifyForgePrincipal(
 
     roles: active.roles ?? [],
 
-    permissions: active.permissions ?? [],
+    permissions: resolveMembershipPermissions(
+      active.roles ?? [],
+      active.permissions ?? [],
+    ),
   };
 }

@@ -1,4 +1,4 @@
-import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import {
   ClearanceRepository,
@@ -22,6 +22,7 @@ import {
     paginatedResult,
   todayIsoDate,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface ClearanceListQuery {
   status?: string;
@@ -78,40 +79,52 @@ export class ClearanceService {
     input: CreateClearanceInput,
     correlationId?: string,
   ) {
-    const injury = await this.injuries.findById(clubId, input.injuryId);
-    if (!injury) {
-      throw clearanceInjuryNotFound(input.injuryId);
-    }
-    if (injury.player_id !== input.playerId && String(injury.player_id) !== input.playerId) {
-      throw invalidInput("playerId does not match the injury's player", {
+    // Validation reads, the insert and the outbox event share one
+    // transaction under the per-player eligibility lock.
+    return withTransaction(this.db, async (tx) => {
+      const clearances = new ClearanceRepository(tx);
+      const injuries = new InjuryRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const injury = await injuries.findById(clubId, input.injuryId);
+      if (!injury) {
+        throw clearanceInjuryNotFound(input.injuryId);
+      }
+      if (injury.player_id !== input.playerId && String(injury.player_id) !== input.playerId) {
+        throw invalidInput("playerId does not match the injury's player", {
+          injuryId: input.injuryId,
+          playerId: input.playerId,
+        });
+      }
+      await acquireEligibilityLocks(tx, clubId, [
+        injury.player_id,
+        input.playerId,
+      ]);
+      const existing = await clearances.list(clubId, {
+        injuryId: input.injuryId,
+        status: "pending",
+        page: 1,
+        limit: 1,
+      });
+      if (existing.rows.length > 0) {
+        throw clearanceDuplicate({ injuryId: input.injuryId });
+      }
+      const clearance = await clearances.create({
+        clubId,
         injuryId: input.injuryId,
         playerId: input.playerId,
+        clearedOn: input.clearedOn
       });
-    }
-    const existing = await this.clearances.list(clubId, {
-      injuryId: input.injuryId,
-      status: "pending",
-      page: 1,
-      limit: 1,
-    });
-    if (existing.rows.length > 0) {
-      throw clearanceDuplicate({ injuryId: input.injuryId });
-    }
-    const clearance = await this.clearances.create({
-      clubId,
-      injuryId: input.injuryId,
-      playerId: input.playerId,
-      clearedOn: input.clearedOn
-    });
 
-    await new EventOutboxWriter(this.db).append(
-      createClearanceEvent(
-        "created",
-        toClearance(clearance),
-        domainEventMeta(clubId, actorId, "clearance", clearance.id, correlationId),
-      ),
-    );
-    return toClearance(clearance);
+      await outbox.append(
+        createClearanceEvent(
+          "created",
+          toClearance(clearance),
+          domainEventMeta(clubId, actorId, "clearance", clearance.id, correlationId),
+        ),
+      );
+      return toClearance(clearance);
+    });
   }
 
   async update(
@@ -128,26 +141,35 @@ export class ClearanceService {
     if (existing.status !== "pending") {
       throw clearanceInvalidTransition({ reason: "Decided clearances cannot be modified" });
     }
-    const updated = await this.clearances.update(clubId, clearanceId, {
-      injuryId: fields.injuryId,
-      playerId: fields.playerId,
-      clearedOn: fields.clearedOn
+    return withTransaction(this.db, async (tx) => {
+      const clearances = new ClearanceRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [
+        existing.player_id,
+        fields.playerId,
+      ]);
+
+      const updated = await clearances.update(clubId, clearanceId, {
+        injuryId: fields.injuryId,
+        playerId: fields.playerId,
+        clearedOn: fields.clearedOn
+      });
+      if (!updated) {
+        throw clearanceNotFound(clearanceId);
+      }
+
+      const meta = domainEventMeta(clubId, actorId, "clearance", clearanceId);
+      await outbox.append(
+        createClearanceEvent(
+          "updated",
+          { clearanceId, changes: Object.keys(fields) },
+          meta,
+        ),
+      );
+
+      return toClearance(updated);
     });
-    if (!updated) {
-      throw clearanceNotFound(clearanceId);
-    }
-
-    const meta = domainEventMeta(clubId, actorId, "clearance", clearanceId);
-    const outbox = new EventOutboxWriter(this.db);
-    await outbox.append(
-      createClearanceEvent(
-        "updated",
-        { clearanceId, changes: Object.keys(fields) },
-        meta,
-      ),
-    );
-
-    return toClearance(updated);
   }
 
   async approve(
@@ -167,23 +189,30 @@ export class ClearanceService {
       });
     }
 
-    const updated = await this.clearances.update(clubId, clearanceId, {
-      status: "cleared",
-      clearedOn: existing.cleared_on ? undefined : todayIsoDate(),
+    return withTransaction(this.db, async (tx) => {
+      const clearances = new ClearanceRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [existing.player_id]);
+
+      const updated = await clearances.update(clubId, clearanceId, {
+        status: "cleared",
+        clearedOn: existing.cleared_on ? undefined : todayIsoDate(),
+      });
+      if (!updated) {
+        throw clearanceNotFound(clearanceId);
+      }
+
+      await outbox.append(
+        createClearanceEvent(
+          "approved",
+          toClearance(updated),
+          domainEventMeta(clubId, actorId, "clearance", clearanceId, correlationId),
+        ),
+      );
+
+      return toClearance(updated);
     });
-    if (!updated) {
-      throw clearanceNotFound(clearanceId);
-    }
-
-    await new EventOutboxWriter(this.db).append(
-      createClearanceEvent(
-        "approved",
-        toClearance(updated),
-        domainEventMeta(clubId, actorId, "clearance", clearanceId, correlationId),
-      ),
-    );
-
-    return toClearance(updated);
   }
 
   async reject(
@@ -203,22 +232,29 @@ export class ClearanceService {
       });
     }
 
-    const updated = await this.clearances.update(clubId, clearanceId, {
-      status: "withheld",
+    return withTransaction(this.db, async (tx) => {
+      const clearances = new ClearanceRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [existing.player_id]);
+
+      const updated = await clearances.update(clubId, clearanceId, {
+        status: "withheld",
+      });
+      if (!updated) {
+        throw clearanceNotFound(clearanceId);
+      }
+
+      await outbox.append(
+        createClearanceEvent(
+          "rejected",
+          toClearance(updated),
+          domainEventMeta(clubId, actorId, "clearance", clearanceId, correlationId),
+        ),
+      );
+
+      return toClearance(updated);
     });
-    if (!updated) {
-      throw clearanceNotFound(clearanceId);
-    }
-
-    await new EventOutboxWriter(this.db).append(
-      createClearanceEvent(
-        "rejected",
-        toClearance(updated),
-        domainEventMeta(clubId, actorId, "clearance", clearanceId, correlationId),
-      ),
-    );
-
-    return toClearance(updated);
   }
 
 }

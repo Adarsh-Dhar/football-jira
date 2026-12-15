@@ -1,4 +1,4 @@
-import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import {
   TrainingRestrictionRepository,
@@ -19,6 +19,7 @@ import {
   domainEventMeta,
     paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface TrainingRestrictionListQuery {
   status?: string;
@@ -81,29 +82,36 @@ export class TrainingRestrictionService {
     input: CreateTrainingRestrictionInput,
     correlationId?: string,
   ) {
-    if (input.injuryId) {
-      const injury = await this.injuries.findById(clubId, input.injuryId);
-      if (!injury) {
-        throw injuryNotFound(input.injuryId);
-      }
-    }
-    const trainingRestriction = await this.trainingRestrictions.create({
-      clubId,
-      playerId: input.playerId,
-      injuryId: input.injuryId,
-      permittedActivity: input.permittedActivity,
-      effectiveFrom: input.effectiveFrom,
-      effectiveTo: input.effectiveTo
-    });
+    return withTransaction(this.db, async (tx) => {
+      const trainingRestrictions = new TrainingRestrictionRepository(tx);
+      const injuries = new InjuryRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
 
-    await new EventOutboxWriter(this.db).append(
-      createTrainingRestrictionEvent(
-        "created",
-        toTrainingRestriction(trainingRestriction),
-        domainEventMeta(clubId, actorId, "trainingRestriction", trainingRestriction.id, correlationId),
-      ),
-    );
-    return toTrainingRestriction(trainingRestriction);
+      if (input.injuryId) {
+        const injury = await injuries.findById(clubId, input.injuryId);
+        if (!injury) {
+          throw injuryNotFound(input.injuryId);
+        }
+      }
+      await acquireEligibilityLocks(tx, clubId, [input.playerId]);
+      const trainingRestriction = await trainingRestrictions.create({
+        clubId,
+        playerId: input.playerId,
+        injuryId: input.injuryId,
+        permittedActivity: input.permittedActivity,
+        effectiveFrom: input.effectiveFrom,
+        effectiveTo: input.effectiveTo
+      });
+
+      await outbox.append(
+        createTrainingRestrictionEvent(
+          "created",
+          toTrainingRestriction(trainingRestriction),
+          domainEventMeta(clubId, actorId, "trainingRestriction", trainingRestriction.id, correlationId),
+        ),
+      );
+      return toTrainingRestriction(trainingRestriction);
+    });
   }
 
   async update(
@@ -136,35 +144,44 @@ export class TrainingRestrictionService {
         (fields.status === undefined && false)) {
       // no-op handled below
     }
-    const updated = await this.trainingRestrictions.update(clubId, trainingRestrictionId, {
-      playerId: fields.playerId,
-      injuryId: fields.injuryId,
-      permittedActivity: fields.permittedActivity,
-      effectiveFrom: fields.effectiveFrom,
-      effectiveTo: fields.effectiveTo,
-      status: fields.status
-    });
-    if (!updated) {
-      throw trainingRestrictionNotFound(trainingRestrictionId);
-    }
+    return withTransaction(this.db, async (tx) => {
+      const trainingRestrictions = new TrainingRestrictionRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
 
-    const meta = domainEventMeta(clubId, actorId, "trainingRestriction", trainingRestrictionId);
-    const outbox = new EventOutboxWriter(this.db);
-    if (fields.status === "lifted" && existing.status !== "lifted") {
+      await acquireEligibilityLocks(tx, clubId, [
+        existing.player_id,
+        fields.playerId,
+      ]);
+
+      const updated = await trainingRestrictions.update(clubId, trainingRestrictionId, {
+        playerId: fields.playerId,
+        injuryId: fields.injuryId,
+        permittedActivity: fields.permittedActivity,
+        effectiveFrom: fields.effectiveFrom,
+        effectiveTo: fields.effectiveTo,
+        status: fields.status
+      });
+      if (!updated) {
+        throw trainingRestrictionNotFound(trainingRestrictionId);
+      }
+
+      const meta = domainEventMeta(clubId, actorId, "trainingRestriction", trainingRestrictionId);
+      if (fields.status === "lifted" && existing.status !== "lifted") {
+        await outbox.append(
+          createTrainingRestrictionEvent("lifted", toTrainingRestriction(updated), meta),
+        );
+        return toTrainingRestriction(updated);
+      }
       await outbox.append(
-        createTrainingRestrictionEvent("lifted", toTrainingRestriction(updated), meta),
+        createTrainingRestrictionEvent(
+          "updated",
+          { trainingRestrictionId, changes: Object.keys(fields) },
+          meta,
+        ),
       );
-      return toTrainingRestriction(updated);
-    }
-    await outbox.append(
-      createTrainingRestrictionEvent(
-        "updated",
-        { trainingRestrictionId, changes: Object.keys(fields) },
-        meta,
-      ),
-    );
 
-    return toTrainingRestriction(updated);
+      return toTrainingRestriction(updated);
+    });
   }
 
 }

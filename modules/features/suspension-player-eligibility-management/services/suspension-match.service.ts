@@ -24,6 +24,7 @@ import {
   domainEventMeta,
   paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface SuspensionMatchListQuery {
   suspensionId?: string;
@@ -171,7 +172,10 @@ export class SuspensionMatchService {
     input: CreateSuspensionMatchInput,
     correlationId?: string,
   ) {
-    await this.assertSuspensionServable(clubId, input.suspensionId);
+    const suspension = await this.assertSuspensionServable(
+      clubId,
+      input.suspensionId,
+    );
 
     const duplicate = await this.matches.findBySuspensionAndFixture(
       clubId,
@@ -191,6 +195,10 @@ export class SuspensionMatchService {
     const match = await withTransaction(this.db, async (tx) => {
       const repo = new SuspensionMatchRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      // Serving matches can complete the suspension, which changes
+      // the player's eligibility - take the same lock selection
+      // writers use.
+      await acquireEligibilityLocks(tx, clubId, [suspension.player_id]);
       const row = await repo.create({
         clubId,
         suspensionId: input.suspensionId,
@@ -244,7 +252,10 @@ export class SuspensionMatchService {
 
     const targetSuspensionId =
       fields.suspensionId ?? existing.suspension_id;
-    await this.assertSuspensionServable(clubId, targetSuspensionId);
+    const targetSuspension = await this.assertSuspensionServable(
+      clubId,
+      targetSuspensionId,
+    );
 
     if (existing.served === true && fields.served === false) {
       // Un-serving is allowed while the suspension is still open;
@@ -256,6 +267,21 @@ export class SuspensionMatchService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new SuspensionMatchRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      // Lock the players of BOTH suspensions when a match moves
+      // between them, so neither player's eligibility can change
+      // concurrently with a selection write.
+      const lockPlayerIds = [targetSuspension.player_id];
+      if (
+        fields.suspensionId &&
+        fields.suspensionId !== existing.suspension_id
+      ) {
+        const prior = await this.suspensions.findById(
+          clubId,
+          existing.suspension_id,
+        );
+        if (prior) lockPlayerIds.push(prior.player_id);
+      }
+      await acquireEligibilityLocks(tx, clubId, lockPlayerIds);
       const row = await repo.update(clubId, matchId, {
         suspensionId: fields.suspensionId,
         fixtureId: fields.fixtureId,

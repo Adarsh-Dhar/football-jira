@@ -38,6 +38,31 @@ describe("SquadSelectionService", () => {
 
   it("approve confirms a proposed selection", async () => {
     const db = new FakeSqlClient();
+    // Final confirmation requires VERIFIED eligibility, so the
+    // fixture's competition and at least one active rule row must
+    // resolve for canFinalize to be true.
+    db.seed("fixt_fixtures", [
+      {
+        id: FIXTURE,
+        club_id: CLUB,
+        competition_id: "comp-1",
+        kickoff_at: "2026-03-01T15:00:00.000Z",
+        status: "scheduled",
+      },
+    ]);
+    db.seed("fixt_competitions", [
+      { id: "comp-1", club_id: CLUB, name: "League", status: "active" },
+    ]);
+    db.seed("comp_competition_rules", [
+      {
+        club_id: CLUB,
+        competition_id: "comp-1",
+        competition: "League",
+        rule_key: "max.squad.size",
+        rule_data: { size: 25 },
+        status: "active",
+      },
+    ]);
     const service = new SquadSelectionService(db);
     const player = await seedPlayer(db);
 

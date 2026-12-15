@@ -403,7 +403,13 @@ export class FakeSqlClient implements SqlClient {
           row.club_id === fixture.club_id &&
           row.id === fixture.competition_id,
       );
-      return this.ok([{ name: competition?.name ?? null }]);
+      return this.ok([
+        {
+          kickoff_at: fixture.kickoff_at ?? null,
+          competition_id: fixture.competition_id ?? null,
+          name: competition?.name ?? null,
+        },
+      ]);
     }
 
     // Generic projection for the shared eligibility sources:

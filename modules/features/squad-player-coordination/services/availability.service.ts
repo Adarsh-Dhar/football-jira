@@ -1,4 +1,4 @@
-import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import {
   SquadAvailabilityRepository,
@@ -22,6 +22,7 @@ import {
   paginatedResult,
   todayIso,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface SquadAvailabilityListQuery {
   status?: string;
@@ -121,66 +122,75 @@ export class SquadAvailabilityService {
       throw availabilityPlayerNotFound(input.playerId);
     }
 
-    const previous =
-      await this.availability.findCurrentForPlayerSource(
+    // Supersede + insert + outbox run in ONE transaction under the
+    // per-player eligibility lock, so a selection writer can never
+    // observe a half-updated availability state.
+    return withTransaction(this.db, async (tx) => {
+      const availability = new SquadAvailabilityRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [input.playerId]);
+
+      const previous =
+        await availability.findCurrentForPlayerSource(
+          clubId,
+          input.playerId,
+          input.sourceModule,
+        );
+
+      // Supersede BEFORE inserting: superseding afterwards would also
+      // supersede the record that was just created.
+      if (previous) {
+        await availability.supersedeCurrentForPlayerSource(
+          clubId,
+          input.playerId,
+          input.sourceModule,
+        );
+      }
+
+      const record = await availability.create({
         clubId,
-        input.playerId,
-        input.sourceModule,
+        playerId: input.playerId,
+        availabilityStatus: input.availabilityStatus,
+        sourceModule: input.sourceModule,
+        effectiveFrom: input.effectiveFrom ?? todayIso(),
+      });
+
+      const meta = domainEventMeta(
+        clubId,
+        actorId,
+        "availability",
+        record.id,
+        correlationId,
       );
 
-    // Supersede BEFORE inserting: superseding afterwards would also
-    // supersede the record that was just created.
-    if (previous) {
-      await this.availability.supersedeCurrentForPlayerSource(
-        clubId,
-        input.playerId,
-        input.sourceModule,
-      );
-    }
+      if (previous) {
+        await outbox.append(
+          createAvailabilityEvent(
+            "superseded",
+            {
+              availabilityId: previous.id,
+              playerId: input.playerId,
+              supersededBy: record.id,
+            },
+            {
+              ...meta,
+              aggregateId: previous.id,
+            },
+          ),
+        );
+      }
 
-    const record = await this.availability.create({
-      clubId,
-      playerId: input.playerId,
-      availabilityStatus: input.availabilityStatus,
-      sourceModule: input.sourceModule,
-      effectiveFrom: input.effectiveFrom ?? todayIso(),
-    });
-
-    const meta = domainEventMeta(
-      clubId,
-      actorId,
-      "availability",
-      record.id,
-      correlationId,
-    );
-    const outbox = new EventOutboxWriter(this.db);
-
-    if (previous) {
       await outbox.append(
         createAvailabilityEvent(
-          "superseded",
-          {
-            availabilityId: previous.id,
-            playerId: input.playerId,
-            supersededBy: record.id,
-          },
-          {
-            ...meta,
-            aggregateId: previous.id,
-          },
+          "recorded",
+          toSquadAvailability(record),
+          meta,
         ),
       );
-    }
 
-    await outbox.append(
-      createAvailabilityEvent(
-        "recorded",
-        toSquadAvailability(record),
-        meta,
-      ),
-    );
-
-    return toSquadAvailability(record);
+      return toSquadAvailability(record);
+    });
   }
 
   async update(
@@ -229,35 +239,42 @@ export class SquadAvailabilityService {
       }
     }
 
-    const updated = await this.availability.update(
-      clubId,
-      availabilityId,
-      {
-        availabilityStatus: fields.availabilityStatus,
-        sourceModule: fields.sourceModule,
-        effectiveFrom: fields.effectiveFrom,
-        status: fields.status,
-      },
-    );
-    if (!updated) {
-      throw availabilityNotFound(availabilityId);
-    }
+    return withTransaction(this.db, async (tx) => {
+      const availability = new SquadAvailabilityRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
 
-    await new EventOutboxWriter(this.db).append(
-      createAvailabilityEvent(
-        "updated",
-        { availabilityId, changes: Object.keys(fields) },
-        domainEventMeta(
-          clubId,
-          actorId,
-          "availability",
-          availabilityId,
-          correlationId,
+      await acquireEligibilityLocks(tx, clubId, [existing.player_id]);
+
+      const updated = await availability.update(
+        clubId,
+        availabilityId,
+        {
+          availabilityStatus: fields.availabilityStatus,
+          sourceModule: fields.sourceModule,
+          effectiveFrom: fields.effectiveFrom,
+          status: fields.status,
+        },
+      );
+      if (!updated) {
+        throw availabilityNotFound(availabilityId);
+      }
+
+      await outbox.append(
+        createAvailabilityEvent(
+          "updated",
+          { availabilityId, changes: Object.keys(fields) },
+          domainEventMeta(
+            clubId,
+            actorId,
+            "availability",
+            availabilityId,
+            correlationId,
+          ),
         ),
-      ),
-    );
+      );
 
-    return toSquadAvailability(updated);
+      return toSquadAvailability(updated);
+    });
   }
 }
 

@@ -11,6 +11,7 @@ export {
   permissionMatches,
   hasPermission,
   hasAllPermissions,
+  canDelegatePermissions,
 } from "./matcher.ts";
 export {
   CLUB_ROLE_NAMES,
@@ -24,4 +25,8 @@ export {
   filterConfidentialFields,
 } from "./field-policy.ts";
 export type { SensitiveFieldRule } from "./field-policy.ts";
-export { confidentialFieldFilter } from "./response-filter.ts";
+export {
+  confidentialFieldFilter,
+  confidentialFieldWriteGuard,
+  confidentialWriteCheck,
+} from "./response-filter.ts";

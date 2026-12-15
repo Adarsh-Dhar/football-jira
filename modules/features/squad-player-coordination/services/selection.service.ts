@@ -169,6 +169,7 @@ export class SquadSelectionService {
         fixtureId: input.fixtureId,
         playerId: input.playerId,
         selectionType: input.selectionType,
+        eligibilitySnapshot: result,
       });
 
       await outbox.append(
@@ -271,7 +272,11 @@ export class SquadSelectionService {
         existing.player_id,
         { fixtureId: existing.fixture_id },
       );
-      if (!result.eligible) {
+      // Final confirmation requires VERIFIED eligibility: a player
+      // whose mandatory checks could not be completed (unchecked
+      // sources, unresolved competition rules) must not be finally
+      // selected even when nothing has blocked them yet.
+      if (!result.canFinalize) {
         throw selectionPlayerUnavailable({
           selectionId,
           playerId: existing.player_id,
@@ -297,7 +302,7 @@ export class SquadSelectionService {
       const updated = await selections.update(
         clubId,
         selectionId,
-        { status: "confirmed" },
+        { status: "confirmed", eligibilitySnapshot: result },
       );
       if (!updated) {
         throw selectionNotFound(selectionId);

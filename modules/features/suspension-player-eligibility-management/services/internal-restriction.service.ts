@@ -19,6 +19,7 @@ import {
   nowIso,
   paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface InternalRestrictionListQuery {
   playerId?: string;
@@ -126,6 +127,7 @@ export class InternalRestrictionService {
     const restriction = await withTransaction(this.db, async (tx) => {
       const repo = new InternalRestrictionRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityLocks(tx, clubId, [input.playerId]);
       const row = await repo.create({
         clubId,
         playerId: input.playerId,
@@ -221,6 +223,10 @@ export class InternalRestrictionService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new InternalRestrictionRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityLocks(tx, clubId, [
+        existing.player_id,
+        fields.playerId,
+      ]);
       const row = await repo.update(clubId, restrictionId, {
         playerId: fields.playerId,
         restrictionType: fields.restrictionType,
@@ -287,6 +293,7 @@ export class InternalRestrictionService {
     const restriction = await withTransaction(this.db, async (tx) => {
       const repo = new InternalRestrictionRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityLocks(tx, clubId, [existing.player_id]);
       const row = await repo.update(clubId, restrictionId, {
         approvalStatus: "approved",
         reviewedBy: actorId ?? null,
@@ -338,6 +345,7 @@ export class InternalRestrictionService {
     const restriction = await withTransaction(this.db, async (tx) => {
       const repo = new InternalRestrictionRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityLocks(tx, clubId, [existing.player_id]);
       const row = await repo.update(clubId, restrictionId, {
         approvalStatus: "rejected",
         status: "lifted",

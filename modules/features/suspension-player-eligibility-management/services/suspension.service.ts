@@ -12,6 +12,7 @@ import {
   assertSquadPlayerExists,
   DomainReferenceError,
 } from "../../../shared/domain-references/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 import {
   SUSPENSION_STATUSES,
   SUSPENSION_STATUS_TRANSITIONS,
@@ -114,6 +115,9 @@ export class SuspensionService {
     const suspension = await withTransaction(this.db, async (tx) => {
       const repo = new SuspensionRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      // Serialise against selection writers: a suspension must not
+      // commit between an eligibility check and a team-sheet write.
+      await acquireEligibilityLocks(tx, clubId, [input.playerId]);
       const row = await repo.create({
         clubId,
         playerId: input.playerId,
@@ -210,6 +214,12 @@ export class SuspensionService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new SuspensionRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      // Lock every player whose eligibility this write can change:
+      // the current owner and, when reassigned, the new one.
+      await acquireEligibilityLocks(tx, clubId, [
+        existing.player_id,
+        fields.playerId,
+      ]);
       const row = await repo.update(clubId, suspensionId, {
         playerId: fields.playerId,
         competition: fields.competition,

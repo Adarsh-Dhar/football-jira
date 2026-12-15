@@ -8,6 +8,7 @@ export interface SquadSelectionRow {
   player_id: string;
   selection_type: string | null;
   status: string;
+  eligibility_snapshot: unknown;
   created_at: string | Date;
   updated_at: string | Date;
 }
@@ -37,6 +38,7 @@ export function toSquadSelection(row: SquadSelectionRow) {
     playerId: row.player_id,
     selectionType: row.selection_type ?? undefined,
     status: row.status,
+    eligibilitySnapshot: row.eligibility_snapshot ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -53,11 +55,12 @@ export class SquadSelectionRepository {
     playerId: string;
     selectionType?: string;
     status?: string;
+    eligibilitySnapshot?: unknown;
   }): Promise<SquadSelectionRow> {
     const result = await this.db.query<SquadSelectionRow>(
       `INSERT INTO squad_selections
-         (club_id, fixture_id, player_id, selection_type, status)
-       VALUES ($1, $2, $3, $4, COALESCE($5, 'proposed'))
+         (club_id, fixture_id, player_id, selection_type, status, eligibility_snapshot)
+       VALUES ($1, $2, $3, $4, COALESCE($5, 'proposed'), $6)
        RETURNING *`,
       [
         input.clubId,
@@ -65,6 +68,7 @@ export class SquadSelectionRepository {
         input.playerId,
         input.selectionType ?? null,
         input.status ?? null,
+        input.eligibilitySnapshot ?? null,
       ],
     );
 
@@ -155,6 +159,7 @@ export class SquadSelectionRepository {
     fields: {
       selectionType?: string | null;
       status?: string;
+      eligibilitySnapshot?: unknown;
     },
   ): Promise<SquadSelectionRow | null> {
     const sets: string[] = [];
@@ -170,6 +175,9 @@ export class SquadSelectionRepository {
     }
     if (fields.status !== undefined) {
       push("status", fields.status);
+    }
+    if (fields.eligibilitySnapshot !== undefined) {
+      push("eligibility_snapshot", fields.eligibilitySnapshot);
     }
 
     if (sets.length === 0) {

@@ -16,24 +16,47 @@
 //      injury in modified training with no clearance is a warning
 //      (managed availability), never a silent pass.
 //   5. Competition registration read DIRECTLY from ctr_registrations
-//      for the fixture's competition: 'registered' passes,
+//      for the fixture's competition: the CURRENT record (latest by
+//      effective date) decides - an old 'rejected' row can never
+//      override a newer 'registered' one. 'registered' passes,
 //      'rejected' blocks, 'pending'/'submitted' warns, and a missing
 //      registration blocks only when an active competition rule
 //      requires it.
-//   6. Playing entitlement read DIRECTLY from ctr_contracts: an
-//      active contract covering today passes; expired/draft-only
-//      contracts warn, or block when a competition rule requires a
-//      contract. Players are NOT assumed to need a contract in every
-//      competition - the rules decide.
-//   7. Work permits read DIRECTLY from ctr_work_permits: 'granted'
-//      and unexpired passes; 'refused'/expired blocks; 'pending'
-//      warns; missing blocks only when a rule requires a permit.
+//   6. Playing entitlement read DIRECTLY from ctr_contracts: the
+//      contract that is 'active' AND covers the FIXTURE date passes;
+//      expired/draft-only contracts warn, or block when a competition
+//      rule requires a contract. Players are NOT assumed to need a
+//      contract in every competition - the rules decide.
+//   7. Work permits read DIRECTLY from ctr_work_permits: per permit
+//      type the CURRENT record (latest by effective date) decides -
+//      an old 'refused' permit can never override a newer 'granted'
+//      one. 'granted' and unexpired passes; 'refused'/expired blocks;
+//      'pending' warns; missing blocks only when a rule requires a
+//      permit.
 //
-// Competition requirements come from comp_competition_rules: an
-// ACTIVE rule with rule_key 'requires.player_registration',
-// 'requires.player_contract' or 'requires.work_permit' makes that
-// check mandatory for the competition. rule_data may carry
-// { "required": false } to explicitly waive a check.
+// Competition requirements come from comp_competition_rules resolved
+// by competition ID first (falling back to the display name for
+// legacy rows): an ACTIVE rule with rule_key
+// 'requires.player_registration', 'requires.player_contract' or
+// 'requires.work_permit' makes that check mandatory for the
+// competition. rule_data may carry { "required": false } to
+// explicitly waive a check - but a competition with NO resolvable
+// rule data leaves the requirement UNVERIFIED, never silently
+// waived.
+//
+// Every entitlement check is evaluated against the FIXTURE's
+// scheduled date (fixt_fixtures.kickoff_at), never "today": a
+// contract or permit that is valid on evaluation day but expires
+// before kickoff must not pass, and one that starts before kickoff
+// must not fail early.
+//
+// Result semantics:
+//   eligible     - no blockers (the player MAY be selected)
+//   verified     - every mandatory check could actually be evaluated
+//                  (unchecked is empty); incomplete verification is
+//                  NOT the same as passing
+//   canFinalize  - verified && eligible; required before a player
+//                  may be finally selected or approved
 //
 // Data sources that cannot be read (e.g. a module table that has
 // not been migrated yet) are reported in `unchecked` so callers and
@@ -52,20 +75,34 @@ export interface EligibilityReason {
 
 export interface MatchdayEligibility {
   playerId: string;
+  /** No blockers - the player may be selected/drafted. */
   eligible: boolean;
+  /** Every mandatory verification completed (unchecked is empty). */
+  verified: boolean;
+  /** verified && eligible - required for FINAL selection. */
+  canFinalize: boolean;
   blockers: EligibilityReason[];
   warnings: EligibilityReason[];
   unchecked: string[];
+  /** Fixture's scheduled date (YYYY-MM-DD); null without a fixture. */
+  fixtureDate: string | null;
+  /** fixt_competitions.id the evaluation was scoped to, if known. */
+  competitionId: string | null;
   evaluatedAt: string;
 }
 
 export interface MatchdayEligibilityContext {
-  /** fixt_fixtures.id - resolves the competition automatically. */
+  /** fixt_fixtures.id - resolves fixture date + competition. */
   fixtureId?: string;
   /** fixt_competitions.id - alternative to fixtureId. */
   competitionId?: string;
   /** Competition display name - used when no id is available. */
   competition?: string;
+  /**
+   * Explicit fixture date (YYYY-MM-DD) for callers that already
+   * resolved it. Normally the checker reads fixt_fixtures itself.
+   */
+  fixtureDate?: string;
 }
 
 export interface MatchdayEligibilityChecker {
@@ -95,21 +132,39 @@ interface InjuryRow {
 interface RegistrationRow {
   status: string;
   competition: string | null;
+  competition_id?: string | null;
+  effective_from?: string | null;
+  created_at?: string | Date | null;
+  updated_at?: string | Date | null;
 }
 interface ContractRow {
   status: string;
   starts_on: string | null;
   expires_on: string | null;
+  created_at?: string | Date | null;
+  updated_at?: string | Date | null;
 }
 interface WorkPermitRow {
   status: string;
+  permit_type?: string | null;
+  jurisdiction?: string | null;
   expires_on: string | null;
+  effective_from?: string | null;
+  created_at?: string | Date | null;
+  updated_at?: string | Date | null;
 }
 interface RuleRow {
+  competition: string;
+  competition_id?: string | null;
   rule_key: string;
   rule_data: unknown;
 }
-interface FixtureCompetitionRow {
+interface FixtureResolutionRow {
+  fixture_date: string | null;
+  competition_id: string | null;
+  competition_name: string | null;
+}
+interface CompetitionNameRow {
   name: string | null;
 }
 
@@ -120,12 +175,67 @@ function isUndefinedTable(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === UNDEFINED_TABLE;
 }
 
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** Normalise a date-ish value to YYYY-MM-DD for comparisons. */
+function dateOnly(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) {
+    return value.toISOString().slice(0, 10);
+  }
+  const s = String(value);
+  return s.length >= 10 ? s.slice(0, 10) : s;
+}
+
+/**
+ * Effective date used to decide which record is CURRENT: the
+ * explicit effective_from when present, else the record's creation
+ * date. Rows without either sort oldest.
+ */
+function effectiveDate(row: {
+  effective_from?: string | null;
+  created_at?: string | Date | null;
+}): string {
+  return (
+    dateOnly(row.effective_from) ??
+    dateOnly(row.created_at) ??
+    ""
+  );
+}
+
+/** Latest record wins; ties break on updated_at then stable order. */
+function compareCurrentRecords(
+  a: {
+    effective_from?: string | null;
+    created_at?: string | Date | null;
+    updated_at?: string | Date | null;
+  },
+  b: {
+    effective_from?: string | null;
+    created_at?: string | Date | null;
+    updated_at?: string | Date | null;
+  },
+): number {
+  const byEffective = effectiveDate(b).localeCompare(effectiveDate(a));
+  if (byEffective !== 0) return byEffective;
+  const au = dateOnly(a.updated_at) ?? "";
+  const bu = dateOnly(b.updated_at) ?? "";
+  if (au !== bu) return bu.localeCompare(au);
+  const ac = dateOnly(a.created_at) ?? "";
+  const bc = dateOnly(b.created_at) ?? "";
+  return bc.localeCompare(ac);
+}
+
 /**
  * Serialises eligibility check-and-write per player. Restriction
  * writers (injury, suspension, availability, contracts) should take
  * the same lock inside their write transaction so a player cannot
  * become ineligible between evaluation and the selection update.
  * pg_advisory_xact_lock is transaction-scoped and needs no schema.
+ * Writers affecting MANY players at once (e.g. competition-rule
+ * changes) take the club-scoped form so ordering stays consistent.
  */
 export async function acquireEligibilityLock(
   tx: SqlClient,
@@ -136,6 +246,44 @@ export async function acquireEligibilityLock(
     `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
     [`eligibility:${clubId}:${playerId}`],
   );
+}
+
+/**
+ * Club-wide eligibility lock for changes that affect every player
+ * in a competition (rule changes). Selection writers lock per
+ * player, so this key must be acquired BEFORE any per-player lock
+ * to keep a single global ordering and avoid deadlocks.
+ */
+export async function acquireEligibilityClubLock(
+  tx: SqlClient,
+  clubId: string,
+): Promise<void> {
+  await tx.query(
+    `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+    [`eligibility:${clubId}:*`],
+  );
+}
+
+/**
+ * Lock several players in one transaction. Ids are de-duplicated
+ * and sorted so two writers touching the same pair of players
+ * always acquire the locks in the same order (deadlock-safe).
+ * Null/undefined ids are ignored - records not (yet) linked to a
+ * player have no eligibility to protect.
+ */
+export async function acquireEligibilityLocks(
+  tx: SqlClient,
+  clubId: string,
+  playerIds: readonly (string | null | undefined)[],
+): Promise<void> {
+  const unique = [
+    ...new Set(
+      playerIds.filter((id): id is string => typeof id === "string" && id.length > 0),
+    ),
+  ].sort();
+  for (const playerId of unique) {
+    await acquireEligibilityLock(tx, clubId, playerId);
+  }
 }
 
 const REQUIREMENT_RULES: Record<string, string> = {
@@ -150,75 +298,134 @@ export class DbMatchdayEligibilityChecker
   constructor(private readonly db: SqlClient) {}
 
   /**
-   * Resolve the competition display name for the evaluation
-   * context. Returns null when no competition is known; callers
-   * still get squad/medical/suspension checks either way.
+   * Resolve the fixture's scheduled date and competition identity.
+   * Returns nulls (and reports via `problems`) when the fixture or
+   * competition cannot be resolved - callers must treat that as
+   * UNVERIFIED, not as "no requirements".
    */
-  private async resolveCompetition(
+  private async resolveFixture(
     clubId: string,
     context?: MatchdayEligibilityContext,
-  ): Promise<string | null> {
-    if (!context) return null;
-    if (context.competition) return context.competition;
+  ): Promise<{
+    fixtureDate: string | null;
+    competitionId: string | null;
+    competitionName: string | null;
+    problems: string[];
+  }> {
+    const problems: string[] = [];
+    let fixtureDate: string | null = context?.fixtureDate ?? null;
+    let competitionId = context?.competitionId ?? null;
+    let competitionName = context?.competition ?? null;
 
     try {
-      if (context.fixtureId) {
-        const r = await this.db.query<FixtureCompetitionRow>(
-          `SELECT c.name
+      if (context?.fixtureId) {
+        const r = await this.db.query<{
+          kickoff_at: string | Date | null;
+          competition_id: string | null;
+          name: string | null;
+        }>(
+          `SELECT f.kickoff_at,
+                  f.competition_id,
+                  c.name
            FROM fixt_fixtures f
            LEFT JOIN fixt_competitions c
              ON c.club_id = f.club_id AND c.id = f.competition_id
            WHERE f.club_id = $1 AND f.id = $2`,
           [clubId, context.fixtureId],
         );
-        return r.rows[0]?.name ?? null;
+        const row = r.rows[0];
+        if (!row) {
+          problems.push("fixture");
+        } else {
+          fixtureDate =
+            dateOnly(row.kickoff_at) ?? fixtureDate;
+          competitionId = competitionId ?? row.competition_id;
+          competitionName = competitionName ?? row.name;
+        }
       }
-      if (context.competitionId) {
-        const r = await this.db.query<FixtureCompetitionRow>(
+      if (competitionId && !competitionName) {
+        const r = await this.db.query<CompetitionNameRow>(
           `SELECT name FROM fixt_competitions
            WHERE club_id = $1 AND id = $2`,
-          [clubId, context.competitionId],
+          [clubId, competitionId],
         );
-        return r.rows[0]?.name ?? null;
+        const row = r.rows[0];
+        if (!row) {
+          problems.push("competition");
+        } else {
+          competitionName = row.name;
+        }
       }
     } catch (error) {
       if (!isUndefinedTable(error)) throw error;
+      problems.push("fixture");
     }
-    return null;
+
+    return {
+      fixtureDate,
+      competitionId,
+      competitionName,
+      problems,
+    };
   }
 
   /**
    * Which entitlement checks the competition's ACTIVE rules make
-   * mandatory. A rule counts as requiring the check unless its
-   * rule_data explicitly says { "required": false }.
+   * mandatory. Rules are matched by competition ID first and by
+   * display name for legacy rows that predate the id column.
+   *
+   * Returns the required-check set plus `rulesResolved`: false when
+   * the rules table cannot be read at all, or when the competition
+   * has NO active rules - in both cases the requirements are
+   * UNVERIFIED rather than implicitly waived.
    */
   private async requiredChecks(
     clubId: string,
-    competition: string | null,
-  ): Promise<Set<string>> {
+    competitionId: string | null,
+    competitionName: string | null,
+  ): Promise<{ required: Set<string>; rulesResolved: boolean }> {
     const required = new Set<string>();
-    if (!competition) return required;
+    if (!competitionId && !competitionName) {
+      return { required, rulesResolved: false };
+    }
+    let rows: RuleRow[];
     try {
       const r = await this.db.query<RuleRow>(
-        `SELECT rule_key, rule_data
+        `SELECT competition, competition_id, rule_key, rule_data
          FROM comp_competition_rules
-         WHERE club_id = $1 AND competition = $2 AND status = 'active'`,
-        [clubId, competition],
+         WHERE club_id = $1 AND status = 'active'`,
+        [clubId],
       );
-      for (const row of r.rows) {
-        const check = REQUIREMENT_RULES[row.rule_key];
-        if (!check) continue;
-        const data = row.rule_data as { required?: boolean } | null;
-        if (data && data.required === false) continue;
-        required.add(check);
-      }
+      rows = r.rows;
     } catch (error) {
       if (!isUndefinedTable(error)) throw error;
-      // Rules table missing: treat nothing as mandatory rather
-      // than blocking every player; `unchecked` still reports it.
-      required.add("__rules_unavailable__");
+      return { required, rulesResolved: false };
     }
-    return required;
+
+    const applicable = rows.filter((row) => {
+      if (competitionId && row.competition_id === competitionId) {
+        return true;
+      }
+      return (
+        competitionName !== null &&
+        row.competition === competitionName
+      );
+    });
+
+    if (applicable.length === 0) {
+      // No active rule rows for this competition: we cannot tell
+      // whether registration/contract/permit are required.
+      return { required, rulesResolved: false };
+    }
+
+    for (const row of applicable) {
+      const check = REQUIREMENT_RULES[row.rule_key];
+      if (!check) continue;
+      const data = row.rule_data as { required?: boolean } | null;
+      if (data && data.required === false) continue;
+      required.add(check);
+    }
+    return { required, rulesResolved: true };
   }
 
   async evaluate(
@@ -232,11 +439,40 @@ export class DbMatchdayEligibilityChecker
     const add = (reason: EligibilityReason) =>
       (reason.severity === "blocker" ? blockers : warnings).push(reason);
 
-    const competition = await this.resolveCompetition(clubId, context);
-    const required = await this.requiredChecks(clubId, competition);
-    if (required.has("__rules_unavailable__")) {
+    const fixture = await this.resolveFixture(clubId, context);
+    for (const problem of fixture.problems) {
+      unchecked.push(problem);
+    }
+    // The date entitlement checks run against: the fixture's
+    // scheduled date when known, else today (documented fallback -
+    // callers evaluating a real fixture always pass fixtureId).
+    const knownFixtureDate =
+      fixture.fixtureDate ?? context?.fixtureDate ?? null;
+    const fixtureDate = knownFixtureDate ?? todayIso();
+    const competitionId = fixture.competitionId;
+    const competitionName = fixture.competitionName;
+
+    const { required, rulesResolved } = await this.requiredChecks(
+      clubId,
+      competitionId,
+      competitionName,
+    );
+    // Competition-scoped verification is only "unchecked" when the
+    // caller actually scoped the evaluation to a fixture or
+    // competition. Context-free evaluations (e.g. squad overviews)
+    // have no mandatory competition requirements to verify, so an
+    // absent competition is not an incomplete verification there.
+    const competitionScoped =
+      context?.fixtureId !== undefined ||
+      context?.competitionId !== undefined ||
+      context?.competition !== undefined ||
+      competitionId !== null ||
+      competitionName !== null;
+    if (!rulesResolved && competitionScoped) {
       unchecked.push("competition_rules");
-      required.delete("__rules_unavailable__");
+    }
+    if (!competitionId && !competitionName && competitionScoped) {
+      unchecked.push("competition");
     }
 
     const [player, availability, suspensions, injuries] =
@@ -343,12 +579,15 @@ export class DbMatchdayEligibilityChecker
     // --- Entitlement checks: registration, contract, work permit ---
     // Each is evaluated only when its source table is readable;
     // a missing table lands in `unchecked`, never silently passes.
+    // All date comparisons use the FIXTURE date, not today.
 
-    if (competition) {
+    const hasCompetition = competitionId !== null || competitionName !== null;
+
+    if (hasCompetition) {
       let registrations: RegistrationRow[] | null = null;
       try {
         const r = await this.db.query<RegistrationRow>(
-          `SELECT status, competition FROM ctr_registrations
+          `SELECT * FROM ctr_registrations
            WHERE club_id = $1 AND player_id = $2`,
           [clubId, playerId],
         );
@@ -359,51 +598,56 @@ export class DbMatchdayEligibilityChecker
       }
 
       if (registrations) {
-        const forCompetition = registrations.filter(
-          (row) =>
-            !row.competition ||
-            row.competition === competition ||
-            row.competition === "all",
-        );
-        const rejected = forCompetition.find(
-          (row) => row.status === "rejected",
-        );
-        const registered = forCompetition.find(
-          (row) => row.status === "registered",
-        );
-        const pending = forCompetition.find(
-          (row) => row.status === "pending" || row.status === "submitted",
-        );
+        // Only rows applicable to THIS competition count; among
+        // them the CURRENT record (latest effective date) decides,
+        // so an old rejection can never mask a newer approval.
+        const forCompetition = registrations
+          .filter(
+            (row) =>
+              (competitionId !== null &&
+                row.competition_id === competitionId) ||
+              (competitionName !== null &&
+                row.competition === competitionName) ||
+              row.competition === null ||
+              row.competition === "all",
+          )
+          .sort(compareCurrentRecords);
+        const current = forCompetition[0];
 
-        if (rejected) {
+        if (!current) {
+          if (required.has("registration")) {
+            add({
+              code: "REGISTRATION_MISSING",
+              severity: "blocker",
+              source: "contracts",
+              message: `No approved registration on file for ${competitionName ?? "this competition"}, which requires one.`,
+            });
+          } else if (registrations.length === 0) {
+            add({
+              code: "REGISTRATION_UNVERIFIED",
+              severity: "warning",
+              source: "contracts",
+              message: `No registration records on file for this player; verify ${competitionName ?? "competition"} eligibility administratively.`,
+            });
+          }
+        } else if (current.status === "rejected") {
           add({
             code: "REGISTRATION_REJECTED",
             severity: "blocker",
             source: "contracts",
-            message: `Registration for ${competition} was rejected.`,
+            message: `Registration for ${competitionName ?? "this competition"} was rejected.`,
           });
-        } else if (registered) {
+        } else if (current.status === "registered") {
           // Registered for this competition: satisfied.
-        } else if (pending) {
+        } else if (
+          current.status === "pending" ||
+          current.status === "submitted"
+        ) {
           add({
             code: "REGISTRATION_PENDING",
             severity: "warning",
             source: "contracts",
-            message: `Registration for ${competition} is ${pending.status}; confirm before matchday.`,
-          });
-        } else if (required.has("registration")) {
-          add({
-            code: "REGISTRATION_MISSING",
-            severity: "blocker",
-            source: "contracts",
-            message: `No approved registration on file for ${competition}, which requires one.`,
-          });
-        } else if (forCompetition.length === 0 && registrations.length === 0) {
-          add({
-            code: "REGISTRATION_UNVERIFIED",
-            severity: "warning",
-            source: "contracts",
-            message: `No registration records on file for this player; verify ${competition} eligibility administratively.`,
+            message: `Registration for ${competitionName ?? "this competition"} is ${current.status}; confirm before matchday.`,
           });
         }
       }
@@ -412,8 +656,7 @@ export class DbMatchdayEligibilityChecker
     let contracts: ContractRow[] | null = null;
     try {
       const r = await this.db.query<ContractRow>(
-        `SELECT status, starts_on::text, expires_on::text
-         FROM ctr_contracts
+        `SELECT * FROM ctr_contracts
          WHERE club_id = $1 AND player_id = $2`,
         [clubId, playerId],
       );
@@ -424,17 +667,25 @@ export class DbMatchdayEligibilityChecker
     }
 
     if (contracts) {
-      const today = new Date().toISOString().slice(0, 10);
-      const active = contracts.find(
-        (row) =>
-          row.status === "active" &&
-          (!row.starts_on || row.starts_on <= today) &&
-          (!row.expires_on || row.expires_on >= today),
-      );
+      // The contract that covers the FIXTURE date wins; among
+      // several candidates the most recently updated is current.
+      const covering = contracts
+        .filter(
+          (row) =>
+            row.status === "active" &&
+            (!row.starts_on ||
+              dateOnly(row.starts_on)! <= fixtureDate) &&
+            (!row.expires_on ||
+              dateOnly(row.expires_on)! >= fixtureDate),
+        )
+        .sort(compareCurrentRecords);
+      const active = covering[0];
+
       const lapsed = contracts.find(
         (row) =>
           row.status === "expired" ||
-          (row.expires_on !== null && row.expires_on < today),
+          (row.expires_on !== null &&
+            dateOnly(row.expires_on)! < fixtureDate),
       );
       if (!active) {
         if (required.has("contract")) {
@@ -442,17 +693,16 @@ export class DbMatchdayEligibilityChecker
             code: "CONTRACT_REQUIRED",
             severity: "blocker",
             source: "contracts",
-            message:
-              "This competition requires an active playing contract and none covers today's date.",
+            message: `This competition requires an active playing contract covering ${fixtureDate} and none does.`,
           });
         } else if (lapsed) {
           add({
             code: "CONTRACT_LAPSED",
             severity: "warning",
             source: "contracts",
-            message: "The player's contract has expired or lapsed; verify entitlement administratively.",
+            message: `The player's contract has expired or does not cover ${fixtureDate}; verify entitlement administratively.`,
           });
-        } else if (contracts.length === 0 && competition) {
+        } else if (contracts.length === 0 && hasCompetition) {
           // "No records on file" is only meaningful relative to a
           // competition's requirements; without one it is noise.
           add({
@@ -466,7 +716,7 @@ export class DbMatchdayEligibilityChecker
             code: "CONTRACT_NOT_ACTIVE",
             severity: "warning",
             source: "contracts",
-            message: "No contract is currently active for this player.",
+            message: `No contract is active and covers ${fixtureDate} for this player.`,
           });
         }
       }
@@ -475,8 +725,7 @@ export class DbMatchdayEligibilityChecker
     let permits: WorkPermitRow[] | null = null;
     try {
       const r = await this.db.query<WorkPermitRow>(
-        `SELECT status, expires_on::text
-         FROM ctr_work_permits
+        `SELECT * FROM ctr_work_permits
          WHERE club_id = $1 AND player_id = $2`,
         [clubId, playerId],
       );
@@ -489,34 +738,57 @@ export class DbMatchdayEligibilityChecker
     }
 
     if (permits) {
-      const today = new Date().toISOString().slice(0, 10);
-      const granted = permits.find(
+      // Resolve the CURRENT record per permit type (and jurisdiction
+      // when present): an old refusal can never mask a newer grant.
+      const byType = new Map<string, WorkPermitRow[]>();
+      for (const row of permits) {
+        const key = [
+          row.permit_type ?? "default",
+          row.jurisdiction ?? "",
+        ].join("|");
+        const list = byType.get(key) ?? [];
+        list.push(row);
+        byType.set(key, list);
+      }
+      const currentPermits = [...byType.values()].map(
+        (rows) => [...rows].sort(compareCurrentRecords)[0]!,
+      );
+
+      const valid = currentPermits.find(
         (row) =>
           row.status === "granted" &&
-          (!row.expires_on || row.expires_on >= today),
+          (!row.expires_on ||
+            dateOnly(row.expires_on)! >= fixtureDate),
       );
-      const refused = permits.find((row) => row.status === "refused");
-      const expired = permits.find(
-        (row) =>
-          row.status === "expired" ||
-          (row.expires_on !== null && row.expires_on < today),
-      );
-      const pending = permits.find((row) => row.status === "pending");
+      if (!valid) {
+        // No currently-valid grant: judge by the NEWEST current
+        // record overall so stale refusals cannot linger.
+        const newest = [...currentPermits].sort(
+          compareCurrentRecords,
+        )[0];
+        const refusedOrExpired = newest && (
+          newest.status === "refused" ||
+          newest.status === "expired" ||
+          (newest.expires_on !== null &&
+            dateOnly(newest.expires_on)! < fixtureDate)
+        );
+        const pending = currentPermits.some(
+          (row) => row.status === "pending",
+        );
 
-      if (refused || expired) {
-        add({
-          code: "WORK_PERMIT_INVALID",
-          severity: "blocker",
-          source: "contracts",
-          message: "A work permit for this player was refused or has expired.",
-        });
-      } else if (!granted) {
-        if (required.has("work_permit")) {
+        if (refusedOrExpired) {
+          add({
+            code: "WORK_PERMIT_INVALID",
+            severity: "blocker",
+            source: "contracts",
+            message: `The player's current work permit record is '${newest!.status}'${newest!.expires_on ? ` (expired ${dateOnly(newest!.expires_on)})` : ""}.`,
+          });
+        } else if (required.has("work_permit")) {
           add({
             code: "WORK_PERMIT_REQUIRED",
             severity: "blocker",
             source: "contracts",
-            message: "This competition requires a valid work permit and none is on file.",
+            message: `This competition requires a valid work permit covering ${fixtureDate} and none is on file.`,
           });
         } else if (pending) {
           add({
@@ -525,16 +797,30 @@ export class DbMatchdayEligibilityChecker
             source: "contracts",
             message: "A work permit application is pending; confirm before matchday.",
           });
+        } else if (permits.length > 0) {
+          add({
+            code: "WORK_PERMIT_NOT_VALID",
+            severity: "warning",
+            source: "contracts",
+            message: `No work permit is granted and valid for ${fixtureDate}.`,
+          });
         }
       }
     }
 
+    const eligible = blockers.length === 0;
+    const verified = unchecked.length === 0;
+
     return {
       playerId,
-      eligible: blockers.length === 0,
+      eligible,
+      verified,
+      canFinalize: verified && eligible,
       blockers,
       warnings,
       unchecked,
+      fixtureDate: knownFixtureDate,
+      competitionId,
       evaluatedAt: new Date().toISOString(),
     };
   }

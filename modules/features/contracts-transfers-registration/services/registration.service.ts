@@ -18,6 +18,7 @@ import {
   isValidTransition,
   paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface RegistrationListQuery {
   status?: string;
@@ -93,6 +94,7 @@ export class RegistrationService {
     const registration = await withTransaction(this.db, async (tx) => {
       const repo = new RegistrationRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      await acquireEligibilityLocks(tx, clubId, [input.playerId]);
       const row = await repo.create({
         clubId,
         title: input.title,
@@ -147,6 +149,11 @@ export class RegistrationService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new RegistrationRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [
+        existing.player_id,
+        fields.playerId,
+      ]);
 
       const row = await repo.update(clubId, registrationId, {
         title: fields.title,
@@ -222,6 +229,8 @@ export class RegistrationService {
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new RegistrationRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [existing.player_id]);
 
       const row = await repo.update(clubId, registrationId, {
         status: "submitted",

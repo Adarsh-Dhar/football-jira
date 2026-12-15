@@ -1,4 +1,4 @@
-import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import {
   AvailabilityRepository,
@@ -19,6 +19,7 @@ import {
   domainEventMeta,
   paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface AvailabilityListQuery {
   status?: string;
@@ -79,24 +80,32 @@ export class AvailabilityService {
     if (!AVAILABILITY_STATUSES.includes(input.availabilityStatus as never)) {
       throw availabilityInvalidStatus({ availabilityStatus: input.availabilityStatus });
     }
-    await this.availabilities.supersedeCurrentForPlayer(clubId, input.playerId);
-    const availability = await this.availabilities.create({
-      clubId,
-      playerId: input.playerId,
-      availabilityStatus: input.availabilityStatus,
-      effectiveFrom: input.effectiveFrom,
-      expectedReturnOn: input.expectedReturnOn
-    });
+    // Supersede + insert + outbox share one transaction under the
+    // per-player eligibility lock.
+    return withTransaction(this.db, async (tx) => {
+      const availabilities = new AvailabilityRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
 
-    const outbox = new EventOutboxWriter(this.db);
-    const meta = domainEventMeta(clubId, actorId, "availability", availability.id, correlationId);
-    await outbox.append(
-      createAvailabilityEvent("created", toAvailability(availability), meta),
-    );
-    await outbox.append(
-      createAvailabilityEvent("changed", toAvailability(availability), meta),
-    );
-    return toAvailability(availability);
+      await acquireEligibilityLocks(tx, clubId, [input.playerId]);
+
+      await availabilities.supersedeCurrentForPlayer(clubId, input.playerId);
+      const availability = await availabilities.create({
+        clubId,
+        playerId: input.playerId,
+        availabilityStatus: input.availabilityStatus,
+        effectiveFrom: input.effectiveFrom,
+        expectedReturnOn: input.expectedReturnOn
+      });
+
+      const meta = domainEventMeta(clubId, actorId, "availability", availability.id, correlationId);
+      await outbox.append(
+        createAvailabilityEvent("created", toAvailability(availability), meta),
+      );
+      await outbox.append(
+        createAvailabilityEvent("changed", toAvailability(availability), meta),
+      );
+      return toAvailability(availability);
+    });
   }
 
   async update(
@@ -134,41 +143,50 @@ export class AvailabilityService {
         (fields.status === undefined && false)) {
       // no-op handled below
     }
-    const updated = await this.availabilities.update(clubId, availabilityId, {
-      playerId: fields.playerId,
-      availabilityStatus: fields.availabilityStatus,
-      effectiveFrom: fields.effectiveFrom,
-      expectedReturnOn: fields.expectedReturnOn,
-      status: fields.status
+    return withTransaction(this.db, async (tx) => {
+      const availabilities = new AvailabilityRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [
+        existing.player_id,
+        fields.playerId,
+      ]);
+
+      const updated = await availabilities.update(clubId, availabilityId, {
+        playerId: fields.playerId,
+        availabilityStatus: fields.availabilityStatus,
+        effectiveFrom: fields.effectiveFrom,
+        expectedReturnOn: fields.expectedReturnOn,
+        status: fields.status
+      });
+      if (!updated) {
+        throw availabilityNotFound(availabilityId);
+      }
+
+      const meta = domainEventMeta(clubId, actorId, "availability", availabilityId, correlationId);
+      const changedAvailability =
+        fields.availabilityStatus !== undefined &&
+        fields.availabilityStatus !== existing.availability_status;
+
+      if (fields.status === "superseded" && existing.status !== "superseded") {
+        await outbox.append(
+          createAvailabilityEvent("superseded", toAvailability(updated), meta),
+        );
+      } else if (changedAvailability) {
+        await outbox.append(
+          createAvailabilityEvent("changed", toAvailability(updated), meta),
+        );
+        await outbox.append(
+          createAvailabilityEvent("updated", { availabilityId, changes: Object.keys(fields) }, meta),
+        );
+      } else {
+        await outbox.append(
+          createAvailabilityEvent("updated", { availabilityId, changes: Object.keys(fields) }, meta),
+        );
+      }
+
+      return toAvailability(updated);
     });
-    if (!updated) {
-      throw availabilityNotFound(availabilityId);
-    }
-
-    const meta = domainEventMeta(clubId, actorId, "availability", availabilityId, correlationId);
-    const outbox = new EventOutboxWriter(this.db);
-    const changedAvailability =
-      fields.availabilityStatus !== undefined &&
-      fields.availabilityStatus !== existing.availability_status;
-
-    if (fields.status === "superseded" && existing.status !== "superseded") {
-      await outbox.append(
-        createAvailabilityEvent("superseded", toAvailability(updated), meta),
-      );
-    } else if (changedAvailability) {
-      await outbox.append(
-        createAvailabilityEvent("changed", toAvailability(updated), meta),
-      );
-      await outbox.append(
-        createAvailabilityEvent("updated", { availabilityId, changes: Object.keys(fields) }, meta),
-      );
-    } else {
-      await outbox.append(
-        createAvailabilityEvent("updated", { availabilityId, changes: Object.keys(fields) }, meta),
-      );
-    }
-
-    return toAvailability(updated);
   }
 
 }

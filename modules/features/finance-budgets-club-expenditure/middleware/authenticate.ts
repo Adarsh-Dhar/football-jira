@@ -6,6 +6,8 @@ import type {
 
 import { HttpError } from "../errors/app-error.ts";
 
+import { confidentialWriteCheck } from "../../../shared/permissions/index.ts";
+
 /**
  * Identity attached to the request after authentication.
  * Populated by the configured TokenVerifier - never
@@ -32,6 +34,8 @@ declare module "express-serve-static-core" {
 export interface TokenVerifier {
   verify(token: string): Promise<AuthPrincipal | null>;
 }
+
+const CONFIDENTIAL_DOMAIN = "fin";
 
 let verifier: TokenVerifier | null = null;
 
@@ -69,7 +73,7 @@ function extractBearerToken(
 export function authenticate() {
   return async (
     req: Request,
-    _res: Response,
+    res: Response,
     next: NextFunction,
   ): Promise<void> => {
     try {
@@ -98,6 +102,14 @@ export function authenticate() {
       }
 
       req.auth = principal;
+
+      // Field-level confidentiality: reject writes that touch
+      // registered sensitive fields without the matching
+      // restricted permission. Runs here because every domain
+      // router applies authenticate() before its handlers.
+      if (!confidentialWriteCheck(CONFIDENTIAL_DOMAIN, req, res)) {
+        return;
+      }
       req.requestId =
         (req.headers["x-request-id"] as string | undefined) ??
         crypto.randomUUID();

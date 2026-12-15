@@ -12,5 +12,6 @@ import { migration as m10 } from "./011_create_comp_audit_logs.ts";
 import { migration as m11 } from "./012_create_comp_event_outbox.ts";
 
 import { migration as m13 } from "./013_extend_comp_event_outbox.ts";
+import { migration as m14 } from "./014_comp_rule_competition_id.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m13];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m13, m14];

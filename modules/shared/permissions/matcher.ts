@@ -15,6 +15,18 @@ export function permissionMatches(
   if (granted === "*" || granted === required) {
     return true;
   }
+  // Confidential classes ("<domain>.restricted.<class>.<action>")
+  // are never unlocked by a broad domain wildcard: "medical.*"
+  // must not imply "medical.restricted.clinical.read". A grant
+  // only reaches a restricted permission when it names the
+  // "restricted" segment itself (exact string or a wildcard
+  // like "medical.restricted.*") or is the superuser "*".
+  if (
+    required.includes(".restricted.") &&
+    !granted.includes("restricted")
+  ) {
+    return false;
+  }
   if (!granted.endsWith("*")) {
     return false;
   }
@@ -39,4 +51,25 @@ export function hasAllPermissions(
   required: readonly string[],
 ): boolean {
   return required.every((r) => hasPermission(granted, r));
+}
+
+/**
+ * Delegation check for membership administration: a grantor may only
+ * hand out permissions they effectively hold themselves. Pass the
+ * grantor's EFFECTIVE permissions (role defaults union explicit
+ * grants) and the requested permissions likewise expanded.
+ *
+ * "*" short-circuits only when the grantor actually holds it.
+ */
+export function canDelegatePermissions(
+  grantorPermissions: readonly string[] | null | undefined,
+  requestedPermissions: readonly string[] | null | undefined,
+): boolean {
+  const granted = grantorPermissions ?? [];
+  if (granted.includes("*")) {
+    return true;
+  }
+  return (requestedPermissions ?? []).every((requested) =>
+    hasPermission(granted, requested),
+  );
 }

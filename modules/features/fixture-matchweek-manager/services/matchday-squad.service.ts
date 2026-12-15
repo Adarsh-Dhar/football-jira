@@ -117,6 +117,8 @@ export class MatchdaySquadService {
       const outbox = new EventOutboxWriter(tx);
       const eligibility = this.txEligibility(tx);
 
+      let eligibilitySnapshot: unknown;
+
       const fixture = await fixtures.findById(clubId, input.fixtureId);
       if (!fixture) {
         throw fixtureNotFound(input.fixtureId);
@@ -147,6 +149,7 @@ export class MatchdaySquadService {
             unchecked: result.unchecked,
           });
         }
+        eligibilitySnapshot = result;
       }
 
       const duplicate = await squads.findByFixtureAndPlayer(
@@ -167,6 +170,7 @@ export class MatchdaySquadService {
         playerId: input.playerId,
         role: input.role,
         status: input.status,
+        eligibilitySnapshot,
       });
 
       await outbox.append(
@@ -209,6 +213,7 @@ export class MatchdaySquadService {
 
       // Moving a player back to selected/bench re-opens selection, so
       // it must pass the same eligibility rules as a new selection.
+      let eligibilitySnapshot: unknown;
       if (fields.status && fields.status !== "excluded") {
         await acquireEligibilityLock(tx, clubId, existing.player_id);
         const result = await eligibility.evaluate(
@@ -224,11 +229,13 @@ export class MatchdaySquadService {
             unchecked: result.unchecked,
           });
         }
+        eligibilitySnapshot = result;
       }
 
       const updated = await squads.update(clubId, selectionId, {
         role: fields.role,
         status: fields.status,
+        eligibilitySnapshot,
       });
       if (!updated) {
         throw matchdaySquadNotFound(selectionId);
@@ -268,6 +275,8 @@ export class MatchdaySquadService {
         });
       }
 
+      let eligibilitySnapshot: unknown;
+
       // Re-check at approval (finalisation) time under the lock:
       // the player may have been injured, suspended, deregistered
       // or had a contract lapse since selection. Excluded rows are
@@ -279,7 +288,11 @@ export class MatchdaySquadService {
           existing.player_id,
           { fixtureId: existing.fixture_id },
         );
-        if (!result.eligible) {
+        // Approval is the FINAL selection step: it requires verified
+        // eligibility, not merely the absence of blockers. A player
+        // whose mandatory checks could not be completed must not be
+        // approved even when nothing has blocked them yet.
+        if (!result.canFinalize) {
           throw matchdaySquadPlayerIneligible({
             playerId: existing.player_id,
             blockers: result.blockers,
@@ -287,12 +300,14 @@ export class MatchdaySquadService {
             unchecked: result.unchecked,
           });
         }
+        eligibilitySnapshot = result;
       }
 
       const updated = await squads.update(clubId, selectionId, {
         approvalStatus: "approved",
         reviewedBy: actorId ?? null,
         reviewedAt: nowIso(),
+        eligibilitySnapshot,
       });
       if (!updated) {
         throw matchdaySquadNotFound(selectionId);

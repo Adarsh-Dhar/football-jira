@@ -22,6 +22,7 @@ export interface Migration {
  * applied sequentially by the migration runner.
  */
 import { migration as m11 } from "./012_reference_unique_constraints.ts";
+import { migration as m12 } from "./013_persist_matchday_eligibility.ts";
 export const migrations: readonly Migration[] = [
-  m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11,
+  m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12,
 ];

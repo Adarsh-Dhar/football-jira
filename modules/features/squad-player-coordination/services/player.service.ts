@@ -1,4 +1,4 @@
-import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
+import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import {
   SquadPlayerRepository,
@@ -19,6 +19,7 @@ import {
   isValidTransition,
   paginatedResult,
 } from "../utils/index.ts";
+import { acquireEligibilityLocks } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface SquadPlayerListQuery {
   status?: string;
@@ -166,26 +167,33 @@ export class SquadPlayerService {
       }
     }
 
-    const updated = await this.players.update(clubId, playerId, {
-      fullName: fields.fullName,
-      squadNumber: fields.squadNumber,
-      position: fields.position,
-      dateOfBirth: fields.dateOfBirth,
-      nationality: fields.nationality,
-      status: fields.status,
-    });
-    if (!updated) {
-      throw playerNotFound(playerId);
-    }
+    // Squad status feeds matchday eligibility, so the update and
+    // its events run under the per-player eligibility lock.
+    return withTransaction(this.db, async (tx) => {
+      const players = new SquadPlayerRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
 
-    const meta = domainEventMeta(
-      clubId,
-      actorId,
-      "player",
-      playerId,
-      correlationId,
-    );
-    const outbox = new EventOutboxWriter(this.db);
+      await acquireEligibilityLocks(tx, clubId, [playerId]);
+
+      const updated = await players.update(clubId, playerId, {
+        fullName: fields.fullName,
+        squadNumber: fields.squadNumber,
+        position: fields.position,
+        dateOfBirth: fields.dateOfBirth,
+        nationality: fields.nationality,
+        status: fields.status,
+      });
+      if (!updated) {
+        throw playerNotFound(playerId);
+      }
+
+      const meta = domainEventMeta(
+        clubId,
+        actorId,
+        "player",
+        playerId,
+        correlationId,
+      );
 
     if (fields.status && fields.status !== existing.status) {
       await outbox.append(
@@ -219,17 +227,18 @@ export class SquadPlayerService {
           ),
         );
       }
-    } else {
-      await outbox.append(
-        createPlayerEvent(
-          "updated",
-          { playerId, changes: Object.keys(fields) },
-          meta,
-        ),
-      );
-    }
+      } else {
+        await outbox.append(
+          createPlayerEvent(
+            "updated",
+            { playerId, changes: Object.keys(fields) },
+            meta,
+          ),
+        );
+      }
 
-    return toSquadPlayer(updated);
+      return toSquadPlayer(updated);
+    });
   }
 }
 

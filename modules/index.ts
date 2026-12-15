@@ -19,6 +19,7 @@ import {
   createClubIdResolver,
   scheduledClubIds,
 } from "./club-job-scheduler.ts";
+import { runWithClubContext } from "./shared/database/context.ts";
 import academyYouthDevelopment, {
   configureAcademyAccess,
 } from "./features/academy-youth-development/index.ts";
@@ -481,25 +482,28 @@ if (moduleJobSystems.length > 0) {
 // an active member in platform_forge_user_access, re-resolved on each
 // run (see club-job-scheduler.ts); the per-module JobScheduler
 // classes are left for tests and single-tenant use.
-const clubJobScheduler =
+const clubIdResolver =
   database && devJobSystems.size > 0
-    ? new ClubJobScheduler(
-        devJobSystems,
-        createClubIdResolver(
-          scheduledClubIds(),
-          async () => {
-            const db = await getDatabaseClient();
-            const result = await db.query<{ club_ref: string }>(
-              `SELECT DISTINCT club_ref
-               FROM platform_forge_user_access
-               WHERE is_active = true`,
-            );
-            return result.rows.map((row) => row.club_ref);
-          },
-          devJobLogger,
-        ),
-        { logger: devJobLogger },
+    ? createClubIdResolver(
+        scheduledClubIds(),
+        async () => {
+          const db = await getDatabaseClient();
+          const result = await db.query<{ club_ref: string }>(
+            `SELECT DISTINCT club_ref
+             FROM platform_forge_user_access
+             WHERE is_active = true`,
+          );
+          return result.rows.map((row) => row.club_ref);
+        },
+        devJobLogger,
       )
+    : null;
+
+const clubJobScheduler =
+  database && devJobSystems.size > 0 && clubIdResolver
+    ? new ClubJobScheduler(devJobSystems, clubIdResolver, {
+        logger: devJobLogger,
+      })
     : null;
 clubJobScheduler?.start();
 if (process.env.NODE_ENV !== "production" && devJobSystems.size > 0) {
@@ -546,6 +550,52 @@ const outboxRelayTimer =
     : null;
 outboxRelayTimer?.unref();
 
+// Central shared event relay: drains every module outbox for the
+// cross-department consumers in shared/events (shared audit
+// today). Module relays keep owning module-local consumers and
+// their published_at/status columns; the shared relay tracks its
+// own per-row state in shared_event_relay_attempts/_log and
+// delivers through processed_events + shared_event_dead_letters.
+// It runs once per club inside runWithClubContext so RLS sees
+// app.club_id, on the same club set as the job scheduler.
+let sharedRelayRuntime: {
+  relay: { runOnce(clubId: string): Promise<unknown> };
+} | null = null;
+let sharedRelayRunning = false;
+
+const sharedEventRelayTimer =
+  database && process.env.MODULES_JOBS_ENABLED !== "false" && clubIdResolver
+    ? setInterval(async () => {
+        if (sharedRelayRunning) return;
+        sharedRelayRunning = true;
+        try {
+          if (!sharedRelayRuntime) {
+            const { createSharedEventRuntime } = await import(
+              "./shared/events/runtime.ts"
+            );
+            const { getDatabaseClient } = await import(
+              "./features/academy-youth-development/database/index.ts"
+            );
+            const db = await getDatabaseClient();
+            sharedRelayRuntime = {
+              relay: createSharedEventRuntime(db).relay,
+            };
+          }
+          for (const clubId of await clubIdResolver()) {
+            await runWithClubContext(clubId, () =>
+              sharedRelayRuntime!.relay.runOnce(clubId),
+            );
+          }
+        } catch (error) {
+          console.error("Shared event relay tick failed:", error);
+          sharedRelayRuntime = null; // rebuild on next tick
+        } finally {
+          sharedRelayRunning = false;
+        }
+      }, 15_000)
+    : null;
+sharedEventRelayTimer?.unref();
+
 // Drain in-flight requests, then close the pool, before exiting.
 async function shutdown(signal: string): Promise<void> {
   console.log(`${signal} received, shutting down`);
@@ -553,6 +603,7 @@ async function shutdown(signal: string): Promise<void> {
     academyJobs?.stop();
     clubJobScheduler?.stop();
     if (outboxRelayTimer) clearInterval(outboxRelayTimer);
+    if (sharedEventRelayTimer) clearInterval(sharedEventRelayTimer);
     await closeDatabase();
     await database?.close();
     process.exit(0);

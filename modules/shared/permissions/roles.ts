@@ -22,20 +22,6 @@ export const CLUB_ROLE_NAMES = [
 
 export type ClubRoleName = (typeof CLUB_ROLE_NAMES)[number];
 
-const CONFIDENTIAL_DOMAINS: ReadonlyArray<{
-  domain: string;
-  classes: readonly ConfidentialClass[];
-}> = [
-  { domain: "medical", classes: ["clinical", "welfare"] },
-  { domain: "injury", classes: ["clinical"] },
-  { domain: "academy", classes: ["safeguarding", "personal"] },
-  { domain: "welfare", classes: ["welfare", "personal"] },
-  { domain: "hr", classes: ["employment", "personal"] },
-  { domain: "finance", classes: ["financial"] },
-  { domain: "contracts", classes: ["employment", "financial"] },
-  { domain: "discipline", classes: ["personal"] },
-];
-
 function restrictedReads(
   domain: string,
   classes: readonly ConfidentialClass[],
@@ -64,9 +50,16 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "ctr.*",
     "recruit.*",
     "fin.*",
-    ...CONFIDENTIAL_DOMAINS.flatMap((d) =>
-      restrictedReads(d.domain, d.classes),
-    ),
+    // Shared club operations: staff run cross-department tasks,
+    // calendar and notifications for the whole club.
+    "shared.tasks.*",
+    "shared.calendar.*",
+    "shared.notifications.*",
+    "shared.documents.read",
+    "shared.audit.read",
+    // No blanket confidential reads: clinical, safeguarding,
+    // welfare, financial and employment fields each require the
+    // dedicated role that owns them (medical, finance, hr, ...).
   ],
   coach: [
     "squad.players.read",
@@ -79,6 +72,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "coaching.*",
     "tactical.*",
     "performance.*.read",
+    "shared.calendar.read",
+    "shared.tasks.read",
+    "shared.notifications.read",
   ],
   medical: [
     "squad.players.read",
@@ -88,6 +84,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     ...restrictedReads("medical", ["clinical", "welfare"]),
     ...restrictedReads("injury", ["clinical"]),
     ...restrictedReads("welfare", ["welfare", "personal"]),
+    ...restrictedReads("medp", ["clinical", "welfare"]),
+    "shared.calendar.read",
+    "shared.tasks.read",
+    "shared.notifications.read",
   ],
   finance: [
     "squad.players.read",
@@ -95,8 +95,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "ctr.contracts.*",
     "ctr.transfers.*",
     ...restrictedReads("finance", ["financial"]),
+    ...restrictedReads("fin", ["financial"]),
     ...restrictedReads("contracts", ["financial", "employment"]),
+    ...restrictedReads("ctr", ["financial", "employment"]),
     ...restrictedReads("hr", ["employment"]),
+    "shared.calendar.read",
+    "shared.tasks.read",
+    "shared.notifications.read",
+    "shared.documents.read",
   ],
   media: [
     "media.*",
@@ -104,12 +110,18 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "ppr.*",
     "club-events.*",
     "squad.players.read",
+    "shared.calendar.read",
+    "shared.documents.read",
+    "shared.notifications.read",
   ],
   viewer: [
     "squad.players.read",
     "fixture.*.read",
     "injury.*.read",
     "coaching.*.read",
+    "shared.calendar.read",
+    "shared.tasks.read",
+    "shared.notifications.read",
   ],
 };
 

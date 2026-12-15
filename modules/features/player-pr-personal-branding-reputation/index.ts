@@ -13,8 +13,32 @@ import {
   notFound,
 } from "./middleware/index.ts";
 
+import {
+  confidentialFieldFilter,
+  registerSensitiveFields,
+} from "../../shared/permissions/index.ts";
+
+// Confidential field policy for this module. Registered field
+// names require "<domain>.restricted.<class>.read" on top of the
+// resource read permission; writes are rejected earlier inside
+// authenticate() when the principal lacks the grant.
+registerSensitiveFields("ppr", [
+  { field: "incident_details", cls: "personal" },
+  { field: "personal_statement", cls: "personal" },
+  { field: "reputation_details", cls: "personal" },
+  { field: "private_notes", cls: "personal" },
+  { field: "notes", cls: "personal" },
+  { field: "positioning", cls: "personal" },
+  { field: "date_of_birth", cls: "personal" },
+  { field: "address", cls: "personal" },
+  { field: "phone", cls: "personal" },
+  { field: "email", cls: "personal" },
+  { field: "social_handles", cls: "personal" },
+]);
+
 const router = Router();
 
+router.use(confidentialFieldFilter("ppr"));
 router.use(routes);
 router.use(notFound);
 router.use(errorHandler);
