@@ -222,17 +222,18 @@ export class SharedEventRelay {
     const claim = await this.db.query<{ attempts: number }>(
       `INSERT INTO shared_event_relay_attempts
          (source_table, row_id, club_id, attempts, next_attempt_at,
-          claimed_until)
+          claimed_until, claimed_by)
        VALUES ($1, $2, $3, 0, now(),
-               now() + ($4::int || ' milliseconds')::interval)
+               now() + ($4::int || ' milliseconds')::interval, $5)
        ON CONFLICT (source_table, row_id) DO UPDATE
          SET claimed_until = now() + ($4::int || ' milliseconds')::interval,
+             claimed_by = $5,
              updated_at = now()
          WHERE shared_event_relay_attempts.next_attempt_at <= now()
            AND (shared_event_relay_attempts.claimed_until IS NULL
                 OR shared_event_relay_attempts.claimed_until < now())
        RETURNING attempts`,
-      [source.table, row.id, clubId, this.claimLeaseMs],
+      [source.table, row.id, clubId, this.claimLeaseMs, this.workerId],
     );
     const attemptsSoFar = claim.rows[0]?.attempts;
     if (attemptsSoFar === undefined) {
@@ -280,16 +281,22 @@ export class SharedEventRelay {
       return;
     }
 
-    // Retryable failure: back off and release the claim.
+    // Retryable failure: back off and release the claim. The update
+    // is conditional on this worker still owning the claim - if the
+    // lease expired mid-dispatch and another worker retook the row,
+    // this worker must not touch the new owner's attempt record.
     const delay = nextAttemptDelayMs(this.policy, attemptsSoFar);
-    await this.db.query(
+    const backoff = await this.db.query<{ row_id: string }>(
       `UPDATE shared_event_relay_attempts
           SET attempts = attempts + 1,
               next_attempt_at = now() + ($3::int || ' milliseconds')::interval,
               last_error = $4,
               claimed_until = NULL,
+              claimed_by = NULL,
               updated_at = now()
-        WHERE source_table = $1 AND row_id = $2`,
+        WHERE source_table = $1 AND row_id = $2
+          AND claimed_by = $5
+        RETURNING row_id`,
       [
         source.table,
         row.id,
@@ -297,8 +304,16 @@ export class SharedEventRelay {
         `dispatch failed for ${event.eventName} ` +
           `(${outcome.failed} consumer failure(s), ` +
           `${outcome.deadLettered} dead-lettered)`,
+        this.workerId,
       ],
     );
+    if (backoff.rows.length === 0) {
+      // Claim was lost while dispatching: another worker owns the
+      // attempt record now and will schedule its own retry, so this
+      // worker must not touch it. The dispatch outcomes above are
+      // still real and stay counted.
+      return;
+    }
     src.failed += 1;
   }
 
@@ -327,10 +342,15 @@ export class SharedEventRelay {
         detail ? JSON.stringify(detail) : null,
       ],
     );
+    // Only remove the attempt record while this worker still owns
+    // it (or it predates claimed_by). If the lease expired mid-run
+    // and another worker reclaimed the row, deleting it would
+    // orphan the new owner's bookkeeping.
     await this.db.query(
       `DELETE FROM shared_event_relay_attempts
-        WHERE source_table = $1 AND row_id = $2`,
-      [source.table, row.id],
+        WHERE source_table = $1 AND row_id = $2
+          AND (claimed_by = $3 OR claimed_by IS NULL)`,
+      [source.table, row.id, this.workerId],
     );
   }
 

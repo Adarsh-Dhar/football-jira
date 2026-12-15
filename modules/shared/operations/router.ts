@@ -21,13 +21,19 @@ import {
   SharedDocumentService,
   SharedNotificationService,
   SharedTaskService,
+  type SharedDocumentStorage,
+  type TaskPriority,
+  type TaskStatus,
 } from "./services.ts";
+import { SharedApprovalService } from "./approvals.ts";
 
 export interface SharedOpsDeps {
   authenticate: RequestHandler;
   requireClubContext: RequestHandler;
   requirePermission: (permission: string) => RequestHandler;
   dbFactory: () => Promise<SqlClient>;
+  /** Optional object storage for document downloads/versions. */
+  documentStorage?: SharedDocumentStorage;
 }
 
 function clubId(req: Request): string {
@@ -110,10 +116,77 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
     wrap(async (req, res) => {
       const db = await deps.dbFactory();
       const svc = new SharedTaskService(db);
-      const task = await svc.setStatus(
+      const body = req.body as Record<string, unknown>;
+      const id = req.params.id as string;
+
+      // { status } keeps the legacy single-field behaviour; any
+      // other field routes through the full update path.
+      if (typeof body.status === "string" && Object.keys(body).length === 1) {
+        const task = await svc.setStatus(
+          clubId(req),
+          id,
+          body.status as TaskStatus,
+        );
+        if (!task) {
+          res.status(404).json({ error: "Task not found" });
+          return;
+        }
+        res.json({ data: task });
+        return;
+      }
+
+      const hasFields = [
+        "title",
+        "description",
+        "priority",
+        "dueOn",
+        "dependsOn",
+        "assigneeUserId",
+      ].some((k) => body[k] !== undefined);
+      if (!hasFields && typeof body.status !== "string") {
+        res.status(400).json({ error: "No updatable fields supplied" });
+        return;
+      }
+
+      let task = hasFields
+        ? await svc.update(clubId(req), id, {
+            title: body.title as string | undefined,
+            description: body.description as string | null | undefined,
+            priority: body.priority as TaskPriority | undefined,
+            dueOn: body.dueOn as string | null | undefined,
+            dependsOn: body.dependsOn as string[] | undefined,
+          })
+        : await svc.get(clubId(req), id);
+      if (!task) {
+        res.status(404).json({ error: "Task not found" });
+        return;
+      }
+      // Assignment and status can ride along in the same request.
+      if (body.assigneeUserId !== undefined) {
+        task = await svc.assign(
+          clubId(req),
+          id,
+          (body.assigneeUserId as string | null) ?? null,
+        );
+      }
+      if (typeof body.status === "string") {
+        task = await svc.setStatus(clubId(req), id, body.status as TaskStatus);
+      }
+      res.json({ data: task });
+    }),
+  );
+
+  router.post(
+    "/tasks/:id/assign",
+    deps.requirePermission("shared.tasks.manage"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedTaskService(db);
+      const body = req.body as { assigneeUserId?: string | null };
+      const task = await svc.assign(
         clubId(req),
         req.params.id as string,
-        (req.body as { status?: never }).status as never,
+        body.assigneeUserId ?? null,
       );
       if (!task) {
         res.status(404).json({ error: "Task not found" });
@@ -160,6 +233,45 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
     }),
   );
 
+  router.patch(
+    "/calendar/:id",
+    deps.requirePermission("shared.calendar.manage"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedCalendarService(db);
+      const body = req.body as Record<string, unknown>;
+      const event = await svc.update(clubId(req), req.params.id as string, {
+        title: body.title as string | undefined,
+        eventType: body.eventType as string | undefined,
+        startsAt: body.startsAt as string | undefined,
+        endsAt: body.endsAt as string | null | undefined,
+        allDay: body.allDay as boolean | undefined,
+        location: body.location as string | null | undefined,
+        recurrenceRule: body.recurrenceRule as string | null | undefined,
+      });
+      if (!event) {
+        res.status(404).json({ error: "Calendar event not found" });
+        return;
+      }
+      res.json({ data: event });
+    }),
+  );
+
+  router.post(
+    "/calendar/:id/cancel",
+    deps.requirePermission("shared.calendar.manage"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedCalendarService(db);
+      const event = await svc.cancel(clubId(req), req.params.id as string);
+      if (!event) {
+        res.status(404).json({ error: "Calendar event not found" });
+        return;
+      }
+      res.json({ data: event });
+    }),
+  );
+
   // --- Notifications ------------------------------------------
   router.get(
     "/notifications",
@@ -177,6 +289,22 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
   );
 
   router.post(
+    "/notifications/read-all",
+    deps.requirePermission("shared.notifications.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedNotificationService(db);
+      const userId = actorId(req);
+      if (!userId) {
+        res.status(401).json({ error: "Authenticated user required" });
+        return;
+      }
+      const count = await svc.markAllRead(clubId(req), userId);
+      res.json({ data: { marked: count } });
+    }),
+  );
+
+  router.post(
     "/notifications/:id/read",
     deps.requirePermission("shared.notifications.read"),
     wrap(async (req, res) => {
@@ -187,18 +315,255 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
     }),
   );
 
+  router.get(
+    "/notifications/preferences",
+    deps.requirePermission("shared.notifications.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedNotificationService(db);
+      const userId = actorId(req);
+      if (!userId) {
+        res.status(401).json({ error: "Authenticated user required" });
+        return;
+      }
+      res.json({ data: await svc.getPreferences(clubId(req), userId) });
+    }),
+  );
+
+  router.put(
+    "/notifications/preferences",
+    deps.requirePermission("shared.notifications.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedNotificationService(db);
+      const userId = actorId(req);
+      if (!userId) {
+        res.status(401).json({ error: "Authenticated user required" });
+        return;
+      }
+      const body = req.body as {
+        type?: string;
+        channel?: string;
+        enabled?: boolean;
+      };
+      if (!body.type || typeof body.enabled !== "boolean") {
+        res.status(400).json({ error: "type and enabled are required" });
+        return;
+      }
+      const pref = await svc.setPreference(clubId(req), userId, {
+        type: body.type,
+        channel: body.channel,
+        enabled: body.enabled,
+      });
+      res.json({ data: pref });
+    }),
+  );
+
   // --- Documents ----------------------------------------------
   router.get(
     "/documents",
     deps.requirePermission("shared.documents.read"),
     wrap(async (req, res) => {
       const db = await deps.dbFactory();
-      const svc = new SharedDocumentService(db);
+      const svc = new SharedDocumentService(db, deps.documentStorage);
       res.json({
         data: await svc.list(clubId(req), {
           category: req.query.category as string | undefined,
         }),
       });
+    }),
+  );
+
+  router.post(
+    "/documents",
+    deps.requirePermission("shared.documents.manage"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedDocumentService(db, deps.documentStorage);
+      const body = req.body as Record<string, unknown>;
+      if (!body.title || !body.storageKey) {
+        res.status(400).json({ error: "title and storageKey are required" });
+        return;
+      }
+      const doc = await svc.register(clubId(req), {
+        title: String(body.title),
+        category: body.category as string | undefined,
+        storageKey: String(body.storageKey),
+        contentType: body.contentType as string | undefined,
+        sizeBytes: body.sizeBytes as number | undefined,
+        classification: body.classification as string | undefined,
+        uploadedByUserId: actorId(req),
+        metadata: body.metadata as Record<string, unknown> | undefined,
+      });
+      res.status(201).json({ data: doc });
+    }),
+  );
+
+  router.get(
+    "/documents/:id",
+    deps.requirePermission("shared.documents.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedDocumentService(db, deps.documentStorage);
+      const doc = await svc.get(clubId(req), req.params.id as string);
+      if (!doc) {
+        res.status(404).json({ error: "Document not found" });
+        return;
+      }
+      res.json({ data: doc });
+    }),
+  );
+
+  router.post(
+    "/documents/:id/versions",
+    deps.requirePermission("shared.documents.manage"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedDocumentService(db, deps.documentStorage);
+      const body = req.body as Record<string, unknown>;
+      if (!body.storageKey) {
+        res.status(400).json({ error: "storageKey is required" });
+        return;
+      }
+      const doc = await svc.createVersion(clubId(req), req.params.id as string, {
+        storageKey: String(body.storageKey),
+        contentType: body.contentType as string | undefined,
+        sizeBytes: body.sizeBytes as number | undefined,
+        uploadedByUserId: actorId(req),
+        metadata: body.metadata as Record<string, unknown> | undefined,
+      });
+      if (!doc) {
+        res.status(404).json({ error: "Document not found" });
+        return;
+      }
+      res.status(201).json({ data: doc });
+    }),
+  );
+
+  // Download goes through a separate permission and returns a
+  // short-lived URL - the raw storage key is never exposed.
+  router.get(
+    "/documents/:id/download",
+    deps.requirePermission("shared.documents.download"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedDocumentService(db, deps.documentStorage);
+      const result = await svc.createDownloadUrl(
+        clubId(req),
+        req.params.id as string,
+      );
+      if (!result) {
+        res.status(404).json({
+          error: "Document not found or storage not configured",
+        });
+        return;
+      }
+      res.json({ data: result });
+    }),
+  );
+
+  // --- Approvals ------------------------------------------------
+  router.get(
+    "/approvals",
+    deps.requirePermission("shared.approvals.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedApprovalService(db);
+      res.json({
+        data: await svc.list(clubId(req), {
+          status: req.query.status as string | undefined,
+          sourceModule: req.query.sourceModule as string | undefined,
+        }),
+      });
+    }),
+  );
+
+  router.post(
+    "/approvals",
+    deps.requirePermission("shared.approvals.manage"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedApprovalService(db);
+      const body = req.body as Record<string, unknown>;
+      if (!body.title) {
+        res.status(400).json({ error: "title is required" });
+        return;
+      }
+      const approval = await svc.request(clubId(req), {
+        title: String(body.title),
+        description: body.description as string | undefined,
+        payload: body.payload as Record<string, unknown> | undefined,
+        sourceModule: body.sourceModule as string | undefined,
+        sourceRef: body.sourceRef as string | undefined,
+        expiresAt: body.expiresAt as string | undefined,
+        requestedByUserId: actorId(req),
+      });
+      res.status(201).json({ data: approval });
+    }),
+  );
+
+  router.get(
+    "/approvals/:id",
+    deps.requirePermission("shared.approvals.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedApprovalService(db);
+      const approval = await svc.get(clubId(req), req.params.id as string);
+      if (!approval) {
+        res.status(404).json({ error: "Approval not found" });
+        return;
+      }
+      res.json({ data: approval });
+    }),
+  );
+
+  for (const decision of ["approve", "reject"] as const) {
+    router.post(
+      `/approvals/:id/${decision}`,
+      deps.requirePermission("shared.approvals.decide"),
+      wrap(async (req, res) => {
+        const db = await deps.dbFactory();
+        const svc = new SharedApprovalService(db);
+        const body = req.body as { notes?: string };
+        const approval =
+          decision === "approve"
+            ? await svc.approve(
+                clubId(req),
+                req.params.id as string,
+                actorId(req),
+                body.notes,
+              )
+            : await svc.reject(
+                clubId(req),
+                req.params.id as string,
+                actorId(req),
+                body.notes,
+              );
+        if (!approval) {
+          res.status(404).json({ error: "Approval not found" });
+          return;
+        }
+        res.json({ data: approval });
+      }),
+    );
+  }
+
+  router.post(
+    "/approvals/:id/cancel",
+    deps.requirePermission("shared.approvals.manage"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new SharedApprovalService(db);
+      const approval = await svc.cancel(
+        clubId(req),
+        req.params.id as string,
+        actorId(req),
+      );
+      if (!approval) {
+        res.status(404).json({ error: "Approval not found" });
+        return;
+      }
+      res.json({ data: approval });
     }),
   );
 

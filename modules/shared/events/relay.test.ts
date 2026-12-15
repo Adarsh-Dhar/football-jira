@@ -37,6 +37,7 @@ interface FakeAttempt {
   attempts: number;
   next_attempt_at: number;
   claimed_until: number | null;
+  claimed_by?: string | null;
 }
 
 /**
@@ -107,11 +108,12 @@ class FakeRelayDb {
 
     // Attempt claim (INSERT ... ON CONFLICT ... RETURNING attempts)
     if (text.includes("INSERT INTO shared_event_relay_attempts")) {
-      const [table, rowId, clubId, leaseMs] = params as [
+      const [table, rowId, clubId, leaseMs, workerId] = params as [
         string,
         string,
         string,
         number,
+        string,
       ];
       const key = this.key(table, rowId);
       const now = Date.now();
@@ -124,6 +126,7 @@ class FakeRelayDb {
       if (!claimable) return { rows: [] };
       if (existing) {
         existing.claimed_until = now + leaseMs;
+        existing.claimed_by = workerId;
         return { rows: [{ attempts: existing.attempts }] as TRow[] };
       }
       this.attempts.set(key, {
@@ -131,25 +134,28 @@ class FakeRelayDb {
         attempts: 0,
         next_attempt_at: now,
         claimed_until: now + leaseMs,
+        claimed_by: workerId,
       });
       return { rows: [{ attempts: 0 }] as TRow[] };
     }
 
-    // Failure backoff
+    // Failure backoff (conditional on claim ownership)
     if (text.includes("UPDATE shared_event_relay_attempts")) {
-      const [table, rowId, delay, lastError] = params as [
+      const [table, rowId, delay, lastError, workerId] = params as [
         string,
         string,
         number,
         string,
+        string,
       ];
       const a = this.attempts.get(this.key(table, rowId));
-      if (a) {
+      if (a && (a.claimed_by === workerId || a.claimed_by == null)) {
         a.attempts += 1;
         a.next_attempt_at = Date.now() + delay;
         a.claimed_until = null;
+        a.claimed_by = null;
+        return { rows: [{ row_id: rowId }] as TRow[] };
       }
-      void lastError;
       return { rows: [] };
     }
 
@@ -162,10 +168,13 @@ class FakeRelayDb {
       return { rows: [] };
     }
 
-    // Attempt cleanup
+    // Attempt cleanup (conditional on claim ownership)
     if (text.includes("DELETE FROM shared_event_relay_attempts")) {
-      const [table, rowId] = params as [string, string];
-      this.attempts.delete(this.key(table, rowId));
+      const [table, rowId, workerId] = params as [string, string, string];
+      const a = this.attempts.get(this.key(table, rowId));
+      if (a && (a.claimed_by === workerId || a.claimed_by == null)) {
+        this.attempts.delete(this.key(table, rowId));
+      }
       return { rows: [] };
     }
 
@@ -220,10 +229,15 @@ function makeEvent(name = "squad.player.updated", payload: unknown = { playerId:
   });
 }
 
-function makeRelay(db: FakeRelayDb, registry?: SharedConsumerRegistry) {
+function makeRelay(
+  db: FakeRelayDb,
+  registry?: SharedConsumerRegistry,
+  workerId?: string,
+) {
   return new SharedEventRelay(db as never, registry ?? new SharedConsumerRegistry(), {
     sources: [SOURCE],
     policy: FAST_POLICY,
+    workerId,
   });
 }
 
@@ -405,6 +419,119 @@ describe("SharedEventRelay", () => {
     );
     const stats = await relay.runOnce(CLUB);
     assert.equal(stats.scanned, 0);
+  });
+
+  it("lets a second worker reclaim a row after the first worker's lease expires", async () => {
+    const db = new FakeRelayDb();
+    const registry = new SharedConsumerRegistry();
+    let calls = 0;
+    registry.register({
+      id: "c",
+      pattern: "squad.",
+      handler: async () => {
+        calls += 1;
+      },
+    });
+    db.addOutboxRow(SOURCE.table, makeEvent());
+    // A crashed worker's expired claim: due, lease lapsed, owned
+    // by a worker that will never come back.
+    db.attempts.set(`${SOURCE.table}:row-1`, {
+      club_id: CLUB,
+      attempts: 1,
+      next_attempt_at: Date.now() - 1000,
+      claimed_until: Date.now() - 1000,
+      claimed_by: "dead-worker",
+    });
+
+    const relay = makeRelay(db, registry, "worker-b");
+    const stats = await relay.runOnce(CLUB);
+
+    assert.equal(stats.delivered, 1);
+    assert.equal(calls, 1);
+    assert.equal(
+      db.log.get(`${SOURCE.table}:row-1`)?.outcome,
+      "delivered",
+    );
+  });
+
+  it("does not double-deliver when two workers race the same row", async () => {
+    const db = new FakeRelayDb();
+    const registryA = new SharedConsumerRegistry();
+    const registryB = new SharedConsumerRegistry();
+    let calls = 0;
+    const handler = async () => {
+      calls += 1;
+    };
+    registryA.register({ id: "a", pattern: "squad.", handler });
+    registryB.register({ id: "b", pattern: "squad.", handler });
+    db.addOutboxRow(SOURCE.table, makeEvent());
+
+    const workerA = makeRelay(db, registryA, "worker-a");
+    const workerB = makeRelay(db, registryB, "worker-b");
+
+    // Worker A claims and delivers first.
+    await workerA.runOnce(CLUB);
+    assert.equal(calls, 1);
+
+    // Worker B's tick finds the row already logged - no rescan,
+    // no second delivery even though it shares the same db.
+    const statsB = await workerB.runOnce(CLUB);
+    assert.equal(statsB.scanned, 0);
+    assert.equal(calls, 1);
+  });
+
+  it("a stale worker cannot delete a claim that was retaken mid-dispatch", async () => {
+    const db = new FakeRelayDb();
+    const registry = new SharedConsumerRegistry();
+    registry.register({
+      id: "c",
+      pattern: "squad.",
+      handler: async () => {
+        // Simulate the lease expiring mid-dispatch and worker-b
+        // retaking the row before worker-a completes.
+        const a = db.attempts.get(`${SOURCE.table}:row-1`);
+        if (a) {
+          a.claimed_by = "worker-b";
+          a.claimed_until = Date.now() + 60_000;
+        }
+      },
+    });
+    db.addOutboxRow(SOURCE.table, makeEvent());
+
+    const relay = makeRelay(db, registry, "worker-a");
+    await relay.runOnce(CLUB);
+
+    // Terminal log was still written (delivery really happened),
+    // but the attempt row belongs to worker-b now and must survive.
+    const attempt = db.attempts.get(`${SOURCE.table}:row-1`);
+    assert.ok(attempt, "attempt row should not be deleted by stale worker");
+    assert.equal(attempt.claimed_by, "worker-b");
+  });
+
+  it("a stale worker cannot schedule a retry on a retaken claim", async () => {
+    const db = new FakeRelayDb();
+    const registry = new SharedConsumerRegistry();
+    registry.register({
+      id: "flaky",
+      pattern: "squad.",
+      handler: async () => {
+        const a = db.attempts.get(`${SOURCE.table}:row-1`);
+        if (a) {
+          a.claimed_by = "worker-b";
+          a.claimed_until = Date.now() + 60_000;
+        }
+        throw new Error("boom");
+      },
+    });
+    db.addOutboxRow(SOURCE.table, makeEvent());
+
+    const relay = makeRelay(db, registry, "worker-a");
+    await relay.runOnce(CLUB);
+
+    const attempt = db.attempts.get(`${SOURCE.table}:row-1`);
+    assert.ok(attempt);
+    assert.equal(attempt.claimed_by, "worker-b");
+    assert.equal(attempt.attempts, 0, "stale worker must not bump attempts");
   });
 
   it("accumulates metrics across ticks", async () => {

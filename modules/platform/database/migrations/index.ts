@@ -12,6 +12,8 @@ import { migration as m011 } from "./011_clubs_provision_scope.ts";
 import { migration as m012 } from "./012_forge_control_plane_security.ts";
 import { migration as m013 } from "./013_shared_event_relay.ts";
 import { migration as m014 } from "./014_forge_control_plane_grants.ts";
+import { migration as m015 } from "./015_shared_event_relay_claimed_by.ts";
+import { migration as m016 } from "./016_shared_operations_extensions.ts";
 
 export const migrations = [
   m001,
@@ -28,4 +30,6 @@ export const migrations = [
   m012,
   m013,
   m014,
+  m015,
+  m016,
 ];

@@ -859,7 +859,7 @@ const App = () => {
    * BEFORE anything is fetched, so no record from the previous club
    * can remain visible, selected or editable.
    */
-  function switchClub(club) {
+  async function switchClub(club) {
     if (!club || club.clubId === activeClub?.clubId) return;
     clubEpoch.current += 1;
     refreshSeq.current += 1;

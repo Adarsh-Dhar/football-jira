@@ -1062,3 +1062,40 @@ export class DbMatchdayEligibilityChecker
     };
   }
 }
+
+/**
+ * Derived view of a stored eligibility snapshot for API consumers.
+ *
+ * `provisional` is true when a selection was allowed on `eligible`
+ * alone but mandatory verification was incomplete (`canFinalize`
+ * false): the selection is a draft/proposal that MUST NOT be treated
+ * as part of a final team sheet until re-evaluated and approved.
+ */
+export interface EligibilitySnapshotSummary {
+  eligible: boolean | null;
+  verified: boolean | null;
+  canFinalize: boolean | null;
+  unchecked: string[];
+  /** eligible but not finalizable - verification still incomplete. */
+  provisional: boolean;
+}
+
+export function summarizeEligibilitySnapshot(
+  snapshot: unknown,
+): EligibilitySnapshotSummary | undefined {
+  if (snapshot === null || snapshot === undefined || typeof snapshot !== "object") {
+    return undefined;
+  }
+  const s = snapshot as Partial<MatchdayEligibility>;
+  const unchecked = Array.isArray(s.unchecked)
+    ? s.unchecked.filter((u): u is string => typeof u === "string")
+    : [];
+  const canFinalize = typeof s.canFinalize === "boolean" ? s.canFinalize : null;
+  return {
+    eligible: typeof s.eligible === "boolean" ? s.eligible : null,
+    verified: typeof s.verified === "boolean" ? s.verified : null,
+    canFinalize,
+    unchecked,
+    provisional: s.eligible === true && canFinalize === false,
+  };
+}

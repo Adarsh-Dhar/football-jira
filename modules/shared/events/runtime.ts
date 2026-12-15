@@ -18,6 +18,60 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
+ * Event-name prefixes whose payloads may contain medical, welfare,
+ * safeguarding, financial or disciplinary detail. shared.audit.read
+ * is a broad staff permission, so these payloads are never written
+ * to shared_audit_events - the audit row keeps the event identity
+ * (name, aggregate, actor, correlation) but not the content.
+ */
+const CONFIDENTIAL_EVENT_PREFIXES = new Set([
+  "injury",
+  "medp",
+  "welf",
+  "fin",
+  "disc",
+  "sec",
+  "ctr",
+]);
+
+/** Key fragments that are redacted wherever they appear in a payload. */
+const CONFIDENTIAL_KEY_RE =
+  /(diagnos|medical|health|salary|wage|bank|account_?number|passport|national_?insurance|safeguard|next_?of_?kin|fee|amount|payment|price|fine|penalty|contract_?value)/i;
+
+const MAX_AUDIT_STRING = 500;
+const MAX_AUDIT_DEPTH = 6;
+
+function redactAuditValue(value: unknown, depth: number): unknown {
+  if (depth > MAX_AUDIT_DEPTH) return "[truncated]";
+  if (typeof value === "string") {
+    return value.length > MAX_AUDIT_STRING
+      ? `${value.slice(0, MAX_AUDIT_STRING)}…[truncated]`
+      : value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((v) => redactAuditValue(v, depth + 1));
+  }
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = CONFIDENTIAL_KEY_RE.test(k)
+        ? "[redacted]"
+        : redactAuditValue(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
+function auditPayload(event: DomainEventEnvelope): unknown {
+  const prefix = event.eventName.split(".")[0] ?? "";
+  if (CONFIDENTIAL_EVENT_PREFIXES.has(prefix)) {
+    return { redacted: true, reason: "confidential event payload" };
+  }
+  return redactAuditValue(event.payload ?? null, 0);
+}
+
+/**
  * Records every domain event in shared_audit_events. actorId is
  * only written when it is a real user uuid; non-user actors
  * ("system", job ids, ...) stay in metadata.
@@ -45,7 +99,7 @@ async function writeSharedAuditEvent(
         occurredAt: event.occurredAt,
         actorId: event.actorId ?? null,
         causationId: event.causationId ?? null,
-        payload: event.payload ?? null,
+        payload: auditPayload(event),
       }),
       event.correlationId,
     ],

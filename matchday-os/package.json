@@ -5,5 +5,10 @@
     "@forge/resolver": "^2.0.0",
     "react": "^18.2.0"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "vitest": "^3.2.7"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
 }

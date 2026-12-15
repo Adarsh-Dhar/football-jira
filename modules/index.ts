@@ -338,6 +338,26 @@ if (database) {
       requireClubContext: sharedRequireClubContext,
       requirePermission: sharedRequirePermission,
       dbFactory: () => database.factory(),
+      // Shared documents reuse the academy object-storage driver:
+      // S3 when AWS_* is configured, local disk in development.
+      documentStorage: {
+        createDownloadUrl: async ({ key, expiresInSeconds }) => {
+          const { createAcademyIntegrations } = await import(
+            "./features/academy-youth-development/integrations/factory.ts"
+          );
+          const s3 = createAcademyIntegrations().storage;
+          if (s3) {
+            return s3.createDownloadUrl({ key, expiresInSeconds });
+          }
+          const { LocalDiskStorageClient } = await import(
+            "./features/academy-youth-development/integrations/documents/storage/local-storage.client.ts"
+          );
+          return new LocalDiskStorageClient().createDownloadUrl({
+            key,
+            expiresInSeconds,
+          });
+        },
+      },
     }),
   );
 }

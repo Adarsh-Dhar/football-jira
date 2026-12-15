@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { summarizeEligibilitySnapshot } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface SquadSelectionRow {
   id: string;
@@ -39,6 +40,7 @@ export function toSquadSelection(row: SquadSelectionRow) {
     selectionType: row.selection_type ?? undefined,
     status: row.status,
     eligibilitySnapshot: row.eligibility_snapshot ?? undefined,
+    eligibility: summarizeEligibilitySnapshot(row.eligibility_snapshot),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
