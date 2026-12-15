@@ -101,6 +101,40 @@ describe("SquadSelectionService", () => {
     );
   });
 
+  it("keeps blocking a suspended player after an injury clearance", async () => {
+    const db = new FakeSqlClient();
+    const service = new SquadSelectionService(db);
+    const availability = new SquadAvailabilityService(db);
+    const player = await seedPlayer(db, "Suspended And Cleared");
+
+    await availability.create(CLUB, "user-1", {
+      playerId: player.id,
+      availabilityStatus: "unavailable",
+      sourceModule: "suspension",
+    });
+    await availability.create(CLUB, "user-1", {
+      playerId: player.id,
+      availabilityStatus: "unavailable",
+      sourceModule: "injury",
+    });
+    await availability.create(CLUB, "user-1", {
+      playerId: player.id,
+      availabilityStatus: "available",
+      sourceModule: "injury",
+    });
+
+    await assert.rejects(
+      () =>
+        service.create(CLUB, "user-1", {
+          fixtureId: FIXTURE,
+          playerId: player.id,
+        }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code === SQUAD_ERROR_CODES.SELECTION_PLAYER_UNAVAILABLE,
+    );
+  });
+
   it("rejects duplicate selections for the same fixture+player", async () => {
     const db = new FakeSqlClient();
     const service = new SquadSelectionService(db);

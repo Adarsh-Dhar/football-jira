@@ -16,6 +16,7 @@ import {
 } from "./dev-jobs.ts";
 import {
   ClubJobScheduler,
+  createClubIdResolver,
   scheduledClubIds,
 } from "./club-job-scheduler.ts";
 import academyYouthDevelopment, {
@@ -30,6 +31,7 @@ import {
   checkDatabaseReadiness,
   closeDatabase,
   configureDatabase,
+  getDatabaseClient,
 } from "./features/academy-youth-development/database/index.ts";
 import {
   createPgDatabase,
@@ -452,15 +454,30 @@ if (moduleJobSystems.length > 0) {
   );
 }
 
-// Scheduled jobs run once for the club inside runWithClubContext so
-// RLS sees app.club_id. The club id comes from CLUB_ID (see
-// club-job-scheduler.ts); the per-module JobScheduler classes are
-// left for tests and single-tenant use.
+// Scheduled jobs run once PER CLUB inside runWithClubContext so RLS
+// sees app.club_id. Clubs are CLUB_ID/CLUB_IDS plus every club with
+// an active member in platform_forge_user_access, re-resolved on each
+// run (see club-job-scheduler.ts); the per-module JobScheduler
+// classes are left for tests and single-tenant use.
 const clubJobScheduler =
   database && devJobSystems.size > 0
-    ? new ClubJobScheduler(devJobSystems, scheduledClubIds(), {
-        logger: devJobLogger,
-      })
+    ? new ClubJobScheduler(
+        devJobSystems,
+        createClubIdResolver(
+          scheduledClubIds(),
+          async () => {
+            const db = await getDatabaseClient();
+            const result = await db.query<{ club_ref: string }>(
+              `SELECT DISTINCT club_ref
+               FROM platform_forge_user_access
+               WHERE is_active = true`,
+            );
+            return result.rows.map((row) => row.club_ref);
+          },
+          devJobLogger,
+        ),
+        { logger: devJobLogger },
+      )
     : null;
 clubJobScheduler?.start();
 if (process.env.NODE_ENV !== "production" && devJobSystems.size > 0) {

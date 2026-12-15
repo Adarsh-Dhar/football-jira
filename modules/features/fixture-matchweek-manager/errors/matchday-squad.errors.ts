@@ -25,3 +25,12 @@ export function matchdaySquadFixtureNotSelectable(
     details,
   });
 }
+
+export function matchdaySquadPlayerIneligible(
+  details?: Record<string, unknown>,
+) {
+  return fixtureError({
+    code: FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE,
+    details,
+  });
+}

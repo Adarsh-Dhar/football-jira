@@ -1,4 +1,5 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import { DbMatchdayEligibilityChecker } from "../../../shared/eligibility/matchday-eligibility.ts";
 
 /**
  * Sibling outboxes drained for squad-eligibility signals:
@@ -43,14 +44,19 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 /**
  * Drains foreign outbox rows once per row via the shared
- * processed_events claim table. Injury/squad/eligibility
- * events exclude the affected player from pending
- * fixt_matchday_squads rows for the same club.
+ * processed_events claim table. An injury/squad/eligibility event
+ * is only a TRIGGER to re-evaluate the player: the shared
+ * eligibility service decides, from the authoritative records,
+ * whether the player must be excluded from pending
+ * fixt_matchday_squads rows. A clearance, reinstatement or an
+ * unrelated squad event therefore never excludes anyone, and
+ * clearing an injury can never hide an active suspension.
  */
 export async function drainForeignOutboxes(
   db: SqlClient,
 ): Promise<{ processed: number; failed: number }> {
   const consumer = "fixture-matchweek-manager:foreign-outbox";
+  const eligibility = new DbMatchdayEligibilityChecker(db);
   let processed = 0;
   let failed = 0;
 
@@ -96,6 +102,11 @@ export async function drainForeignOutboxes(
         continue;
       }
       try {
+        const verdict = await eligibility.evaluate(clubId, playerId);
+        if (verdict.eligible) {
+          processed += 1;
+          continue;
+        }
         const updated = await db.query(
           `UPDATE fixt_matchday_squads
            SET status = 'excluded', updated_at = now()
@@ -115,7 +126,11 @@ export async function drainForeignOutboxes(
               clubId,
               `foreign.${eventType}`,
               playerId,
-              JSON.stringify({ source: source.table, event: eventType }),
+              JSON.stringify({
+                source: source.table,
+                event: eventType,
+                blockers: verdict.blockers.map((b) => b.code),
+              }),
             ],
           );
         }

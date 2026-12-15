@@ -128,6 +128,44 @@ export class SquadAvailabilityRepository {
     return result.rows;
   }
 
+  /** Latest 'current' record a given source module has for a player. */
+  async findCurrentForPlayerSource(
+    clubId: string,
+    playerId: string,
+    sourceModule: string,
+  ): Promise<SquadAvailabilityRow | null> {
+    const result = await this.db.query<SquadAvailabilityRow>(
+      `SELECT * FROM squad_availability
+       WHERE club_id = $1 AND player_id = $2 AND status = 'current'
+         AND source_module = $3
+       ORDER BY effective_from DESC NULLS LAST, created_at DESC
+       LIMIT 1`,
+      [clubId, playerId, sourceModule],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  /**
+   * Supersede only the records written by one source module.
+   * Independent restrictions (an injury and a suspension) each keep
+   * their own 'current' record, so one cannot erase the other.
+   */
+  async supersedeCurrentForPlayerSource(
+    clubId: string,
+    playerId: string,
+    sourceModule: string,
+  ): Promise<number> {
+    const result = await this.db.query<{ id: string }>(
+      `UPDATE squad_availability
+       SET status = 'superseded', updated_at = now()
+       WHERE club_id = $1 AND player_id = $2 AND status = 'current'
+         AND source_module = $3
+       RETURNING id`,
+      [clubId, playerId, sourceModule],
+    );
+    return result.rows.length;
+  }
+
   /** Mark every current record for a player as superseded. */
   async supersedeCurrentForPlayer(
     clubId: string,

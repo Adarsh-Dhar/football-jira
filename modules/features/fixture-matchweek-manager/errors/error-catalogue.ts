@@ -102,6 +102,10 @@ export const ERROR_CATALOGUE: Record<
     status: 422,
     message: "Squad selection is not allowed for this fixture",
   },
+  [FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE]: {
+    status: 422,
+    message: "Player is not eligible for matchday selection",
+  },
 
   [FIXTURE_ERROR_CODES.MATCH_REPORT_NOT_FOUND]: {
     status: 404,

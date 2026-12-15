@@ -62,6 +62,7 @@ export {
   matchdaySquadNotFound,
   matchdaySquadInvalidTransition,
   matchdaySquadFixtureNotSelectable,
+  matchdaySquadPlayerIneligible,
 } from "./matchday-squad.errors.ts";
 
 export {

@@ -22,7 +22,9 @@ const CONSUMER = "squad-player-coordination";
  *   injury.player.returned     -> availability 'available'   (source injury)
  *   suspension.player.suspended-> availability 'unavailable' (source suspension)
  *   suspension.player.reinstated->availability 'available'   (source suspension)
- *   elig.suspension.*          -> availability 'unavailable' (source suspension)
+ *   elig.suspension.activated  -> availability 'unavailable' (source suspension)
+ *   elig.suspension.served     -> availability 'available'   (source suspension)
+ *   elig.suspension.overturned -> availability 'available'   (source suspension)
  *   ctr.player.released        -> availability 'unavailable' (source contracts)
  *   ctr.loan.*                 -> availability signal only  (source contracts)
  */
@@ -32,6 +34,9 @@ export const EXTERNAL_SQUAD_EVENTS = [
   "injury.player.returned",
   "suspension.player.suspended",
   "suspension.player.reinstated",
+  "elig.suspension.activated",
+  "elig.suspension.served",
+  "elig.suspension.overturned",
   "ctr.player.released",
   "ctr.loan.started",
   "ctr.loan.completed",
@@ -63,6 +68,19 @@ const SIGNAL_BY_EVENT: Record<string, AvailabilitySignal> = {
     sourceModule: "suspension",
   },
   "suspension.player.reinstated": {
+    availabilityStatus: "available",
+    sourceModule: "suspension",
+  },
+  // Canonical event names published by the suspension module.
+  "elig.suspension.activated": {
+    availabilityStatus: "unavailable",
+    sourceModule: "suspension",
+  },
+  "elig.suspension.served": {
+    availabilityStatus: "available",
+    sourceModule: "suspension",
+  },
+  "elig.suspension.overturned": {
     availabilityStatus: "available",
     sourceModule: "suspension",
   },
@@ -149,11 +167,13 @@ export function registerExternalStatusConsumers(
       return;
     }
 
-    // Supersede the player's current record and write the new
-    // authoritative availability signal.
-    await availability.supersedeCurrentForPlayer(
+    // Supersede only this source's previous record and write the new
+    // signal. Records from other sources stay current, so clearing
+    // an injury can never lift an active suspension.
+    await availability.supersedeCurrentForPlayerSource(
       event.clubId,
       playerId,
+      signal.sourceModule,
     );
     await availability.create({
       clubId: event.clubId,
@@ -210,6 +230,7 @@ export function registerExternalStatusConsumers(
 
   // elig.* names are open-ended; register the concrete eligibility
   // events the suspension module is expected to emit.
+  // Legacy aliases are kept so already-queued events still apply.
   const eligNames = [
     "elig.suspension.imposed",
     "elig.suspension.lifted",

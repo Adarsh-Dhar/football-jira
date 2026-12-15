@@ -3,11 +3,34 @@ import { describe, it } from "node:test";
 
 import { FakeSqlClient } from "./fake-sql-client.ts";
 import { MatchdaySquadService } from "../../services/matchday-squad.service.ts";
+import type {
+  MatchdayEligibility,
+  MatchdayEligibilityChecker,
+} from "../../../../shared/eligibility/matchday-eligibility.ts";
 import { FIXTURE_ERROR_CODES } from "../../errors/index.ts";
 import { HttpError } from "../../errors/app-error.ts";
 
 const CLUB = "club-1";
 const PLAYER = "11111111-1111-4111-8111-111111111111";
+
+/** Eligibility stub: everyone is eligible unless listed as blocked. */
+function checker(
+  blocked: Record<string, MatchdayEligibility["blockers"]> = {},
+): MatchdayEligibilityChecker {
+  return {
+    async evaluate(_clubId, playerId) {
+      const blockers = blocked[playerId] ?? [];
+      return {
+        playerId,
+        eligible: blockers.length === 0,
+        blockers,
+        warnings: [],
+        unchecked: [],
+        evaluatedAt: "2026-02-01T00:00:00.000Z",
+      };
+    },
+  };
+}
 
 function seedFixture(
   db: FakeSqlClient,
@@ -34,7 +57,7 @@ describe("MatchdaySquadService", () => {
   it("selects a player for a scheduled fixture", async () => {
     const db = new FakeSqlClient();
     seedFixture(db);
-    const service = new MatchdaySquadService(db);
+    const service = new MatchdaySquadService(db, checker());
 
     const selection = await service.create(CLUB, "user-1", {
       fixtureId: "fx-1",
@@ -54,7 +77,7 @@ describe("MatchdaySquadService", () => {
   it("rejects duplicate selections for the same player+fixture", async () => {
     const db = new FakeSqlClient();
     seedFixture(db);
-    const service = new MatchdaySquadService(db);
+    const service = new MatchdaySquadService(db, checker());
 
     await service.create(CLUB, "user-1", {
       fixtureId: "fx-1",
@@ -74,7 +97,7 @@ describe("MatchdaySquadService", () => {
   it("rejects selections for played fixtures", async () => {
     const db = new FakeSqlClient();
     seedFixture(db, { status: "played" });
-    const service = new MatchdaySquadService(db);
+    const service = new MatchdaySquadService(db, checker());
 
     await assert.rejects(
       () =>
@@ -92,7 +115,7 @@ describe("MatchdaySquadService", () => {
   it("approves a pending selection", async () => {
     const db = new FakeSqlClient();
     seedFixture(db);
-    const service = new MatchdaySquadService(db);
+    const service = new MatchdaySquadService(db, checker());
 
     const selection = await service.create(CLUB, "user-1", {
       fixtureId: "fx-1",
@@ -117,7 +140,7 @@ describe("MatchdaySquadService", () => {
   it("rejects a pending selection and excludes the player", async () => {
     const db = new FakeSqlClient();
     seedFixture(db);
-    const service = new MatchdaySquadService(db);
+    const service = new MatchdaySquadService(db, checker());
 
     const selection = await service.create(CLUB, "user-1", {
       fixtureId: "fx-1",
@@ -142,7 +165,7 @@ describe("MatchdaySquadService", () => {
   it("cannot approve twice", async () => {
     const db = new FakeSqlClient();
     seedFixture(db);
-    const service = new MatchdaySquadService(db);
+    const service = new MatchdaySquadService(db, checker());
 
     const selection = await service.create(CLUB, "user-1", {
       fixtureId: "fx-1",
@@ -156,6 +179,93 @@ describe("MatchdaySquadService", () => {
         error instanceof HttpError &&
         error.code ===
           FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_INVALID_TRANSITION,
+    );
+  });
+  it("blocks selecting an ineligible player and explains why", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    const service = new MatchdaySquadService(
+      db,
+      checker({
+        [PLAYER]: [
+          {
+            code: "ACTIVE_SUSPENSION",
+            severity: "blocker",
+            source: "suspension",
+            message: "Serving an active suspension in League (red card).",
+          },
+        ],
+      }),
+    );
+
+    await assert.rejects(
+      () =>
+        service.create(CLUB, "user-1", { fixtureId: "fx-1", playerId: PLAYER }),
+      (error: unknown) => {
+        assert.ok(error instanceof HttpError);
+        assert.equal(
+          error.code,
+          FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE,
+        );
+        const details = error.details as { blockers: { code: string }[] };
+        assert.equal(details.blockers[0]?.code, "ACTIVE_SUSPENSION");
+        return true;
+      },
+    );
+    assert.equal(db.tables.fixt_matchday_squads.length, 0);
+  });
+
+  it("still allows excluding an ineligible player", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    const service = new MatchdaySquadService(
+      db,
+      checker({
+        [PLAYER]: [
+          {
+            code: "INJURY_NOT_CLEARED",
+            severity: "blocker",
+            source: "injury",
+            message: "Open injury (assessing) without medical clearance.",
+          },
+        ],
+      }),
+    );
+
+    const selection = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER,
+      status: "excluded",
+    });
+    assert.equal(selection.status, "excluded");
+  });
+
+  it("re-checks eligibility at approval time", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    const blocked: Record<string, MatchdayEligibility["blockers"]> = {};
+    const service = new MatchdaySquadService(db, checker(blocked));
+
+    const selection = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER,
+    });
+
+    // The player is injured after selection, before approval.
+    blocked[PLAYER] = [
+      {
+        code: "MEDICAL_CLEARANCE_WITHHELD",
+        severity: "blocker",
+        source: "injury",
+        message: "A clinician has withheld medical clearance.",
+      },
+    ];
+
+    await assert.rejects(
+      () => service.approve(CLUB, "user-1", selection.id),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code === FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE,
     );
   });
 });

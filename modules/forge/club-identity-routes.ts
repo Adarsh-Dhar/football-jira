@@ -5,6 +5,13 @@
 // Invocation Token; the (installation, cloud, account) triple used
 // for provisioning always comes from the verified token claims,
 // never from request input.
+//
+// Joining an EXISTING club is invitation-only: a club administrator
+// creates an invitation bound to the invitee's Atlassian account id,
+// and /forge/claim-club redeems it atomically. Creating a NEW club
+// stays self-service, and its creator becomes that club's admin.
+import { randomUUID } from "node:crypto";
+
 import { Router } from "express";
 import type { Request, Response } from "express";
 
@@ -38,8 +45,22 @@ interface ClubRow {
   slug: string;
 }
 
+interface InvitationRow {
+  id: string;
+  club_ref: string;
+  roles: string[];
+  permissions: string[];
+  expires_at: string | Date;
+}
+
 const ADMIN_ROLE = "admin";
 const ADMIN_PERMISSIONS = ["*"];
+
+const ROLE_RE = /^[a-z][a-z0-9._-]{0,63}$/;
+const PERMISSION_RE = /^[a-z*][a-z0-9._*-]{0,99}$/;
+const ACCOUNT_ID_RE = /^[A-Za-z0-9:_.-]{1,128}$/;
+const DEFAULT_INVITATION_DAYS = 7;
+const MAX_INVITATION_DAYS = 30;
 
 function bearerToken(req: Request): string | null {
   const header = req.headers.authorization;
@@ -117,12 +138,26 @@ async function clubName(clubId: string): Promise<string> {
   return rows[0]?.name ?? "Unknown club";
 }
 
-/** The directory read policy exposes only id/name/slug, which is
- * what the linking screen needs. */
-async function listClubDirectory(): Promise<ClubRow[]> {
+/** Pending, unexpired invitations addressed to this exact account.
+ * This replaces the former open club directory: an account can only
+ * ever see clubs that invited it. */
+async function listPendingInvitations(
+  identity: ForgeInvocationContext,
+): Promise<InvitationRow[]> {
   const db = await getDatabaseClient();
-  const result = await db.query<ClubRow>(
-    `SELECT id, name, slug FROM clubs ORDER BY name`,
+  const result = await db.query<InvitationRow>(
+    `
+    SELECT id, club_ref, roles, permissions, expires_at
+    FROM platform_forge_club_invitations
+    WHERE installation_id = $1
+      AND cloud_id = $2
+      AND invitee_account_id = $3
+      AND accepted_at IS NULL
+      AND revoked_at IS NULL
+      AND expires_at > now()
+    ORDER BY created_at
+    `,
+    [identity.installationId, identity.cloudId, identity.accountId],
   );
   return result.rows;
 }
@@ -151,9 +186,23 @@ async function bootstrapPayload(
     activeClubId: active?.club_ref ?? null,
     roles: active?.roles ?? [],
     clubs,
-    // Clubs the user could link to. Only meaningful while
-    // needsProvisioning is true.
-    directory: clubs.length === 0 ? await listClubDirectory() : [],
+    // Clubs that have invited this account. Only meaningful while
+    // needsProvisioning is true. Kept under the `directory` key (same
+    // { clubId, clubName } shape) so existing clients keep working.
+    directory:
+      clubs.length === 0
+        ? await Promise.all(
+            (await listPendingInvitations(identity)).map(
+              async (invitation) => ({
+                invitationId: invitation.id,
+                clubId: invitation.club_ref,
+                clubName: await clubName(invitation.club_ref),
+                roles: invitation.roles,
+                expiresAt: invitation.expires_at,
+              }),
+            ),
+          )
+        : [],
   };
 }
 
@@ -184,6 +233,8 @@ function slugify(name: string): string {
 async function insertAccessRow(
   identity: ForgeInvocationContext,
   clubId: string,
+  roles: string[],
+  permissions: string[],
 ): Promise<void> {
   const db = await getDatabaseClient();
   await db.query(
@@ -209,16 +260,88 @@ async function insertAccessRow(
         identity.accountId,
       ),
       clubId,
-      [ADMIN_ROLE],
-      ADMIN_PERMISSIONS,
+      roles,
+      permissions,
     ],
   );
 }
 
-// POST /forge/claim-club - links the verified Atlassian account to
-// a club and makes it the club administrator. Either clubId (an
-// existing club from the directory) or name (create a new club)
-// must be supplied.
+/**
+ * Redeems a pending invitation and creates the membership in ONE
+ * statement, so an invitation can never be consumed without a
+ * membership (or the reverse) and can never be redeemed twice. The
+ * invitation must belong to the verified token triple.
+ */
+async function redeemInvitation(
+  identity: ForgeInvocationContext,
+  match: { invitationId?: string; clubId?: string },
+): Promise<string | null> {
+  const db = await getDatabaseClient();
+  const result = await db.query<{ club_ref: string }>(
+    `
+    WITH invitation AS (
+      UPDATE platform_forge_club_invitations
+      SET accepted_at = now()
+      WHERE id = (
+        SELECT id
+        FROM platform_forge_club_invitations
+        WHERE installation_id = $1
+          AND cloud_id = $2
+          AND invitee_account_id = $3
+          AND accepted_at IS NULL
+          AND revoked_at IS NULL
+          AND expires_at > now()
+          AND ($4::uuid IS NULL OR id = $4::uuid)
+          AND ($5::uuid IS NULL OR club_ref = $5::uuid)
+        ORDER BY created_at
+        LIMIT 1
+        FOR UPDATE
+      )
+      RETURNING club_ref, roles, permissions
+    )
+    INSERT INTO platform_forge_user_access (
+      installation_id,
+      cloud_id,
+      atlassian_account_id,
+      internal_user_id,
+      club_ref,
+      roles,
+      permissions,
+      is_active
+    )
+    SELECT $1, $2, $3, $6::uuid, club_ref, roles, permissions, true
+    FROM invitation
+    RETURNING club_ref
+    `,
+    [
+      identity.installationId,
+      identity.cloudId,
+      identity.accountId,
+      match.invitationId ?? null,
+      match.clubId ?? null,
+      unprovisionedUserId(
+        identity.installationId,
+        identity.cloudId,
+        identity.accountId,
+      ),
+    ],
+  );
+  return result.rows[0]?.club_ref ?? null;
+}
+
+function isUuidString(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
+// POST /forge/claim-club - provisions the verified Atlassian account.
+//   - { name }: creates a NEW club; the caller becomes its admin.
+//   - { invitationId } or { clubId }: joins an EXISTING club, but only
+//     by redeeming a pending invitation addressed to this account.
+//     The roles/permissions come from the invitation, never from the
+//     request. Without an invitation the answer is 403 and nothing is
+//     revealed about whether the club exists.
 router.post("/claim-club", async (req, res) => {
   try {
     const identity = await requireIdentity(req, res);
@@ -237,22 +360,44 @@ router.post("/claim-club", async (req, res) => {
     const db = await getDatabaseClient();
     const body = (req.body ?? {}) as {
       clubId?: unknown;
+      invitationId?: unknown;
       name?: unknown;
     };
 
     let clubId: string;
 
-    if (typeof body.clubId === "string" && body.clubId.trim()) {
-      const clubUuid = body.clubId.trim();
-      const found = await db.query<{ id: string }>(
-        `SELECT id FROM clubs WHERE id = $1`,
-        [clubUuid],
-      );
-      if (found.rows.length === 0) {
-        res.status(404).json({ error: "Club not found" });
+    const wantsExisting =
+      (typeof body.clubId === "string" && body.clubId.trim() !== "") ||
+      (typeof body.invitationId === "string" &&
+        body.invitationId.trim() !== "");
+
+    if (wantsExisting) {
+      const invitationId =
+        typeof body.invitationId === "string"
+          ? body.invitationId.trim()
+          : undefined;
+      const requestedClubId =
+        typeof body.clubId === "string" ? body.clubId.trim() : undefined;
+
+      if (
+        (invitationId && !isUuidString(invitationId)) ||
+        (requestedClubId && !isUuidString(requestedClubId))
+      ) {
+        res.status(400).json({ error: "Invalid invitation or club id" });
         return;
       }
-      clubId = found.rows[0]!.id;
+      const joined = await redeemInvitation(identity, {
+        invitationId,
+        clubId: requestedClubId,
+      });
+      if (!joined) {
+        res.status(403).json({
+          error:
+            "Joining an existing club requires a valid invitation from a club administrator",
+        });
+        return;
+      }
+      clubId = joined;
     } else {
       const name =
         typeof body.name === "string" ? body.name.trim() : "";
@@ -264,19 +409,25 @@ router.post("/claim-club", async (req, res) => {
       }
 
       // Slugs are unique; retry with a numeric suffix on collision.
+      // The id is generated here and the INSERT runs inside that new
+      // club's tenant context, so RETURNING satisfies the tenant-only
+      // SELECT policy now that the open club directory is gone.
       const base = slugify(name);
       let created: ClubRow | null = null;
       for (let attempt = 0; attempt < 5 && !created; attempt += 1) {
         const slug =
           attempt === 0 ? base : `${base}-${attempt + 1}`;
+        const newId = randomUUID();
         try {
-          const result = await db.query<ClubRow>(
-            `INSERT INTO clubs (name, slug)
-             VALUES ($1, $2)
-             RETURNING id, name, slug`,
-            [name, slug],
-          );
-          created = result.rows[0] ?? null;
+          created = await runWithClubContext(newId, async () => {
+            const result = await db.query<ClubRow>(
+              `INSERT INTO clubs (id, name, slug)
+               VALUES ($1, $2, $3)
+               RETURNING id, name, slug`,
+              [newId, name, slug],
+            );
+            return result.rows[0] ?? null;
+          });
         } catch (error) {
           const code = (error as { code?: string }).code;
           if (code !== "23505") throw error;
@@ -291,7 +442,11 @@ router.post("/claim-club", async (req, res) => {
       clubId = created.id;
     }
 
-    await insertAccessRow(identity, clubId);
+    // Only reached for brand-new clubs: the creator administers them.
+    // Invitation redemption already created its membership above.
+    if (!wantsExisting) {
+      await insertAccessRow(identity, clubId, [ADMIN_ROLE], ADMIN_PERMISSIONS);
+    }
 
     res.status(201).json(await bootstrapPayload(identity));
   } catch (error) {
@@ -433,6 +588,228 @@ router.patch("/club", async (req, res) => {
   } catch (error) {
     console.error("[forge] club rename failed", error);
     res.status(500).json({ error: "Club rename failed" });
+  }
+});
+
+function holdsFullAdmin(membership: ActiveMembership): boolean {
+  return (
+    (membership.row.roles ?? []).includes(ADMIN_ROLE) ||
+    (membership.row.permissions ?? []).includes("*")
+  );
+}
+
+async function requireClubAdmin(
+  req: Request,
+  res: Response,
+): Promise<{
+  identity: ForgeInvocationContext;
+  membership: ActiveMembership;
+} | null> {
+  const identity = await requireIdentity(req, res);
+  if (!identity) return null;
+
+  const membership = await activeMembership(identity);
+  if (!membership) {
+    res.status(403).json({
+      error: "No active club membership for this account",
+    });
+    return null;
+  }
+  if (!isClubAdmin(membership)) {
+    res.status(403).json({
+      error: "Only a club administrator can manage invitations",
+    });
+    return null;
+  }
+  return { identity, membership };
+}
+
+// POST /forge/club/invitations - invite an Atlassian account (on the
+// caller's own site) to the caller's active club.
+router.post("/club/invitations", async (req, res) => {
+  try {
+    const ctx = await requireClubAdmin(req, res);
+    if (!ctx) return;
+    const { identity, membership } = ctx;
+
+    const body = (req.body ?? {}) as {
+      accountId?: unknown;
+      roles?: unknown;
+      permissions?: unknown;
+      expiresInDays?: unknown;
+    };
+
+    const accountId =
+      typeof body.accountId === "string" ? body.accountId.trim() : "";
+    if (!ACCOUNT_ID_RE.test(accountId)) {
+      res.status(400).json({ error: "A valid Atlassian accountId is required" });
+      return;
+    }
+
+    const roles = Array.isArray(body.roles) ? body.roles : [];
+    const permissions = Array.isArray(body.permissions)
+      ? body.permissions
+      : [];
+    if (
+      roles.length === 0 ||
+      roles.length > 10 ||
+      permissions.length > 100 ||
+      !roles.every((r) => typeof r === "string" && ROLE_RE.test(r)) ||
+      !permissions.every(
+        (p) => typeof p === "string" && PERMISSION_RE.test(p),
+      )
+    ) {
+      res.status(400).json({
+        error: "At least one valid role is required; roles/permissions are malformed",
+      });
+      return;
+    }
+
+    // Nobody can hand out more than they hold.
+    const grantsAdmin =
+      (roles as string[]).includes(ADMIN_ROLE) ||
+      (permissions as string[]).includes("*");
+    if (grantsAdmin && !holdsFullAdmin(membership)) {
+      res.status(403).json({
+        error: "Only a full administrator can grant administrator access",
+      });
+      return;
+    }
+
+    const days =
+      typeof body.expiresInDays === "number" &&
+      Number.isInteger(body.expiresInDays) &&
+      body.expiresInDays >= 1 &&
+      body.expiresInDays <= MAX_INVITATION_DAYS
+        ? body.expiresInDays
+        : DEFAULT_INVITATION_DAYS;
+
+    const db = await getDatabaseClient();
+    try {
+      const result = await db.query<{ id: string; expires_at: string }>(
+        `
+        INSERT INTO platform_forge_club_invitations (
+          installation_id, cloud_id, invitee_account_id, club_ref,
+          roles, permissions, invited_by_user_id, expires_at
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7,
+          now() + ($8::int * interval '1 day')
+        )
+        RETURNING id, expires_at
+        `,
+        [
+          identity.installationId,
+          identity.cloudId,
+          accountId,
+          membership.clubId,
+          roles,
+          permissions,
+          membership.row.internal_user_id,
+          days,
+        ],
+      );
+      res.status(201).json({
+        invitation: {
+          invitationId: result.rows[0]!.id,
+          accountId,
+          clubId: membership.clubId,
+          roles,
+          permissions,
+          expiresAt: result.rows[0]!.expires_at,
+        },
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "23505") {
+        res.status(409).json({
+          error: "A pending invitation already exists for this account",
+        });
+        return;
+      }
+      throw error;
+    }
+  } catch (error) {
+    console.error("[forge] create invitation failed", error);
+    res.status(500).json({ error: "Invitation request failed" });
+  }
+});
+
+// GET /forge/club/invitations - pending invitations of the caller's club.
+router.get("/club/invitations", async (req, res) => {
+  try {
+    const ctx = await requireClubAdmin(req, res);
+    if (!ctx) return;
+
+    const db = await getDatabaseClient();
+    const result = await db.query<{
+      id: string;
+      invitee_account_id: string;
+      roles: string[];
+      expires_at: string;
+    }>(
+      `
+      SELECT id, invitee_account_id, roles, expires_at
+      FROM platform_forge_club_invitations
+      WHERE club_ref = $1
+        AND installation_id = $2
+        AND cloud_id = $3
+        AND accepted_at IS NULL
+        AND revoked_at IS NULL
+        AND expires_at > now()
+      ORDER BY created_at DESC
+      `,
+      [
+        ctx.membership.clubId,
+        ctx.identity.installationId,
+        ctx.identity.cloudId,
+      ],
+    );
+    res.status(200).json({
+      invitations: result.rows.map((row) => ({
+        invitationId: row.id,
+        accountId: row.invitee_account_id,
+        roles: row.roles,
+        expiresAt: row.expires_at,
+      })),
+    });
+  } catch (error) {
+    console.error("[forge] list invitations failed", error);
+    res.status(500).json({ error: "Invitation request failed" });
+  }
+});
+
+// DELETE /forge/club/invitations/:id - revoke a pending invitation.
+router.delete("/club/invitations/:id", async (req, res) => {
+  try {
+    const ctx = await requireClubAdmin(req, res);
+    if (!ctx) return;
+
+    const id = String(req.params.id ?? "");
+    if (!isUuidString(id)) {
+      res.status(400).json({ error: "Invalid invitation id" });
+      return;
+    }
+
+    const db = await getDatabaseClient();
+    const result = await db.query<{ id: string }>(
+      `
+      UPDATE platform_forge_club_invitations
+      SET revoked_at = now()
+      WHERE id = $1
+        AND club_ref = $2
+        AND accepted_at IS NULL
+        AND revoked_at IS NULL
+      RETURNING id
+      `,
+      [id, ctx.membership.clubId],
+    );
+    if (result.rows.length === 0) {
+      res.status(404).json({ error: "Pending invitation not found" });
+      return;
+    }
+    res.status(200).json({ revoked: true });
+  } catch (error) {
+    console.error("[forge] revoke invitation failed", error);
+    res.status(500).json({ error: "Invitation request failed" });
   }
 });
 

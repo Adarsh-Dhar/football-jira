@@ -13,7 +13,14 @@ import {
   matchdaySquadNotFound,
   matchdaySquadInvalidTransition,
   matchdaySquadFixtureNotSelectable,
+  matchdaySquadPlayerIneligible,
 } from "../errors/index.ts";
+import {
+  DbMatchdayEligibilityChecker,
+} from "../../../shared/eligibility/matchday-eligibility.ts";
+import type {
+  MatchdayEligibilityChecker,
+} from "../../../shared/eligibility/matchday-eligibility.ts";
 import { invalidInput } from "../errors/index.ts";
 import { createMatchdaySquadEvent } from "../events/index.ts";
 import {
@@ -49,9 +56,37 @@ export class MatchdaySquadService {
   private readonly squads: MatchdaySquadRepository;
   private readonly fixtures: FixtureRepository;
 
-  constructor(private readonly db: SqlClient) {
+  constructor(
+    private readonly db: SqlClient,
+    private readonly eligibility: MatchdayEligibilityChecker = new DbMatchdayEligibilityChecker(
+      db,
+    ),
+  ) {
     this.squads = new MatchdaySquadRepository(db);
     this.fixtures = new FixtureRepository(db);
+  }
+
+  /**
+   * Every path that puts a player into (or keeps a player in) a
+   * matchday squad goes through the shared eligibility evaluation,
+   * so this endpoint enforces exactly the same medical, injury and
+   * suspension rules as squad-player-coordination. Excluding a
+   * player is always allowed. Warnings do not block; blockers do and
+   * are returned to the caller with explanations.
+   */
+  private async assertEligible(
+    clubId: string,
+    playerId: string,
+  ): Promise<void> {
+    const result = await this.eligibility.evaluate(clubId, playerId);
+    if (!result.eligible) {
+      throw matchdaySquadPlayerIneligible({
+        playerId,
+        blockers: result.blockers,
+        warnings: result.warnings,
+        unchecked: result.unchecked,
+      });
+    }
   }
 
   async list(clubId: string, query: MatchdaySquadListQuery) {
@@ -99,6 +134,10 @@ export class MatchdaySquadService {
 
     if (input.status && !MATCHDAY_SQUAD_STATUSES.includes(input.status as never)) {
       throw invalidInput(`Unknown squad status: ${input.status}`);
+    }
+
+    if (input.status !== "excluded") {
+      await this.assertEligible(clubId, input.playerId);
     }
 
     const duplicate = await this.squads.findByFixtureAndPlayer(
@@ -153,6 +192,12 @@ export class MatchdaySquadService {
       throw invalidInput(`Unknown squad status: ${fields.status}`);
     }
 
+    // Moving a player back to selected/bench re-opens selection, so
+    // it must pass the same eligibility rules as a new selection.
+    if (fields.status && fields.status !== "excluded") {
+      await this.assertEligible(clubId, existing.player_id);
+    }
+
     const updated = await this.squads.update(clubId, selectionId, {
       role: fields.role,
       status: fields.status,
@@ -187,6 +232,13 @@ export class MatchdaySquadService {
         from: existing.approval_status,
         to: "approved",
       });
+    }
+
+    // Re-check at approval time: the player may have been injured or
+    // suspended since the selection was proposed. Excluded rows are
+    // not being played, so they need no check.
+    if (existing.status !== "excluded") {
+      await this.assertEligible(clubId, existing.player_id);
     }
 
     const updated = await this.squads.update(clubId, selectionId, {

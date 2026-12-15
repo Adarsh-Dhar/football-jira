@@ -103,8 +103,10 @@ export class SquadAvailabilityService {
 
   /**
    * Records a new authorised availability signal for a player.
-   * Any existing 'current' record is superseded so consumers
-   * always read a single authoritative row per player.
+   * Only the same source module's previous 'current' record is
+   * superseded, so each source keeps exactly one current row and
+   * independent restrictions (injury, suspension, ...) never
+   * overwrite one another. Consumers combine all current rows.
    */
   async create(
     clubId: string,
@@ -120,10 +122,21 @@ export class SquadAvailabilityService {
     }
 
     const previous =
-      await this.availability.findCurrentForPlayer(
+      await this.availability.findCurrentForPlayerSource(
         clubId,
         input.playerId,
+        input.sourceModule,
       );
+
+    // Supersede BEFORE inserting: superseding afterwards would also
+    // supersede the record that was just created.
+    if (previous) {
+      await this.availability.supersedeCurrentForPlayerSource(
+        clubId,
+        input.playerId,
+        input.sourceModule,
+      );
+    }
 
     const record = await this.availability.create({
       clubId,
@@ -132,13 +145,6 @@ export class SquadAvailabilityService {
       sourceModule: input.sourceModule,
       effectiveFrom: input.effectiveFrom ?? todayIso(),
     });
-
-    if (previous) {
-      await this.availability.supersedeCurrentForPlayer(
-        clubId,
-        input.playerId,
-      );
-    }
 
     const meta = domainEventMeta(
       clubId,

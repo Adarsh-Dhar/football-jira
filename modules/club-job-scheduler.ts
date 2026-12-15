@@ -6,10 +6,16 @@
 // runWithClubContext(), which is what app.club_id / the RLS policies
 // need. It replaces calling start() on the per-module job systems.
 //
-// Club id comes from CLUB_ID. There is no app-level way to read the
-// clubs table - it is RLS-protected even for its owner - so the
-// tenant id is configuration. In non-production it defaults to
-// DEV_CLUB_ID so `npm run dev` works out of the box.
+// Clubs come from two sources, merged on EVERY run so a club linked
+// after startup is picked up without a restart:
+//   1. configuration: CLUB_IDS (comma/space separated) and/or CLUB_ID;
+//   2. the control-plane table platform_forge_user_access (every club
+//      that has at least one active member), via a resolver supplied
+//      by the caller. The clubs table itself is RLS-protected, so it
+//      cannot be listed directly.
+// In non-production the configured set defaults to DEV_CLUB_ID so
+// `npm run dev` works out of the box. Each club runs independently:
+// a failure in one club never prevents the others from running.
 import { runWithClubContext } from "./shared/database/context.ts";
 import { DEV_CLUB_ID } from "./dev-auth.ts";
 
@@ -46,11 +52,57 @@ const defaultLogger: JobLogger = {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Parses a comma/whitespace separated list, keeping unique UUIDs. */
+export function parseClubIds(raw: string | undefined): string[] {
+  if (!raw) return [];
+  const ids = raw
+    .split(/[\s,]+/)
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => UUID_RE.test(value));
+  return [...new Set(ids)];
+}
+
 export function scheduledClubIds(
   env: NodeJS.ProcessEnv = process.env,
 ): string[] {
-  const id = env.CLUB_ID ?? (env.NODE_ENV === "production" ? "" : DEV_CLUB_ID);
-  return UUID_RE.test(id) ? [id] : [];
+  const configured = [
+    ...parseClubIds(env.CLUB_IDS),
+    ...parseClubIds(env.CLUB_ID),
+  ];
+  if (configured.length === 0 && env.NODE_ENV !== "production") {
+    configured.push(...parseClubIds(DEV_CLUB_ID));
+  }
+  return [...new Set(configured)];
+}
+
+export type ClubIdSource =
+  | readonly string[]
+  | (() => Promise<readonly string[]>);
+
+/**
+ * Builds a resolver returning configured club ids plus every club the
+ * lookup reports. A failing lookup degrades to the configured ids
+ * (and is logged) instead of stopping all scheduled work.
+ */
+export function createClubIdResolver(
+  configured: readonly string[],
+  lookup: () => Promise<readonly string[]>,
+  logger: JobLogger = defaultLogger,
+): () => Promise<string[]> {
+  return async () => {
+    let discovered: readonly string[] = [];
+    try {
+      discovered = await lookup();
+    } catch (error) {
+      logger.error("Club discovery failed; using configured clubs only", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    const ids = [...configured, ...discovered]
+      .map((id) => id.toLowerCase())
+      .filter((id) => UUID_RE.test(id));
+    return [...new Set(ids)];
+  };
 }
 
 export class ClubJobScheduler {
@@ -62,7 +114,7 @@ export class ClubJobScheduler {
 
   constructor(
     private readonly systems: ReadonlyMap<string, ScheduledJobSystem>,
-    private readonly clubIds: readonly string[],
+    private readonly clubIds: ClubIdSource,
     options: { pollingIntervalMs?: number; logger?: JobLogger } = {},
   ) {
     this.logger = options.logger ?? defaultLogger;
@@ -76,9 +128,9 @@ export class ClubJobScheduler {
 
   start(): void {
     if (this.timer) return;
-    if (this.clubIds.length === 0) {
+    if (Array.isArray(this.clubIds) && this.clubIds.length === 0) {
       this.logger.error(
-        "Club job scheduler not started: no club id configured (set CLUB_ID)",
+        "Club job scheduler not started: no club id configured (set CLUB_ID or CLUB_IDS)",
       );
       return;
     }
@@ -104,7 +156,7 @@ export class ClubJobScheduler {
     this.logger.info("Club job scheduler started", {
       modules: this.systems.size,
       enabledJobs: enabled,
-      clubs: this.clubIds.length,
+      clubs: Array.isArray(this.clubIds) ? this.clubIds.length : "dynamic",
     });
 
     void this.tick();
@@ -175,7 +227,22 @@ export class ClubJobScheduler {
     system: ScheduledJobSystem,
     job: ScheduledJobDefinition,
   ): Promise<void> {
-    for (const clubId of this.clubIds) {
+    let clubIds: readonly string[];
+    try {
+      clubIds =
+        typeof this.clubIds === "function"
+          ? await this.clubIds()
+          : this.clubIds;
+    } catch (error) {
+      this.logger.error("Could not resolve clubs for scheduled job", {
+        module,
+        jobId: job.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+
+    for (const clubId of clubIds) {
       try {
         const result = await runWithClubContext(clubId, () =>
           system.runNow(job.id),

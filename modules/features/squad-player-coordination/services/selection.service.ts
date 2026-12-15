@@ -63,17 +63,19 @@ export class SquadSelectionService {
     clubId: string,
     playerId: string,
   ): Promise<string | null> {
-    const current = await this.availability.findCurrentForPlayer(
+    // Combine every source's current record: any single blocking
+    // restriction (injury OR suspension OR contracts) blocks.
+    const current = await this.availability.listCurrentForPlayer(
       clubId,
       playerId,
     );
-    if (
-      current &&
+    const blocking = current.find((row) =>
       UNSELECTABLE_AVAILABILITY.includes(
-        current.availability_status as never,
-      )
-    ) {
-      return current.availability_status;
+        row.availability_status as never,
+      ),
+    );
+    if (blocking) {
+      return blocking.availability_status;
     }
     return null;
   }

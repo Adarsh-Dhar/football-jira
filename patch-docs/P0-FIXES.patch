@@ -1,0 +1,2240 @@
+diff --git a/matchday-os/src/frontend/main-ui-kit/jira-global-page.jsx b/matchday-os/src/frontend/main-ui-kit/jira-global-page.jsx
+index 700de0f..01c4106 100644
+--- a/matchday-os/src/frontend/main-ui-kit/jira-global-page.jsx
++++ b/matchday-os/src/frontend/main-ui-kit/jira-global-page.jsx
+@@ -1,4 +1,4 @@
+-import React, { useEffect, useMemo, useState } from "react";
++import React, { useEffect, useMemo, useRef, useState } from "react";
+ import ForgeReconciler, {
+   Box,
+   Button,
+@@ -667,6 +667,34 @@ async function fetchDashboardData() {
+   return result;
+ }
+ 
++const STALE_AFTER_MS = 5 * 60 * 1000;
++
++/**
++ * Honest data-health summary for the dashboard. A source counts as
++ * available only if its request actually succeeded, so a page where
++ * every request failed can never be reported as live.
++ */
++function summariseDashboardHealth(dashboard, lastRefreshed, now) {
++  const total = DASHBOARD_ENDPOINTS.length;
++  const failed = DASHBOARD_ENDPOINTS.filter(([key]) => dashboard?.[key] && dashboard[key].available === false).map(([key]) => key);
++  const loaded = DASHBOARD_ENDPOINTS.filter(([key]) => dashboard?.[key]?.available === true).length;
++
++  if (loaded + failed.length === 0) {
++    return { level: "unknown", label: "No data loaded yet", appearance: "default", loaded, total, failed };
++  }
++  if (loaded === 0) {
++    return { level: "unavailable", label: "Backend unavailable", appearance: "removed", loaded, total, failed };
++  }
++  const age = lastRefreshed ? now - new Date(lastRefreshed).getTime() : 0;
++  if (age > STALE_AFTER_MS) {
++    return { level: "stale", label: "Data may be stale", appearance: "moved", loaded, total, failed };
++  }
++  if (failed.length > 0) {
++    return { level: "partial", label: `Partial data (${loaded}/${total} sources)`, appearance: "inprogress", loaded, total, failed };
++  }
++  return { level: "live", label: "Live data", appearance: "success", loaded, total, failed };
++}
++
+ const SAFE_PATCH_FIELDS = [
+   "title",
+   "name",
+@@ -742,6 +770,11 @@ const App = () => {
+   const [dashboardLoading, setDashboardLoading] = useState(false);
+   const [dashboardError, setDashboardError] = useState("");
+   const [lastRefreshed, setLastRefreshed] = useState(null);
++  const [nowTick, setNowTick] = useState(() => Date.now());
++  // Incremented on every club switch / dashboard refresh so responses
++  // that belong to a previous club or request are discarded.
++  const clubEpoch = useRef(0);
++  const refreshSeq = useRef(0);
+ 
+   const [selectedGroupId, setSelectedGroupId] = useState("football");
+   const [selectedModuleId, setSelectedModuleId] = useState("fixture-matchweek-manager");
+@@ -778,23 +811,75 @@ const App = () => {
+ 
+   async function refreshDashboard(clubId = activeClub?.clubId) {
+     if (!clubId) return;
++    const epoch = clubEpoch.current;
++    const seq = ++refreshSeq.current;
+     setDashboardLoading(true);
+     setDashboardError("");
+     setActiveClubId(clubId);
+ 
+     try {
+       const data = await fetchDashboardData();
++      // Ignore responses that belong to a previous club or an older refresh.
++      if (epoch !== clubEpoch.current || seq !== refreshSeq.current) return;
++
++      const sources = DASHBOARD_ENDPOINTS.map(([key]) => data[key]);
++      const loaded = sources.filter((source) => source?.available).length;
+       setDashboard(data);
+-      setLastRefreshed(new Date().toISOString());
+-      setStatus("Connected to live club data");
++
++      if (loaded === 0) {
++        // Every request failed: keep the failure visible, do not claim a connection.
++        const firstError = sources.find((source) => source?.error)?.error;
++        setDashboardError(firstError || "The MATCHDAY OS backend did not respond.");
++        setStatus("Backend unavailable — no live club data");
++      } else {
++        setLastRefreshed(new Date().toISOString());
++        setNowTick(Date.now());
++        setStatus(
++          loaded === sources.length
++            ? "Connected to live club data"
++            : `Partially connected: ${loaded} of ${sources.length} data sources responded`,
++        );
++      }
+     } catch (error) {
++      if (epoch !== clubEpoch.current || seq !== refreshSeq.current) return;
+       setDashboardError(normaliseError(error));
+       setStatus("Backend connection needs attention");
+     } finally {
+-      setDashboardLoading(false);
++      if (epoch === clubEpoch.current && seq === refreshSeq.current) {
++        setDashboardLoading(false);
++      }
+     }
+   }
+ 
++  /**
++   * Switching clubs clears every piece of club-specific UI state
++   * BEFORE anything is fetched, so no record from the previous club
++   * can remain visible, selected or editable.
++   */
++  function switchClub(club) {
++    if (!club || club.clubId === activeClub?.clubId) return;
++    clubEpoch.current += 1;
++    refreshSeq.current += 1;
++    setDashboard({});
++    setDashboardError("");
++    setLastRefreshed(null);
++    setWorkspaceData(null);
++    setWorkspaceError("");
++    setWorkspaceLoading(false);
++    setWorkspaceSearch("");
++    setWorkspacePage(1);
++    setSelectedRecord(null);
++    setEditingRecord(null);
++    setGenericCreateOpen(false);
++    setCreateType("");
++    setClubNameDraft("");
++    setRenameMessage("");
++    setStatus("Switching club…");
++    setActiveClub(club);
++    setActiveClubId(club.clubId);
++    void refreshDashboard(club.clubId);
++  }
++
+   async function updateCommandCentreRecord(resource, record, patch) {
+     if (!record?.id) return;
+     try {
+@@ -901,7 +986,7 @@ const App = () => {
+         skipClubContext: true,
+         body:
+           linkMode === "existing" && linkClubId
+-            ? { clubId: linkClubId }
++            ? { clubId: linkClubId, invitationId: (bootstrap?.directory || []).find((item) => item.clubId === linkClubId)?.invitationId }
+             : { name: linkClubName },
+       });
+ 
+@@ -963,6 +1048,13 @@ const App = () => {
+     }
+   }
+ 
++  useEffect(() => {
++    const timer = setInterval(() => setNowTick(Date.now()), 30000);
++    return () => clearInterval(timer);
++  }, []);
++
++  const dashboardHealth = summariseDashboardHealth(dashboard, lastRefreshed, nowTick);
++
+   useEffect(() => {
+     let alive = true;
+ 
+@@ -1000,6 +1092,7 @@ const App = () => {
+ 
+   async function loadWorkspace(page = workspacePage) {
+     if (!selectedResource) return;
++    const epoch = clubEpoch.current;
+     setWorkspaceLoading(true);
+     setWorkspaceError("");
+     setWorkspaceData(null);
+@@ -1010,12 +1103,14 @@ const App = () => {
+       const payload = await apiRequest(
+         `${selectedResource.listPath}${toQueryString({ page, pageSize: 25 })}`,
+       );
++      if (epoch !== clubEpoch.current) return;
+       setWorkspaceData(extractCollection(payload));
+       setWorkspacePage(page);
+     } catch (error) {
++      if (epoch !== clubEpoch.current) return;
+       setWorkspaceError(normaliseError(error));
+     } finally {
+-      setWorkspaceLoading(false);
++      if (epoch === clubEpoch.current) setWorkspaceLoading(false);
+     }
+   }
+ 
+@@ -1106,7 +1201,7 @@ const App = () => {
+                 <Heading as="h2">Good to see you.</Heading>
+                 <Text color="color.text.subtle">Your club, its people and operations — brought into one command centre.</Text>
+               </Stack>
+-              <Lozenge appearance="success">Live backend</Lozenge>
++              <Lozenge appearance={dashboardHealth.appearance}>{dashboardHealth.label}</Lozenge>
+             </Inline>
+             <Inline space="space.100" shouldWrap alignBlock="center">
+               <Lozenge appearance="information">{WORKSPACE_MODULES.length} workspaces</Lozenge>
+@@ -1513,7 +1608,7 @@ const App = () => {
+                   <Text weight="semibold">{club.clubName}</Text>
+                   <Text color="color.text.subtle" size="small">{club.clubId}</Text>
+                 </Stack>
+-                {activeClub?.clubId === club.clubId ? <Lozenge appearance="success">Active</Lozenge> : <Button appearance="subtle" onClick={() => { setActiveClub(club); void refreshDashboard(club.clubId); }}>Switch club</Button>}
++                {activeClub?.clubId === club.clubId ? <Lozenge appearance="success">Active</Lozenge> : <Button appearance="subtle" onClick={() => switchClub(club)}>Switch club</Button>}
+               </Inline>
+             )) : <Text color="color.text.subtle">No club membership is assigned to this Forge account.</Text>}
+           </Stack>
+@@ -1603,13 +1698,16 @@ const App = () => {
+         <Stack space="space.200">
+           <Heading as="h1">MATCHDAY OS</Heading>
+           <SectionMessage appearance="information">
+-            Your Atlassian account is verified. Link it to a MATCHDAY OS club to continue — you will become that club's administrator.
++            Your Atlassian account is verified. Create a new club (you will become its administrator), or accept an invitation from an existing club's administrator to join it.
+           </SectionMessage>
+           <Text color="color.text.subtle">Atlassian account: {bootstrap.accountId}</Text>
+ 
+           <Box xcss={panelStyles}>
+             <Stack space="space.150">
+-              <Heading as="h3">Link your club</Heading>
++              <Heading as="h3">Create or join a club</Heading>
++              {!directory.length ? (
++                <Text color="color.text.subtle" size="small">No club has invited this account. To join an existing club, ask its administrator to invite Atlassian account {bootstrap.accountId}.</Text>
++              ) : null}
+ 
+               {directory.length ? (
+                 <>
+@@ -1619,13 +1717,13 @@ const App = () => {
+                     value={{
+                       label:
+                         linkMode === "existing"
+-                          ? "Link an existing club"
++                          ? "Accept an invitation"
+                           : "Create a new club",
+                       value: linkMode,
+                     }}
+                     options={[
+                       { label: "Create a new club", value: "new" },
+-                      { label: "Link an existing club", value: "existing" },
++                      { label: "Accept an invitation", value: "existing" },
+                     ]}
+                     onChange={(option) => {
+                       setLinkMode(option?.value || "new");
+@@ -1720,7 +1818,7 @@ const App = () => {
+             <Text color="color.text.subtle" size="small">PROFESSIONAL FOOTBALL CLUB OPERATIONS</Text>
+           </Stack>
+           <Stack space="space.050" alignInline="end">
+-            <Lozenge appearance={activeClub ? "success" : "removed"}>{activeClub ? "Connected" : "Disconnected"}</Lozenge>
++            <Lozenge appearance={activeClub ? dashboardHealth.appearance : "removed"}>{activeClub ? dashboardHealth.label : "Disconnected"}</Lozenge>
+             <Text color="color.text.subtle" size="small">{activeClub?.clubName || "No active club"}</Text>
+           </Stack>
+         </Inline>
+@@ -1734,10 +1832,7 @@ const App = () => {
+               options={bootstrap.clubs.map((club) => ({ label: club.clubName, value: club.clubId }))}
+               onChange={(option) => {
+                 const club = bootstrap.clubs.find((item) => item.clubId === option?.value);
+-                if (club) {
+-                  setActiveClub(club);
+-                  void refreshDashboard(club.clubId);
+-                }
++                if (club) switchClub(club);
+               }}
+             />
+           </Inline>
+diff --git a/modules/club-job-scheduler.ts b/modules/club-job-scheduler.ts
+index c24d00d..66d1dc9 100644
+--- a/modules/club-job-scheduler.ts
++++ b/modules/club-job-scheduler.ts
+@@ -6,10 +6,16 @@
+ // runWithClubContext(), which is what app.club_id / the RLS policies
+ // need. It replaces calling start() on the per-module job systems.
+ //
+-// Club id comes from CLUB_ID. There is no app-level way to read the
+-// clubs table - it is RLS-protected even for its owner - so the
+-// tenant id is configuration. In non-production it defaults to
+-// DEV_CLUB_ID so `npm run dev` works out of the box.
++// Clubs come from two sources, merged on EVERY run so a club linked
++// after startup is picked up without a restart:
++//   1. configuration: CLUB_IDS (comma/space separated) and/or CLUB_ID;
++//   2. the control-plane table platform_forge_user_access (every club
++//      that has at least one active member), via a resolver supplied
++//      by the caller. The clubs table itself is RLS-protected, so it
++//      cannot be listed directly.
++// In non-production the configured set defaults to DEV_CLUB_ID so
++// `npm run dev` works out of the box. Each club runs independently:
++// a failure in one club never prevents the others from running.
+ import { runWithClubContext } from "./shared/database/context.ts";
+ import { DEV_CLUB_ID } from "./dev-auth.ts";
+ 
+@@ -46,11 +52,57 @@ const defaultLogger: JobLogger = {
+ const UUID_RE =
+   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ 
++/** Parses a comma/whitespace separated list, keeping unique UUIDs. */
++export function parseClubIds(raw: string | undefined): string[] {
++  if (!raw) return [];
++  const ids = raw
++    .split(/[\s,]+/)
++    .map((value) => value.trim().toLowerCase())
++    .filter((value) => UUID_RE.test(value));
++  return [...new Set(ids)];
++}
++
+ export function scheduledClubIds(
+   env: NodeJS.ProcessEnv = process.env,
+ ): string[] {
+-  const id = env.CLUB_ID ?? (env.NODE_ENV === "production" ? "" : DEV_CLUB_ID);
+-  return UUID_RE.test(id) ? [id] : [];
++  const configured = [
++    ...parseClubIds(env.CLUB_IDS),
++    ...parseClubIds(env.CLUB_ID),
++  ];
++  if (configured.length === 0 && env.NODE_ENV !== "production") {
++    configured.push(...parseClubIds(DEV_CLUB_ID));
++  }
++  return [...new Set(configured)];
++}
++
++export type ClubIdSource =
++  | readonly string[]
++  | (() => Promise<readonly string[]>);
++
++/**
++ * Builds a resolver returning configured club ids plus every club the
++ * lookup reports. A failing lookup degrades to the configured ids
++ * (and is logged) instead of stopping all scheduled work.
++ */
++export function createClubIdResolver(
++  configured: readonly string[],
++  lookup: () => Promise<readonly string[]>,
++  logger: JobLogger = defaultLogger,
++): () => Promise<string[]> {
++  return async () => {
++    let discovered: readonly string[] = [];
++    try {
++      discovered = await lookup();
++    } catch (error) {
++      logger.error("Club discovery failed; using configured clubs only", {
++        error: error instanceof Error ? error.message : String(error),
++      });
++    }
++    const ids = [...configured, ...discovered]
++      .map((id) => id.toLowerCase())
++      .filter((id) => UUID_RE.test(id));
++    return [...new Set(ids)];
++  };
+ }
+ 
+ export class ClubJobScheduler {
+@@ -62,7 +114,7 @@ export class ClubJobScheduler {
+ 
+   constructor(
+     private readonly systems: ReadonlyMap<string, ScheduledJobSystem>,
+-    private readonly clubIds: readonly string[],
++    private readonly clubIds: ClubIdSource,
+     options: { pollingIntervalMs?: number; logger?: JobLogger } = {},
+   ) {
+     this.logger = options.logger ?? defaultLogger;
+@@ -76,9 +128,9 @@ export class ClubJobScheduler {
+ 
+   start(): void {
+     if (this.timer) return;
+-    if (this.clubIds.length === 0) {
++    if (Array.isArray(this.clubIds) && this.clubIds.length === 0) {
+       this.logger.error(
+-        "Club job scheduler not started: no club id configured (set CLUB_ID)",
++        "Club job scheduler not started: no club id configured (set CLUB_ID or CLUB_IDS)",
+       );
+       return;
+     }
+@@ -104,7 +156,7 @@ export class ClubJobScheduler {
+     this.logger.info("Club job scheduler started", {
+       modules: this.systems.size,
+       enabledJobs: enabled,
+-      clubs: this.clubIds.length,
++      clubs: Array.isArray(this.clubIds) ? this.clubIds.length : "dynamic",
+     });
+ 
+     void this.tick();
+@@ -175,7 +227,22 @@ export class ClubJobScheduler {
+     system: ScheduledJobSystem,
+     job: ScheduledJobDefinition,
+   ): Promise<void> {
+-    for (const clubId of this.clubIds) {
++    let clubIds: readonly string[];
++    try {
++      clubIds =
++        typeof this.clubIds === "function"
++          ? await this.clubIds()
++          : this.clubIds;
++    } catch (error) {
++      this.logger.error("Could not resolve clubs for scheduled job", {
++        module,
++        jobId: job.id,
++        error: error instanceof Error ? error.message : String(error),
++      });
++      return;
++    }
++
++    for (const clubId of clubIds) {
+       try {
+         const result = await runWithClubContext(clubId, () =>
+           system.runNow(job.id),
+diff --git a/modules/features/club-command-centre/tests/unit/club-job-scheduler.test.ts b/modules/features/club-command-centre/tests/unit/club-job-scheduler.test.ts
+new file mode 100644
+index 0000000..db4b704
+--- /dev/null
++++ b/modules/features/club-command-centre/tests/unit/club-job-scheduler.test.ts
+@@ -0,0 +1,80 @@
++import assert from "node:assert/strict";
++import { describe, it } from "node:test";
++
++import {
++  ClubJobScheduler,
++  createClubIdResolver,
++  parseClubIds,
++  scheduledClubIds,
++} from "../../../../club-job-scheduler.ts";
++import { getClubId } from "../../../../shared/database/context.ts";
++
++const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
++const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
++const C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
++
++const quiet = { info() {}, warn() {}, error() {} };
++
++describe("scheduledClubIds", () => {
++  it("reads several clubs from CLUB_IDS and CLUB_ID, deduplicated", () => {
++    const ids = scheduledClubIds({
++      CLUB_IDS: `${A}, ${B}\n${A}`,
++      CLUB_ID: C,
++      NODE_ENV: "production",
++    } as NodeJS.ProcessEnv);
++    assert.deepEqual(ids, [A, B, C]);
++  });
++
++  it("ignores invalid ids and returns none in production when unset", () => {
++    assert.deepEqual(parseClubIds("nope, 123"), []);
++    assert.deepEqual(
++      scheduledClubIds({ NODE_ENV: "production" } as NodeJS.ProcessEnv),
++      [],
++    );
++  });
++});
++
++describe("createClubIdResolver", () => {
++  it("merges configured and discovered clubs", async () => {
++    const resolve = createClubIdResolver([A], async () => [B, A], quiet);
++    assert.deepEqual(await resolve(), [A, B]);
++  });
++
++  it("falls back to configured clubs when discovery fails", async () => {
++    const resolve = createClubIdResolver(
++      [A],
++      async () => {
++        throw new Error("db down");
++      },
++      quiet,
++    );
++    assert.deepEqual(await resolve(), [A]);
++  });
++});
++
++describe("ClubJobScheduler", () => {
++  it("runs a job once per club in that club's context, isolating failures", async () => {
++    const seen: (string | undefined)[] = [];
++    const system = {
++      getAllJobs: () => [
++        { id: "job", enabled: true, runOnStart: true, intervalMs: 60_000 },
++      ],
++      async runNow() {
++        seen.push(getClubId());
++        if (getClubId() === A) throw new Error("club A is broken");
++        return { status: "completed" };
++      },
++    };
++
++    const scheduler = new ClubJobScheduler(
++      new Map([["module", system]]),
++      async () => [A, B, C],
++      { logger: quiet, pollingIntervalMs: 100 },
++    );
++    scheduler.start();
++    await new Promise((resolve) => setTimeout(resolve, 300));
++    scheduler.stop();
++
++    assert.deepEqual(seen.slice(0, 3), [A, B, C]);
++  });
++});
+diff --git a/modules/features/fixture-matchweek-manager/errors/error-catalogue.ts b/modules/features/fixture-matchweek-manager/errors/error-catalogue.ts
+index f855be1..a5407b3 100644
+--- a/modules/features/fixture-matchweek-manager/errors/error-catalogue.ts
++++ b/modules/features/fixture-matchweek-manager/errors/error-catalogue.ts
+@@ -102,6 +102,10 @@ export const ERROR_CATALOGUE: Record<
+     status: 422,
+     message: "Squad selection is not allowed for this fixture",
+   },
++  [FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE]: {
++    status: 422,
++    message: "Player is not eligible for matchday selection",
++  },
+ 
+   [FIXTURE_ERROR_CODES.MATCH_REPORT_NOT_FOUND]: {
+     status: 404,
+diff --git a/modules/features/fixture-matchweek-manager/errors/error-codes.ts b/modules/features/fixture-matchweek-manager/errors/error-codes.ts
+index 5954294..2c183e6 100644
+--- a/modules/features/fixture-matchweek-manager/errors/error-codes.ts
++++ b/modules/features/fixture-matchweek-manager/errors/error-codes.ts
+@@ -35,6 +35,8 @@ export const FIXTURE_ERROR_CODES = {
+     "FIIXT_MATCHDAY_SQUAD_INVALID_TRANSITION",
+   MATCHDAY_SQUAD_FIXTURE_NOT_SELECTABLE:
+     "FIIXT_MATCHDAY_SQUAD_FIXTURE_NOT_SELECTABLE",
++  MATCHDAY_SQUAD_PLAYER_INELIGIBLE:
++    "FIIXT_MATCHDAY_SQUAD_PLAYER_INELIGIBLE",
+ 
+   MATCH_REPORT_NOT_FOUND: "FIIXT_MATCH_REPORT_NOT_FOUND",
+   MATCH_REPORT_INVALID_TRANSITION: "FIIXT_MATCH_REPORT_INVALID_TRANSITION",
+diff --git a/modules/features/fixture-matchweek-manager/errors/index.ts b/modules/features/fixture-matchweek-manager/errors/index.ts
+index a9ef29a..5f57e27 100644
+--- a/modules/features/fixture-matchweek-manager/errors/index.ts
++++ b/modules/features/fixture-matchweek-manager/errors/index.ts
+@@ -62,6 +62,7 @@ export {
+   matchdaySquadNotFound,
+   matchdaySquadInvalidTransition,
+   matchdaySquadFixtureNotSelectable,
++  matchdaySquadPlayerIneligible,
+ } from "./matchday-squad.errors.ts";
+ 
+ export {
+diff --git a/modules/features/fixture-matchweek-manager/errors/matchday-squad.errors.ts b/modules/features/fixture-matchweek-manager/errors/matchday-squad.errors.ts
+index c214733..0dcec57 100644
+--- a/modules/features/fixture-matchweek-manager/errors/matchday-squad.errors.ts
++++ b/modules/features/fixture-matchweek-manager/errors/matchday-squad.errors.ts
+@@ -25,3 +25,12 @@ export function matchdaySquadFixtureNotSelectable(
+     details,
+   });
+ }
++
++export function matchdaySquadPlayerIneligible(
++  details?: Record<string, unknown>,
++) {
++  return fixtureError({
++    code: FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE,
++    details,
++  });
++}
+diff --git a/modules/features/fixture-matchweek-manager/events/foreign-outbox.ts b/modules/features/fixture-matchweek-manager/events/foreign-outbox.ts
+index 4816900..55dc87d 100644
+--- a/modules/features/fixture-matchweek-manager/events/foreign-outbox.ts
++++ b/modules/features/fixture-matchweek-manager/events/foreign-outbox.ts
+@@ -1,4 +1,5 @@
+ import type { SqlClient } from "../../academy-youth-development/database/index.ts";
++import { DbMatchdayEligibilityChecker } from "../../../shared/eligibility/matchday-eligibility.ts";
+ 
+ /**
+  * Sibling outboxes drained for squad-eligibility signals:
+@@ -43,14 +44,19 @@ function asRecord(value: unknown): Record<string, unknown> {
+ 
+ /**
+  * Drains foreign outbox rows once per row via the shared
+- * processed_events claim table. Injury/squad/eligibility
+- * events exclude the affected player from pending
+- * fixt_matchday_squads rows for the same club.
++ * processed_events claim table. An injury/squad/eligibility event
++ * is only a TRIGGER to re-evaluate the player: the shared
++ * eligibility service decides, from the authoritative records,
++ * whether the player must be excluded from pending
++ * fixt_matchday_squads rows. A clearance, reinstatement or an
++ * unrelated squad event therefore never excludes anyone, and
++ * clearing an injury can never hide an active suspension.
+  */
+ export async function drainForeignOutboxes(
+   db: SqlClient,
+ ): Promise<{ processed: number; failed: number }> {
+   const consumer = "fixture-matchweek-manager:foreign-outbox";
++  const eligibility = new DbMatchdayEligibilityChecker(db);
+   let processed = 0;
+   let failed = 0;
+ 
+@@ -96,6 +102,11 @@ export async function drainForeignOutboxes(
+         continue;
+       }
+       try {
++        const verdict = await eligibility.evaluate(clubId, playerId);
++        if (verdict.eligible) {
++          processed += 1;
++          continue;
++        }
+         const updated = await db.query(
+           `UPDATE fixt_matchday_squads
+            SET status = 'excluded', updated_at = now()
+@@ -115,7 +126,11 @@ export async function drainForeignOutboxes(
+               clubId,
+               `foreign.${eventType}`,
+               playerId,
+-              JSON.stringify({ source: source.table, event: eventType }),
++              JSON.stringify({
++                source: source.table,
++                event: eventType,
++                blockers: verdict.blockers.map((b) => b.code),
++              }),
+             ],
+           );
+         }
+diff --git a/modules/features/fixture-matchweek-manager/services/matchday-squad.service.ts b/modules/features/fixture-matchweek-manager/services/matchday-squad.service.ts
+index fa8befb..8c6c7f1 100644
+--- a/modules/features/fixture-matchweek-manager/services/matchday-squad.service.ts
++++ b/modules/features/fixture-matchweek-manager/services/matchday-squad.service.ts
+@@ -13,7 +13,14 @@ import {
+   matchdaySquadNotFound,
+   matchdaySquadInvalidTransition,
+   matchdaySquadFixtureNotSelectable,
++  matchdaySquadPlayerIneligible,
+ } from "../errors/index.ts";
++import {
++  DbMatchdayEligibilityChecker,
++} from "../../../shared/eligibility/matchday-eligibility.ts";
++import type {
++  MatchdayEligibilityChecker,
++} from "../../../shared/eligibility/matchday-eligibility.ts";
+ import { invalidInput } from "../errors/index.ts";
+ import { createMatchdaySquadEvent } from "../events/index.ts";
+ import {
+@@ -49,11 +56,39 @@ export class MatchdaySquadService {
+   private readonly squads: MatchdaySquadRepository;
+   private readonly fixtures: FixtureRepository;
+ 
+-  constructor(private readonly db: SqlClient) {
++  constructor(
++    private readonly db: SqlClient,
++    private readonly eligibility: MatchdayEligibilityChecker = new DbMatchdayEligibilityChecker(
++      db,
++    ),
++  ) {
+     this.squads = new MatchdaySquadRepository(db);
+     this.fixtures = new FixtureRepository(db);
+   }
+ 
++  /**
++   * Every path that puts a player into (or keeps a player in) a
++   * matchday squad goes through the shared eligibility evaluation,
++   * so this endpoint enforces exactly the same medical, injury and
++   * suspension rules as squad-player-coordination. Excluding a
++   * player is always allowed. Warnings do not block; blockers do and
++   * are returned to the caller with explanations.
++   */
++  private async assertEligible(
++    clubId: string,
++    playerId: string,
++  ): Promise<void> {
++    const result = await this.eligibility.evaluate(clubId, playerId);
++    if (!result.eligible) {
++      throw matchdaySquadPlayerIneligible({
++        playerId,
++        blockers: result.blockers,
++        warnings: result.warnings,
++        unchecked: result.unchecked,
++      });
++    }
++  }
++
+   async list(clubId: string, query: MatchdaySquadListQuery) {
+     const page = query.page ?? 1;
+     const limit = query.pageSize ?? 25;
+@@ -101,6 +136,10 @@ export class MatchdaySquadService {
+       throw invalidInput(`Unknown squad status: ${input.status}`);
+     }
+ 
++    if (input.status !== "excluded") {
++      await this.assertEligible(clubId, input.playerId);
++    }
++
+     const duplicate = await this.squads.findByFixtureAndPlayer(
+       clubId,
+       input.fixtureId,
+@@ -153,6 +192,12 @@ export class MatchdaySquadService {
+       throw invalidInput(`Unknown squad status: ${fields.status}`);
+     }
+ 
++    // Moving a player back to selected/bench re-opens selection, so
++    // it must pass the same eligibility rules as a new selection.
++    if (fields.status && fields.status !== "excluded") {
++      await this.assertEligible(clubId, existing.player_id);
++    }
++
+     const updated = await this.squads.update(clubId, selectionId, {
+       role: fields.role,
+       status: fields.status,
+@@ -189,6 +234,13 @@ export class MatchdaySquadService {
+       });
+     }
+ 
++    // Re-check at approval time: the player may have been injured or
++    // suspended since the selection was proposed. Excluded rows are
++    // not being played, so they need no check.
++    if (existing.status !== "excluded") {
++      await this.assertEligible(clubId, existing.player_id);
++    }
++
+     const updated = await this.squads.update(clubId, selectionId, {
+       approvalStatus: "approved",
+       reviewedBy: actorId ?? null,
+diff --git a/modules/features/fixture-matchweek-manager/tests/unit/matchday-eligibility.test.ts b/modules/features/fixture-matchweek-manager/tests/unit/matchday-eligibility.test.ts
+new file mode 100644
+index 0000000..446507a
+--- /dev/null
++++ b/modules/features/fixture-matchweek-manager/tests/unit/matchday-eligibility.test.ts
+@@ -0,0 +1,93 @@
++import assert from "node:assert/strict";
++import { describe, it } from "node:test";
++
++import { DbMatchdayEligibilityChecker } from "../../../../shared/eligibility/matchday-eligibility.ts";
++
++interface Fixture {
++  player?: { status: string } | null;
++  availability?: { availability_status: string; source_module: string }[];
++  suspensions?: { competition: string; reason: string }[];
++  injuries?: { id: string; status: string; clearance_status: string | null }[];
++}
++
++/** Scripted SQL client keyed on the table each query reads. */
++function dbWith(f: Fixture) {
++  return {
++    async query(text: string) {
++      if (text.includes("FROM squad_players"))
++        return { rows: f.player === null ? [] : [f.player ?? { status: "active" }] };
++      if (text.includes("FROM squad_availability"))
++        return { rows: f.availability ?? [] };
++      if (text.includes("FROM elig_suspensions"))
++        return { rows: f.suspensions ?? [] };
++      if (text.includes("FROM injury_injuries"))
++        return { rows: f.injuries ?? [] };
++      throw new Error(`unexpected query: ${text}`);
++    },
++  } as never;
++}
++
++const evaluate = (f: Fixture) =>
++  new DbMatchdayEligibilityChecker(dbWith(f)).evaluate("club", "player");
++
++describe("DbMatchdayEligibilityChecker", () => {
++  it("passes a healthy active player but reports unchecked rules", async () => {
++    const r = await evaluate({});
++    assert.equal(r.eligible, true);
++    assert.deepEqual(r.blockers, []);
++    assert.ok(r.unchecked.includes("competition_registration"));
++  });
++
++  it("blocks a player with no squad record or a non-active status", async () => {
++    assert.equal((await evaluate({ player: null })).eligible, false);
++    assert.equal(
++      (await evaluate({ player: { status: "departed" } })).blockers[0]?.code,
++      "PLAYER_NOT_ACTIVE",
++    );
++  });
++
++  it("blocks on an active suspension even with no availability event", async () => {
++    const r = await evaluate({
++      suspensions: [{ competition: "League", reason: "red card" }],
++    });
++    assert.equal(r.eligible, false);
++    assert.equal(r.blockers[0]?.code, "ACTIVE_SUSPENSION");
++  });
++
++  it("an injury clearance does not lift a suspension", async () => {
++    const r = await evaluate({
++      suspensions: [{ competition: "Cup", reason: "accumulated cards" }],
++      injuries: [{ id: "i1", status: "recovered", clearance_status: "cleared" }],
++      availability: [{ availability_status: "available", source_module: "injury" }],
++    });
++    assert.equal(r.eligible, false);
++  });
++
++  it("handles injury lifecycle: uncleared blocks, withheld blocks, cleared passes, modified warns", async () => {
++    const one = (status: string, clearance: string | null) =>
++      evaluate({ injuries: [{ id: "i", status, clearance_status: clearance }] });
++
++    assert.equal((await one("assessing", null)).blockers[0]?.code, "INJURY_NOT_CLEARED");
++    assert.equal(
++      (await one("modified_training", "withheld")).blockers[0]?.code,
++      "MEDICAL_CLEARANCE_WITHHELD",
++    );
++    assert.equal((await one("rehabilitating", "cleared")).eligible, true);
++
++    const modified = await one("modified_training", null);
++    assert.equal(modified.eligible, true);
++    assert.equal(modified.warnings[0]?.code, "INJURY_MODIFIED_TRAINING");
++  });
++
++  it("any single unavailable source blocks; restricted only warns", async () => {
++    const r = await evaluate({
++      availability: [
++        { availability_status: "restricted", source_module: "injury" },
++        { availability_status: "unavailable", source_module: "contracts" },
++      ],
++    });
++    assert.equal(r.eligible, false);
++    assert.equal(r.warnings.length, 1);
++    assert.equal(r.blockers[0]?.source, "contracts");
++  });
++});
+diff --git a/modules/features/fixture-matchweek-manager/tests/unit/matchday-squad.service.test.ts b/modules/features/fixture-matchweek-manager/tests/unit/matchday-squad.service.test.ts
+index 83d8c7d..cefce6f 100644
+--- a/modules/features/fixture-matchweek-manager/tests/unit/matchday-squad.service.test.ts
++++ b/modules/features/fixture-matchweek-manager/tests/unit/matchday-squad.service.test.ts
+@@ -3,12 +3,35 @@ import { describe, it } from "node:test";
+ 
+ import { FakeSqlClient } from "./fake-sql-client.ts";
+ import { MatchdaySquadService } from "../../services/matchday-squad.service.ts";
++import type {
++  MatchdayEligibility,
++  MatchdayEligibilityChecker,
++} from "../../../../shared/eligibility/matchday-eligibility.ts";
+ import { FIXTURE_ERROR_CODES } from "../../errors/index.ts";
+ import { HttpError } from "../../errors/app-error.ts";
+ 
+ const CLUB = "club-1";
+ const PLAYER = "11111111-1111-4111-8111-111111111111";
+ 
++/** Eligibility stub: everyone is eligible unless listed as blocked. */
++function checker(
++  blocked: Record<string, MatchdayEligibility["blockers"]> = {},
++): MatchdayEligibilityChecker {
++  return {
++    async evaluate(_clubId, playerId) {
++      const blockers = blocked[playerId] ?? [];
++      return {
++        playerId,
++        eligible: blockers.length === 0,
++        blockers,
++        warnings: [],
++        unchecked: [],
++        evaluatedAt: "2026-02-01T00:00:00.000Z",
++      };
++    },
++  };
++}
++
+ function seedFixture(
+   db: FakeSqlClient,
+   overrides: Record<string, unknown> = {},
+@@ -34,7 +57,7 @@ describe("MatchdaySquadService", () => {
+   it("selects a player for a scheduled fixture", async () => {
+     const db = new FakeSqlClient();
+     seedFixture(db);
+-    const service = new MatchdaySquadService(db);
++    const service = new MatchdaySquadService(db, checker());
+ 
+     const selection = await service.create(CLUB, "user-1", {
+       fixtureId: "fx-1",
+@@ -54,7 +77,7 @@ describe("MatchdaySquadService", () => {
+   it("rejects duplicate selections for the same player+fixture", async () => {
+     const db = new FakeSqlClient();
+     seedFixture(db);
+-    const service = new MatchdaySquadService(db);
++    const service = new MatchdaySquadService(db, checker());
+ 
+     await service.create(CLUB, "user-1", {
+       fixtureId: "fx-1",
+@@ -74,7 +97,7 @@ describe("MatchdaySquadService", () => {
+   it("rejects selections for played fixtures", async () => {
+     const db = new FakeSqlClient();
+     seedFixture(db, { status: "played" });
+-    const service = new MatchdaySquadService(db);
++    const service = new MatchdaySquadService(db, checker());
+ 
+     await assert.rejects(
+       () =>
+@@ -92,7 +115,7 @@ describe("MatchdaySquadService", () => {
+   it("approves a pending selection", async () => {
+     const db = new FakeSqlClient();
+     seedFixture(db);
+-    const service = new MatchdaySquadService(db);
++    const service = new MatchdaySquadService(db, checker());
+ 
+     const selection = await service.create(CLUB, "user-1", {
+       fixtureId: "fx-1",
+@@ -117,7 +140,7 @@ describe("MatchdaySquadService", () => {
+   it("rejects a pending selection and excludes the player", async () => {
+     const db = new FakeSqlClient();
+     seedFixture(db);
+-    const service = new MatchdaySquadService(db);
++    const service = new MatchdaySquadService(db, checker());
+ 
+     const selection = await service.create(CLUB, "user-1", {
+       fixtureId: "fx-1",
+@@ -142,7 +165,7 @@ describe("MatchdaySquadService", () => {
+   it("cannot approve twice", async () => {
+     const db = new FakeSqlClient();
+     seedFixture(db);
+-    const service = new MatchdaySquadService(db);
++    const service = new MatchdaySquadService(db, checker());
+ 
+     const selection = await service.create(CLUB, "user-1", {
+       fixtureId: "fx-1",
+@@ -158,4 +181,91 @@ describe("MatchdaySquadService", () => {
+           FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_INVALID_TRANSITION,
+     );
+   });
++  it("blocks selecting an ineligible player and explains why", async () => {
++    const db = new FakeSqlClient();
++    seedFixture(db);
++    const service = new MatchdaySquadService(
++      db,
++      checker({
++        [PLAYER]: [
++          {
++            code: "ACTIVE_SUSPENSION",
++            severity: "blocker",
++            source: "suspension",
++            message: "Serving an active suspension in League (red card).",
++          },
++        ],
++      }),
++    );
++
++    await assert.rejects(
++      () =>
++        service.create(CLUB, "user-1", { fixtureId: "fx-1", playerId: PLAYER }),
++      (error: unknown) => {
++        assert.ok(error instanceof HttpError);
++        assert.equal(
++          error.code,
++          FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE,
++        );
++        const details = error.details as { blockers: { code: string }[] };
++        assert.equal(details.blockers[0]?.code, "ACTIVE_SUSPENSION");
++        return true;
++      },
++    );
++    assert.equal(db.tables.fixt_matchday_squads.length, 0);
++  });
++
++  it("still allows excluding an ineligible player", async () => {
++    const db = new FakeSqlClient();
++    seedFixture(db);
++    const service = new MatchdaySquadService(
++      db,
++      checker({
++        [PLAYER]: [
++          {
++            code: "INJURY_NOT_CLEARED",
++            severity: "blocker",
++            source: "injury",
++            message: "Open injury (assessing) without medical clearance.",
++          },
++        ],
++      }),
++    );
++
++    const selection = await service.create(CLUB, "user-1", {
++      fixtureId: "fx-1",
++      playerId: PLAYER,
++      status: "excluded",
++    });
++    assert.equal(selection.status, "excluded");
++  });
++
++  it("re-checks eligibility at approval time", async () => {
++    const db = new FakeSqlClient();
++    seedFixture(db);
++    const blocked: Record<string, MatchdayEligibility["blockers"]> = {};
++    const service = new MatchdaySquadService(db, checker(blocked));
++
++    const selection = await service.create(CLUB, "user-1", {
++      fixtureId: "fx-1",
++      playerId: PLAYER,
++    });
++
++    // The player is injured after selection, before approval.
++    blocked[PLAYER] = [
++      {
++        code: "MEDICAL_CLEARANCE_WITHHELD",
++        severity: "blocker",
++        source: "injury",
++        message: "A clinician has withheld medical clearance.",
++      },
++    ];
++
++    await assert.rejects(
++      () => service.approve(CLUB, "user-1", selection.id),
++      (error: unknown) =>
++        error instanceof HttpError &&
++        error.code === FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_PLAYER_INELIGIBLE,
++    );
++  });
+ });
+diff --git a/modules/features/squad-player-coordination/events/handlers/external-status.consumer.ts b/modules/features/squad-player-coordination/events/handlers/external-status.consumer.ts
+index f346641..c6036ef 100644
+--- a/modules/features/squad-player-coordination/events/handlers/external-status.consumer.ts
++++ b/modules/features/squad-player-coordination/events/handlers/external-status.consumer.ts
+@@ -22,7 +22,9 @@ const CONSUMER = "squad-player-coordination";
+  *   injury.player.returned     -> availability 'available'   (source injury)
+  *   suspension.player.suspended-> availability 'unavailable' (source suspension)
+  *   suspension.player.reinstated->availability 'available'   (source suspension)
+- *   elig.suspension.*          -> availability 'unavailable' (source suspension)
++ *   elig.suspension.activated  -> availability 'unavailable' (source suspension)
++ *   elig.suspension.served     -> availability 'available'   (source suspension)
++ *   elig.suspension.overturned -> availability 'available'   (source suspension)
+  *   ctr.player.released        -> availability 'unavailable' (source contracts)
+  *   ctr.loan.*                 -> availability signal only  (source contracts)
+  */
+@@ -32,6 +34,9 @@ export const EXTERNAL_SQUAD_EVENTS = [
+   "injury.player.returned",
+   "suspension.player.suspended",
+   "suspension.player.reinstated",
++  "elig.suspension.activated",
++  "elig.suspension.served",
++  "elig.suspension.overturned",
+   "ctr.player.released",
+   "ctr.loan.started",
+   "ctr.loan.completed",
+@@ -66,6 +71,19 @@ const SIGNAL_BY_EVENT: Record<string, AvailabilitySignal> = {
+     availabilityStatus: "available",
+     sourceModule: "suspension",
+   },
++  // Canonical event names published by the suspension module.
++  "elig.suspension.activated": {
++    availabilityStatus: "unavailable",
++    sourceModule: "suspension",
++  },
++  "elig.suspension.served": {
++    availabilityStatus: "available",
++    sourceModule: "suspension",
++  },
++  "elig.suspension.overturned": {
++    availabilityStatus: "available",
++    sourceModule: "suspension",
++  },
+   "ctr.player.released": {
+     availabilityStatus: "unavailable",
+     sourceModule: "contracts",
+@@ -149,11 +167,13 @@ export function registerExternalStatusConsumers(
+       return;
+     }
+ 
+-    // Supersede the player's current record and write the new
+-    // authoritative availability signal.
+-    await availability.supersedeCurrentForPlayer(
++    // Supersede only this source's previous record and write the new
++    // signal. Records from other sources stay current, so clearing
++    // an injury can never lift an active suspension.
++    await availability.supersedeCurrentForPlayerSource(
+       event.clubId,
+       playerId,
++      signal.sourceModule,
+     );
+     await availability.create({
+       clubId: event.clubId,
+@@ -210,6 +230,7 @@ export function registerExternalStatusConsumers(
+ 
+   // elig.* names are open-ended; register the concrete eligibility
+   // events the suspension module is expected to emit.
++  // Legacy aliases are kept so already-queued events still apply.
+   const eligNames = [
+     "elig.suspension.imposed",
+     "elig.suspension.lifted",
+diff --git a/modules/features/squad-player-coordination/repositories/availability.repository.ts b/modules/features/squad-player-coordination/repositories/availability.repository.ts
+index 21c8c53..492e15d 100644
+--- a/modules/features/squad-player-coordination/repositories/availability.repository.ts
++++ b/modules/features/squad-player-coordination/repositories/availability.repository.ts
+@@ -128,6 +128,44 @@ export class SquadAvailabilityRepository {
+     return result.rows;
+   }
+ 
++  /** Latest 'current' record a given source module has for a player. */
++  async findCurrentForPlayerSource(
++    clubId: string,
++    playerId: string,
++    sourceModule: string,
++  ): Promise<SquadAvailabilityRow | null> {
++    const result = await this.db.query<SquadAvailabilityRow>(
++      `SELECT * FROM squad_availability
++       WHERE club_id = $1 AND player_id = $2 AND status = 'current'
++         AND source_module = $3
++       ORDER BY effective_from DESC NULLS LAST, created_at DESC
++       LIMIT 1`,
++      [clubId, playerId, sourceModule],
++    );
++    return result.rows[0] ?? null;
++  }
++
++  /**
++   * Supersede only the records written by one source module.
++   * Independent restrictions (an injury and a suspension) each keep
++   * their own 'current' record, so one cannot erase the other.
++   */
++  async supersedeCurrentForPlayerSource(
++    clubId: string,
++    playerId: string,
++    sourceModule: string,
++  ): Promise<number> {
++    const result = await this.db.query<{ id: string }>(
++      `UPDATE squad_availability
++       SET status = 'superseded', updated_at = now()
++       WHERE club_id = $1 AND player_id = $2 AND status = 'current'
++         AND source_module = $3
++       RETURNING id`,
++      [clubId, playerId, sourceModule],
++    );
++    return result.rows.length;
++  }
++
+   /** Mark every current record for a player as superseded. */
+   async supersedeCurrentForPlayer(
+     clubId: string,
+diff --git a/modules/features/squad-player-coordination/services/availability.service.ts b/modules/features/squad-player-coordination/services/availability.service.ts
+index 918a53d..cecc91c 100644
+--- a/modules/features/squad-player-coordination/services/availability.service.ts
++++ b/modules/features/squad-player-coordination/services/availability.service.ts
+@@ -103,8 +103,10 @@ export class SquadAvailabilityService {
+ 
+   /**
+    * Records a new authorised availability signal for a player.
+-   * Any existing 'current' record is superseded so consumers
+-   * always read a single authoritative row per player.
++   * Only the same source module's previous 'current' record is
++   * superseded, so each source keeps exactly one current row and
++   * independent restrictions (injury, suspension, ...) never
++   * overwrite one another. Consumers combine all current rows.
+    */
+   async create(
+     clubId: string,
+@@ -120,11 +122,22 @@ export class SquadAvailabilityService {
+     }
+ 
+     const previous =
+-      await this.availability.findCurrentForPlayer(
++      await this.availability.findCurrentForPlayerSource(
+         clubId,
+         input.playerId,
++        input.sourceModule,
+       );
+ 
++    // Supersede BEFORE inserting: superseding afterwards would also
++    // supersede the record that was just created.
++    if (previous) {
++      await this.availability.supersedeCurrentForPlayerSource(
++        clubId,
++        input.playerId,
++        input.sourceModule,
++      );
++    }
++
+     const record = await this.availability.create({
+       clubId,
+       playerId: input.playerId,
+@@ -133,13 +146,6 @@ export class SquadAvailabilityService {
+       effectiveFrom: input.effectiveFrom ?? todayIso(),
+     });
+ 
+-    if (previous) {
+-      await this.availability.supersedeCurrentForPlayer(
+-        clubId,
+-        input.playerId,
+-      );
+-    }
+-
+     const meta = domainEventMeta(
+       clubId,
+       actorId,
+diff --git a/modules/features/squad-player-coordination/services/selection.service.ts b/modules/features/squad-player-coordination/services/selection.service.ts
+index b7fd970..58e0722 100644
+--- a/modules/features/squad-player-coordination/services/selection.service.ts
++++ b/modules/features/squad-player-coordination/services/selection.service.ts
+@@ -63,17 +63,19 @@ export class SquadSelectionService {
+     clubId: string,
+     playerId: string,
+   ): Promise<string | null> {
+-    const current = await this.availability.findCurrentForPlayer(
++    // Combine every source's current record: any single blocking
++    // restriction (injury OR suspension OR contracts) blocks.
++    const current = await this.availability.listCurrentForPlayer(
+       clubId,
+       playerId,
+     );
+-    if (
+-      current &&
++    const blocking = current.find((row) =>
+       UNSELECTABLE_AVAILABILITY.includes(
+-        current.availability_status as never,
+-      )
+-    ) {
+-      return current.availability_status;
++        row.availability_status as never,
++      ),
++    );
++    if (blocking) {
++      return blocking.availability_status;
+     }
+     return null;
+   }
+diff --git a/modules/features/squad-player-coordination/tests/unit/availability.service.test.ts b/modules/features/squad-player-coordination/tests/unit/availability.service.test.ts
+index 5aeee7a..0339801 100644
+--- a/modules/features/squad-player-coordination/tests/unit/availability.service.test.ts
++++ b/modules/features/squad-player-coordination/tests/unit/availability.service.test.ts
+@@ -29,7 +29,7 @@ describe("SquadAvailabilityService", () => {
+     const second = await service.create(CLUB, "user-1", {
+       playerId: player.id,
+       availabilityStatus: "unavailable",
+-      sourceModule: "injury",
++      sourceModule: "manual",
+       effectiveFrom: "2026-02-01",
+     });
+     assert.equal(second.status, "current");
+@@ -46,6 +46,43 @@ describe("SquadAvailabilityService", () => {
+     assert.ok(types.includes("squad.availability.superseded"));
+   });
+ 
++  it("keeps independent sources current so one cannot overwrite another", async () => {
++    const db = new FakeSqlClient();
++    const service = new SquadAvailabilityService(db);
++    const players = new SquadPlayerService(db);
++    const player = await players.create(CLUB, "user-1", {
++      fullName: "Two Restrictions",
++    });
++
++    const suspension = await service.create(CLUB, "user-1", {
++      playerId: player.id,
++      availabilityStatus: "unavailable",
++      sourceModule: "suspension",
++    });
++    // The injury is later cleared: only the injury source changes.
++    await service.create(CLUB, "user-1", {
++      playerId: player.id,
++      availabilityStatus: "unavailable",
++      sourceModule: "injury",
++    });
++    await service.create(CLUB, "user-1", {
++      playerId: player.id,
++      availabilityStatus: "available",
++      sourceModule: "injury",
++    });
++
++    const current = db.tables.squad_availability.filter(
++      (r) => r.player_id === player.id && r.status === "current",
++    );
++    assert.equal(current.length, 2);
++    assert.ok(
++      current.some(
++        (r) => r.id === suspension.id && r.availability_status === "unavailable",
++      ),
++      "the active suspension must survive an injury clearance",
++    );
++  });
++
+   it("rejects updates to superseded records", async () => {
+     const db = new FakeSqlClient();
+     const service = new SquadAvailabilityService(db);
+@@ -62,7 +99,7 @@ describe("SquadAvailabilityService", () => {
+     await service.create(CLUB, "user-1", {
+       playerId: player.id,
+       availabilityStatus: "restricted",
+-      sourceModule: "suspension",
++      sourceModule: "manual",
+     });
+ 
+     await assert.rejects(
+diff --git a/modules/features/squad-player-coordination/tests/unit/selection.service.test.ts b/modules/features/squad-player-coordination/tests/unit/selection.service.test.ts
+index a41313c..a29fe20 100644
+--- a/modules/features/squad-player-coordination/tests/unit/selection.service.test.ts
++++ b/modules/features/squad-player-coordination/tests/unit/selection.service.test.ts
+@@ -101,6 +101,40 @@ describe("SquadSelectionService", () => {
+     );
+   });
+ 
++  it("keeps blocking a suspended player after an injury clearance", async () => {
++    const db = new FakeSqlClient();
++    const service = new SquadSelectionService(db);
++    const availability = new SquadAvailabilityService(db);
++    const player = await seedPlayer(db, "Suspended And Cleared");
++
++    await availability.create(CLUB, "user-1", {
++      playerId: player.id,
++      availabilityStatus: "unavailable",
++      sourceModule: "suspension",
++    });
++    await availability.create(CLUB, "user-1", {
++      playerId: player.id,
++      availabilityStatus: "unavailable",
++      sourceModule: "injury",
++    });
++    await availability.create(CLUB, "user-1", {
++      playerId: player.id,
++      availabilityStatus: "available",
++      sourceModule: "injury",
++    });
++
++    await assert.rejects(
++      () =>
++        service.create(CLUB, "user-1", {
++          fixtureId: FIXTURE,
++          playerId: player.id,
++        }),
++      (error: unknown) =>
++        error instanceof HttpError &&
++        error.code === SQUAD_ERROR_CODES.SELECTION_PLAYER_UNAVAILABLE,
++    );
++  });
++
+   it("rejects duplicate selections for the same fixture+player", async () => {
+     const db = new FakeSqlClient();
+     const service = new SquadSelectionService(db);
+diff --git a/modules/forge/club-identity-routes.ts b/modules/forge/club-identity-routes.ts
+index b56164c..1d3c2c0 100644
+--- a/modules/forge/club-identity-routes.ts
++++ b/modules/forge/club-identity-routes.ts
+@@ -5,6 +5,13 @@
+ // Invocation Token; the (installation, cloud, account) triple used
+ // for provisioning always comes from the verified token claims,
+ // never from request input.
++//
++// Joining an EXISTING club is invitation-only: a club administrator
++// creates an invitation bound to the invitee's Atlassian account id,
++// and /forge/claim-club redeems it atomically. Creating a NEW club
++// stays self-service, and its creator becomes that club's admin.
++import { randomUUID } from "node:crypto";
++
+ import { Router } from "express";
+ import type { Request, Response } from "express";
+ 
+@@ -38,9 +45,23 @@ interface ClubRow {
+   slug: string;
+ }
+ 
++interface InvitationRow {
++  id: string;
++  club_ref: string;
++  roles: string[];
++  permissions: string[];
++  expires_at: string | Date;
++}
++
+ const ADMIN_ROLE = "admin";
+ const ADMIN_PERMISSIONS = ["*"];
+ 
++const ROLE_RE = /^[a-z][a-z0-9._-]{0,63}$/;
++const PERMISSION_RE = /^[a-z*][a-z0-9._*-]{0,99}$/;
++const ACCOUNT_ID_RE = /^[A-Za-z0-9:_.-]{1,128}$/;
++const DEFAULT_INVITATION_DAYS = 7;
++const MAX_INVITATION_DAYS = 30;
++
+ function bearerToken(req: Request): string | null {
+   const header = req.headers.authorization;
+   if (!header) return null;
+@@ -117,12 +138,26 @@ async function clubName(clubId: string): Promise<string> {
+   return rows[0]?.name ?? "Unknown club";
+ }
+ 
+-/** The directory read policy exposes only id/name/slug, which is
+- * what the linking screen needs. */
+-async function listClubDirectory(): Promise<ClubRow[]> {
++/** Pending, unexpired invitations addressed to this exact account.
++ * This replaces the former open club directory: an account can only
++ * ever see clubs that invited it. */
++async function listPendingInvitations(
++  identity: ForgeInvocationContext,
++): Promise<InvitationRow[]> {
+   const db = await getDatabaseClient();
+-  const result = await db.query<ClubRow>(
+-    `SELECT id, name, slug FROM clubs ORDER BY name`,
++  const result = await db.query<InvitationRow>(
++    `
++    SELECT id, club_ref, roles, permissions, expires_at
++    FROM platform_forge_club_invitations
++    WHERE installation_id = $1
++      AND cloud_id = $2
++      AND invitee_account_id = $3
++      AND accepted_at IS NULL
++      AND revoked_at IS NULL
++      AND expires_at > now()
++    ORDER BY created_at
++    `,
++    [identity.installationId, identity.cloudId, identity.accountId],
+   );
+   return result.rows;
+ }
+@@ -151,9 +186,23 @@ async function bootstrapPayload(
+     activeClubId: active?.club_ref ?? null,
+     roles: active?.roles ?? [],
+     clubs,
+-    // Clubs the user could link to. Only meaningful while
+-    // needsProvisioning is true.
+-    directory: clubs.length === 0 ? await listClubDirectory() : [],
++    // Clubs that have invited this account. Only meaningful while
++    // needsProvisioning is true. Kept under the `directory` key (same
++    // { clubId, clubName } shape) so existing clients keep working.
++    directory:
++      clubs.length === 0
++        ? await Promise.all(
++            (await listPendingInvitations(identity)).map(
++              async (invitation) => ({
++                invitationId: invitation.id,
++                clubId: invitation.club_ref,
++                clubName: await clubName(invitation.club_ref),
++                roles: invitation.roles,
++                expiresAt: invitation.expires_at,
++              }),
++            ),
++          )
++        : [],
+   };
+ }
+ 
+@@ -184,6 +233,8 @@ function slugify(name: string): string {
+ async function insertAccessRow(
+   identity: ForgeInvocationContext,
+   clubId: string,
++  roles: string[],
++  permissions: string[],
+ ): Promise<void> {
+   const db = await getDatabaseClient();
+   await db.query(
+@@ -209,16 +260,88 @@ async function insertAccessRow(
+         identity.accountId,
+       ),
+       clubId,
+-      [ADMIN_ROLE],
+-      ADMIN_PERMISSIONS,
++      roles,
++      permissions,
++    ],
++  );
++}
++
++/**
++ * Redeems a pending invitation and creates the membership in ONE
++ * statement, so an invitation can never be consumed without a
++ * membership (or the reverse) and can never be redeemed twice. The
++ * invitation must belong to the verified token triple.
++ */
++async function redeemInvitation(
++  identity: ForgeInvocationContext,
++  match: { invitationId?: string; clubId?: string },
++): Promise<string | null> {
++  const db = await getDatabaseClient();
++  const result = await db.query<{ club_ref: string }>(
++    `
++    WITH invitation AS (
++      UPDATE platform_forge_club_invitations
++      SET accepted_at = now()
++      WHERE id = (
++        SELECT id
++        FROM platform_forge_club_invitations
++        WHERE installation_id = $1
++          AND cloud_id = $2
++          AND invitee_account_id = $3
++          AND accepted_at IS NULL
++          AND revoked_at IS NULL
++          AND expires_at > now()
++          AND ($4::uuid IS NULL OR id = $4::uuid)
++          AND ($5::uuid IS NULL OR club_ref = $5::uuid)
++        ORDER BY created_at
++        LIMIT 1
++        FOR UPDATE
++      )
++      RETURNING club_ref, roles, permissions
++    )
++    INSERT INTO platform_forge_user_access (
++      installation_id,
++      cloud_id,
++      atlassian_account_id,
++      internal_user_id,
++      club_ref,
++      roles,
++      permissions,
++      is_active
++    )
++    SELECT $1, $2, $3, $6::uuid, club_ref, roles, permissions, true
++    FROM invitation
++    RETURNING club_ref
++    `,
++    [
++      identity.installationId,
++      identity.cloudId,
++      identity.accountId,
++      match.invitationId ?? null,
++      match.clubId ?? null,
++      unprovisionedUserId(
++        identity.installationId,
++        identity.cloudId,
++        identity.accountId,
++      ),
+     ],
+   );
++  return result.rows[0]?.club_ref ?? null;
++}
++
++function isUuidString(value: string): boolean {
++  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
++    value,
++  );
+ }
+ 
+-// POST /forge/claim-club - links the verified Atlassian account to
+-// a club and makes it the club administrator. Either clubId (an
+-// existing club from the directory) or name (create a new club)
+-// must be supplied.
++// POST /forge/claim-club - provisions the verified Atlassian account.
++//   - { name }: creates a NEW club; the caller becomes its admin.
++//   - { invitationId } or { clubId }: joins an EXISTING club, but only
++//     by redeeming a pending invitation addressed to this account.
++//     The roles/permissions come from the invitation, never from the
++//     request. Without an invitation the answer is 403 and nothing is
++//     revealed about whether the club exists.
+ router.post("/claim-club", async (req, res) => {
+   try {
+     const identity = await requireIdentity(req, res);
+@@ -237,22 +360,44 @@ router.post("/claim-club", async (req, res) => {
+     const db = await getDatabaseClient();
+     const body = (req.body ?? {}) as {
+       clubId?: unknown;
++      invitationId?: unknown;
+       name?: unknown;
+     };
+ 
+     let clubId: string;
+ 
+-    if (typeof body.clubId === "string" && body.clubId.trim()) {
+-      const clubUuid = body.clubId.trim();
+-      const found = await db.query<{ id: string }>(
+-        `SELECT id FROM clubs WHERE id = $1`,
+-        [clubUuid],
+-      );
+-      if (found.rows.length === 0) {
+-        res.status(404).json({ error: "Club not found" });
++    const wantsExisting =
++      (typeof body.clubId === "string" && body.clubId.trim() !== "") ||
++      (typeof body.invitationId === "string" &&
++        body.invitationId.trim() !== "");
++
++    if (wantsExisting) {
++      const invitationId =
++        typeof body.invitationId === "string"
++          ? body.invitationId.trim()
++          : undefined;
++      const requestedClubId =
++        typeof body.clubId === "string" ? body.clubId.trim() : undefined;
++
++      if (
++        (invitationId && !isUuidString(invitationId)) ||
++        (requestedClubId && !isUuidString(requestedClubId))
++      ) {
++        res.status(400).json({ error: "Invalid invitation or club id" });
++        return;
++      }
++      const joined = await redeemInvitation(identity, {
++        invitationId,
++        clubId: requestedClubId,
++      });
++      if (!joined) {
++        res.status(403).json({
++          error:
++            "Joining an existing club requires a valid invitation from a club administrator",
++        });
+         return;
+       }
+-      clubId = found.rows[0]!.id;
++      clubId = joined;
+     } else {
+       const name =
+         typeof body.name === "string" ? body.name.trim() : "";
+@@ -264,19 +409,25 @@ router.post("/claim-club", async (req, res) => {
+       }
+ 
+       // Slugs are unique; retry with a numeric suffix on collision.
++      // The id is generated here and the INSERT runs inside that new
++      // club's tenant context, so RETURNING satisfies the tenant-only
++      // SELECT policy now that the open club directory is gone.
+       const base = slugify(name);
+       let created: ClubRow | null = null;
+       for (let attempt = 0; attempt < 5 && !created; attempt += 1) {
+         const slug =
+           attempt === 0 ? base : `${base}-${attempt + 1}`;
++        const newId = randomUUID();
+         try {
+-          const result = await db.query<ClubRow>(
+-            `INSERT INTO clubs (name, slug)
+-             VALUES ($1, $2)
+-             RETURNING id, name, slug`,
+-            [name, slug],
+-          );
+-          created = result.rows[0] ?? null;
++          created = await runWithClubContext(newId, async () => {
++            const result = await db.query<ClubRow>(
++              `INSERT INTO clubs (id, name, slug)
++               VALUES ($1, $2, $3)
++               RETURNING id, name, slug`,
++              [newId, name, slug],
++            );
++            return result.rows[0] ?? null;
++          });
+         } catch (error) {
+           const code = (error as { code?: string }).code;
+           if (code !== "23505") throw error;
+@@ -291,7 +442,11 @@ router.post("/claim-club", async (req, res) => {
+       clubId = created.id;
+     }
+ 
+-    await insertAccessRow(identity, clubId);
++    // Only reached for brand-new clubs: the creator administers them.
++    // Invitation redemption already created its membership above.
++    if (!wantsExisting) {
++      await insertAccessRow(identity, clubId, [ADMIN_ROLE], ADMIN_PERMISSIONS);
++    }
+ 
+     res.status(201).json(await bootstrapPayload(identity));
+   } catch (error) {
+@@ -436,4 +591,226 @@ router.patch("/club", async (req, res) => {
+   }
+ });
+ 
++function holdsFullAdmin(membership: ActiveMembership): boolean {
++  return (
++    (membership.row.roles ?? []).includes(ADMIN_ROLE) ||
++    (membership.row.permissions ?? []).includes("*")
++  );
++}
++
++async function requireClubAdmin(
++  req: Request,
++  res: Response,
++): Promise<{
++  identity: ForgeInvocationContext;
++  membership: ActiveMembership;
++} | null> {
++  const identity = await requireIdentity(req, res);
++  if (!identity) return null;
++
++  const membership = await activeMembership(identity);
++  if (!membership) {
++    res.status(403).json({
++      error: "No active club membership for this account",
++    });
++    return null;
++  }
++  if (!isClubAdmin(membership)) {
++    res.status(403).json({
++      error: "Only a club administrator can manage invitations",
++    });
++    return null;
++  }
++  return { identity, membership };
++}
++
++// POST /forge/club/invitations - invite an Atlassian account (on the
++// caller's own site) to the caller's active club.
++router.post("/club/invitations", async (req, res) => {
++  try {
++    const ctx = await requireClubAdmin(req, res);
++    if (!ctx) return;
++    const { identity, membership } = ctx;
++
++    const body = (req.body ?? {}) as {
++      accountId?: unknown;
++      roles?: unknown;
++      permissions?: unknown;
++      expiresInDays?: unknown;
++    };
++
++    const accountId =
++      typeof body.accountId === "string" ? body.accountId.trim() : "";
++    if (!ACCOUNT_ID_RE.test(accountId)) {
++      res.status(400).json({ error: "A valid Atlassian accountId is required" });
++      return;
++    }
++
++    const roles = Array.isArray(body.roles) ? body.roles : [];
++    const permissions = Array.isArray(body.permissions)
++      ? body.permissions
++      : [];
++    if (
++      roles.length === 0 ||
++      roles.length > 10 ||
++      permissions.length > 100 ||
++      !roles.every((r) => typeof r === "string" && ROLE_RE.test(r)) ||
++      !permissions.every(
++        (p) => typeof p === "string" && PERMISSION_RE.test(p),
++      )
++    ) {
++      res.status(400).json({
++        error: "At least one valid role is required; roles/permissions are malformed",
++      });
++      return;
++    }
++
++    // Nobody can hand out more than they hold.
++    const grantsAdmin =
++      (roles as string[]).includes(ADMIN_ROLE) ||
++      (permissions as string[]).includes("*");
++    if (grantsAdmin && !holdsFullAdmin(membership)) {
++      res.status(403).json({
++        error: "Only a full administrator can grant administrator access",
++      });
++      return;
++    }
++
++    const days =
++      typeof body.expiresInDays === "number" &&
++      Number.isInteger(body.expiresInDays) &&
++      body.expiresInDays >= 1 &&
++      body.expiresInDays <= MAX_INVITATION_DAYS
++        ? body.expiresInDays
++        : DEFAULT_INVITATION_DAYS;
++
++    const db = await getDatabaseClient();
++    try {
++      const result = await db.query<{ id: string; expires_at: string }>(
++        `
++        INSERT INTO platform_forge_club_invitations (
++          installation_id, cloud_id, invitee_account_id, club_ref,
++          roles, permissions, invited_by_user_id, expires_at
++        ) VALUES (
++          $1, $2, $3, $4, $5, $6, $7,
++          now() + ($8::int * interval '1 day')
++        )
++        RETURNING id, expires_at
++        `,
++        [
++          identity.installationId,
++          identity.cloudId,
++          accountId,
++          membership.clubId,
++          roles,
++          permissions,
++          membership.row.internal_user_id,
++          days,
++        ],
++      );
++      res.status(201).json({
++        invitation: {
++          invitationId: result.rows[0]!.id,
++          accountId,
++          clubId: membership.clubId,
++          roles,
++          permissions,
++          expiresAt: result.rows[0]!.expires_at,
++        },
++      });
++    } catch (error) {
++      if ((error as { code?: string }).code === "23505") {
++        res.status(409).json({
++          error: "A pending invitation already exists for this account",
++        });
++        return;
++      }
++      throw error;
++    }
++  } catch (error) {
++    console.error("[forge] create invitation failed", error);
++    res.status(500).json({ error: "Invitation request failed" });
++  }
++});
++
++// GET /forge/club/invitations - pending invitations of the caller's club.
++router.get("/club/invitations", async (req, res) => {
++  try {
++    const ctx = await requireClubAdmin(req, res);
++    if (!ctx) return;
++
++    const db = await getDatabaseClient();
++    const result = await db.query<{
++      id: string;
++      invitee_account_id: string;
++      roles: string[];
++      expires_at: string;
++    }>(
++      `
++      SELECT id, invitee_account_id, roles, expires_at
++      FROM platform_forge_club_invitations
++      WHERE club_ref = $1
++        AND installation_id = $2
++        AND cloud_id = $3
++        AND accepted_at IS NULL
++        AND revoked_at IS NULL
++        AND expires_at > now()
++      ORDER BY created_at DESC
++      `,
++      [
++        ctx.membership.clubId,
++        ctx.identity.installationId,
++        ctx.identity.cloudId,
++      ],
++    );
++    res.status(200).json({
++      invitations: result.rows.map((row) => ({
++        invitationId: row.id,
++        accountId: row.invitee_account_id,
++        roles: row.roles,
++        expiresAt: row.expires_at,
++      })),
++    });
++  } catch (error) {
++    console.error("[forge] list invitations failed", error);
++    res.status(500).json({ error: "Invitation request failed" });
++  }
++});
++
++// DELETE /forge/club/invitations/:id - revoke a pending invitation.
++router.delete("/club/invitations/:id", async (req, res) => {
++  try {
++    const ctx = await requireClubAdmin(req, res);
++    if (!ctx) return;
++
++    const id = String(req.params.id ?? "");
++    if (!isUuidString(id)) {
++      res.status(400).json({ error: "Invalid invitation id" });
++      return;
++    }
++
++    const db = await getDatabaseClient();
++    const result = await db.query<{ id: string }>(
++      `
++      UPDATE platform_forge_club_invitations
++      SET revoked_at = now()
++      WHERE id = $1
++        AND club_ref = $2
++        AND accepted_at IS NULL
++        AND revoked_at IS NULL
++      RETURNING id
++      `,
++      [id, ctx.membership.clubId],
++    );
++    if (result.rows.length === 0) {
++      res.status(404).json({ error: "Pending invitation not found" });
++      return;
++    }
++    res.status(200).json({ revoked: true });
++  } catch (error) {
++    console.error("[forge] revoke invitation failed", error);
++    res.status(500).json({ error: "Invitation request failed" });
++  }
++});
++
+ export default router;
+diff --git a/modules/index.ts b/modules/index.ts
+index 13960db..3c4242d 100644
+--- a/modules/index.ts
++++ b/modules/index.ts
+@@ -16,6 +16,7 @@ import {
+ } from "./dev-jobs.ts";
+ import {
+   ClubJobScheduler,
++  createClubIdResolver,
+   scheduledClubIds,
+ } from "./club-job-scheduler.ts";
+ import academyYouthDevelopment, {
+@@ -30,6 +31,7 @@ import {
+   checkDatabaseReadiness,
+   closeDatabase,
+   configureDatabase,
++  getDatabaseClient,
+ } from "./features/academy-youth-development/database/index.ts";
+ import {
+   createPgDatabase,
+@@ -452,15 +454,30 @@ if (moduleJobSystems.length > 0) {
+   );
+ }
+ 
+-// Scheduled jobs run once for the club inside runWithClubContext so
+-// RLS sees app.club_id. The club id comes from CLUB_ID (see
+-// club-job-scheduler.ts); the per-module JobScheduler classes are
+-// left for tests and single-tenant use.
++// Scheduled jobs run once PER CLUB inside runWithClubContext so RLS
++// sees app.club_id. Clubs are CLUB_ID/CLUB_IDS plus every club with
++// an active member in platform_forge_user_access, re-resolved on each
++// run (see club-job-scheduler.ts); the per-module JobScheduler
++// classes are left for tests and single-tenant use.
+ const clubJobScheduler =
+   database && devJobSystems.size > 0
+-    ? new ClubJobScheduler(devJobSystems, scheduledClubIds(), {
+-        logger: devJobLogger,
+-      })
++    ? new ClubJobScheduler(
++        devJobSystems,
++        createClubIdResolver(
++          scheduledClubIds(),
++          async () => {
++            const db = await getDatabaseClient();
++            const result = await db.query<{ club_ref: string }>(
++              `SELECT DISTINCT club_ref
++               FROM platform_forge_user_access
++               WHERE is_active = true`,
++            );
++            return result.rows.map((row) => row.club_ref);
++          },
++          devJobLogger,
++        ),
++        { logger: devJobLogger },
++      )
+     : null;
+ clubJobScheduler?.start();
+ if (process.env.NODE_ENV !== "production" && devJobSystems.size > 0) {
+diff --git a/modules/platform/database/migrations/008_forge_club_invitations.ts b/modules/platform/database/migrations/008_forge_club_invitations.ts
+new file mode 100644
+index 0000000..06c9ce9
+--- /dev/null
++++ b/modules/platform/database/migrations/008_forge_club_invitations.ts
+@@ -0,0 +1,62 @@
++export const migration = {
++  id: "008_forge_club_invitations",
++  name: "Invitation-only joining of existing clubs; close the public club directory",
++  up: [
++    // A verified Atlassian account may only join an EXISTING club by
++    // redeeming an invitation that a club administrator created for
++    // that exact (installation, cloud, account) triple. Creating a
++    // brand-new club stays self-service.
++    `CREATE TABLE platform_forge_club_invitations (
++      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
++      installation_id text NOT NULL,
++      cloud_id text NOT NULL,
++      invitee_account_id text NOT NULL,
++      club_ref uuid NOT NULL
++        REFERENCES clubs(id)
++        ON DELETE CASCADE,
++      roles text[] NOT NULL DEFAULT '{}',
++      permissions text[] NOT NULL DEFAULT '{}',
++      invited_by_user_id uuid NOT NULL,
++      expires_at timestamptz NOT NULL,
++      accepted_at timestamptz,
++      revoked_at timestamptz,
++      created_at timestamptz NOT NULL DEFAULT now(),
++      CHECK (cardinality(roles) > 0)
++    )`,
++    `CREATE UNIQUE INDEX platform_forge_club_invitations_pending_idx
++       ON platform_forge_club_invitations (
++         installation_id,
++         cloud_id,
++         invitee_account_id,
++         club_ref
++       )
++       WHERE accepted_at IS NULL AND revoked_at IS NULL`,
++    `CREATE INDEX platform_forge_club_invitations_lookup_idx
++       ON platform_forge_club_invitations (
++         installation_id,
++         cloud_id,
++         invitee_account_id
++       )`,
++    // Global control-plane table, like platform_forge_user_access.
++    // Every query in /forge/* scopes by the verified token triple.
++    `ALTER TABLE platform_forge_club_invitations ENABLE ROW LEVEL SECURITY`,
++    `ALTER TABLE platform_forge_club_invitations FORCE ROW LEVEL SECURITY`,
++    `CREATE POLICY platform_forge_club_invitations_read
++       ON platform_forge_club_invitations
++       FOR SELECT TO matchday_app USING (true)`,
++    `CREATE POLICY platform_forge_club_invitations_insert
++       ON platform_forge_club_invitations
++       FOR INSERT TO matchday_app WITH CHECK (true)`,
++    `CREATE POLICY platform_forge_club_invitations_update
++       ON platform_forge_club_invitations
++       FOR UPDATE TO matchday_app USING (true) WITH CHECK (true)`,
++    // The directory of every club is no longer readable by the app
++    // role: it let any provisioned-less account enumerate clubs.
++    `DROP POLICY IF EXISTS club_directory_read ON clubs`,
++  ],
++  down: [
++    `CREATE POLICY club_directory_read ON clubs
++       FOR SELECT USING (true)`,
++    `DROP TABLE IF EXISTS platform_forge_club_invitations`,
++  ],
++} as const;
+diff --git a/modules/platform/database/migrations/index.ts b/modules/platform/database/migrations/index.ts
+index 26938a0..bbf13cf 100644
+--- a/modules/platform/database/migrations/index.ts
++++ b/modules/platform/database/migrations/index.ts
+@@ -5,6 +5,7 @@ import { migration as m004 } from "./004_create_processed_events.ts";
+ import { migration as m005 } from "./005_create_forge_user_access.ts";
+ import { migration as m006 } from "./006_one_active_club_per_forge_user.ts";
+ import { migration as m007 } from "./007_forge_club_linking.ts";
++import { migration as m008 } from "./008_forge_club_invitations.ts";
+ 
+ export const migrations = [
+   m001,
+@@ -14,4 +15,5 @@ export const migrations = [
+   m005,
+   m006,
+   m007,
++  m008,
+ ];
+diff --git a/modules/shared/eligibility/matchday-eligibility.ts b/modules/shared/eligibility/matchday-eligibility.ts
+new file mode 100644
+index 0000000..a42a9ee
+--- /dev/null
++++ b/modules/shared/eligibility/matchday-eligibility.ts
+@@ -0,0 +1,193 @@
++// Single authoritative matchday-eligibility evaluation.
++//
++// Every route that selects or approves a player for a match must call
++// this instead of re-implementing its own checks. It combines
++// INDEPENDENT restrictions - none can overwrite another:
++//
++//   1. Squad membership status (departed / inactive / on loan).
++//   2. Every current squad_availability record, per source module
++//      (a single 'unavailable' blocks; 'restricted' warns).
++//   3. Active suspensions read DIRECTLY from elig_suspensions, so a
++//      missed or mis-named event can never let a suspended player
++//      through.
++//   4. Open injuries read DIRECTLY from the injury module: an injury
++//      that is not recovered blocks unless a clinician's 'cleared'
++//      clearance exists; a withheld clearance always blocks; an
++//      injury in modified training with no clearance is a warning
++//      (managed availability), never a silent pass.
++//
++// Not covered yet (no authoritative data source in this repo):
++// competition registration and contract/work-permit status. The
++// result lists them in `unchecked` so callers and UIs can say so
++// instead of implying they were verified.
++import type { SqlClient } from "./sql-client.ts";
++
++export type EligibilitySeverity = "blocker" | "warning";
++
++export interface EligibilityReason {
++  code: string;
++  severity: EligibilitySeverity;
++  source: string;
++  message: string;
++}
++
++export interface MatchdayEligibility {
++  playerId: string;
++  eligible: boolean;
++  blockers: EligibilityReason[];
++  warnings: EligibilityReason[];
++  unchecked: string[];
++  evaluatedAt: string;
++}
++
++export interface MatchdayEligibilityChecker {
++  evaluate(clubId: string, playerId: string): Promise<MatchdayEligibility>;
++}
++
++const UNCHECKED = [
++  "competition_registration",
++  "contract_and_work_permit",
++] as const;
++
++interface PlayerRow {
++  status: string;
++}
++interface AvailabilityRow {
++  availability_status: string;
++  source_module: string;
++}
++interface SuspensionRow {
++  competition: string;
++  reason: string;
++}
++interface InjuryRow {
++  id: string;
++  status: string;
++  clearance_status: string | null;
++}
++
++export class DbMatchdayEligibilityChecker
++  implements MatchdayEligibilityChecker
++{
++  constructor(private readonly db: SqlClient) {}
++
++  async evaluate(
++    clubId: string,
++    playerId: string,
++  ): Promise<MatchdayEligibility> {
++    const blockers: EligibilityReason[] = [];
++    const warnings: EligibilityReason[] = [];
++    const add = (reason: EligibilityReason) =>
++      (reason.severity === "blocker" ? blockers : warnings).push(reason);
++
++    const [player, availability, suspensions, injuries] =
++      await Promise.all([
++        this.db.query<PlayerRow>(
++          `SELECT status FROM squad_players
++           WHERE club_id = $1 AND id = $2`,
++          [clubId, playerId],
++        ),
++        this.db.query<AvailabilityRow>(
++          `SELECT availability_status, source_module
++           FROM squad_availability
++           WHERE club_id = $1 AND player_id = $2 AND status = 'current'`,
++          [clubId, playerId],
++        ),
++        this.db.query<SuspensionRow>(
++          `SELECT competition, reason FROM elig_suspensions
++           WHERE club_id = $1 AND player_id = $2 AND status = 'active'`,
++          [clubId, playerId],
++        ),
++        this.db.query<InjuryRow>(
++          `SELECT i.id, i.status,
++                  (SELECT c.status FROM injury_clearances c
++                   WHERE c.club_id = i.club_id AND c.injury_id = i.id
++                   ORDER BY c.created_at DESC LIMIT 1) AS clearance_status
++           FROM injury_injuries i
++           WHERE i.club_id = $1 AND i.player_id = $2
++             AND i.status <> 'recovered'`,
++          [clubId, playerId],
++        ),
++      ]);
++
++    const squadPlayer = player.rows[0];
++    if (!squadPlayer) {
++      add({
++        code: "PLAYER_NOT_IN_SQUAD",
++        severity: "blocker",
++        source: "squad",
++        message: "Player is not registered in this club's squad records.",
++      });
++    } else if (squadPlayer.status !== "active") {
++      add({
++        code: "PLAYER_NOT_ACTIVE",
++        severity: "blocker",
++        source: "squad",
++        message: `Player squad status is '${squadPlayer.status}', not 'active'.`,
++      });
++    }
++
++    for (const row of availability.rows) {
++      if (row.availability_status === "unavailable") {
++        add({
++          code: "AVAILABILITY_UNAVAILABLE",
++          severity: "blocker",
++          source: row.source_module,
++          message: `Marked unavailable by ${row.source_module}.`,
++        });
++      } else if (row.availability_status === "restricted") {
++        add({
++          code: "AVAILABILITY_RESTRICTED",
++          severity: "warning",
++          source: row.source_module,
++          message: `Restricted availability reported by ${row.source_module}; review before selecting.`,
++        });
++      }
++    }
++
++    for (const row of suspensions.rows) {
++      add({
++        code: "ACTIVE_SUSPENSION",
++        severity: "blocker",
++        source: "suspension",
++        message: `Serving an active suspension in ${row.competition} (${row.reason}).`,
++      });
++    }
++
++    for (const row of injuries.rows) {
++      if (row.clearance_status === "cleared") continue;
++      if (row.clearance_status === "withheld") {
++        add({
++          code: "MEDICAL_CLEARANCE_WITHHELD",
++          severity: "blocker",
++          source: "injury",
++          message: "A clinician has withheld medical clearance.",
++        });
++      } else if (row.status === "modified_training") {
++        add({
++          code: "INJURY_MODIFIED_TRAINING",
++          severity: "warning",
++          source: "injury",
++          message:
++            "Injury in modified training without final medical clearance; confirm with the medical team.",
++        });
++      } else {
++        add({
++          code: "INJURY_NOT_CLEARED",
++          severity: "blocker",
++          source: "injury",
++          message: `Open injury (${row.status}) without medical clearance.`,
++        });
++      }
++    }
++
++    return {
++      playerId,
++      eligible: blockers.length === 0,
++      blockers,
++      warnings,
++      unchecked: [...UNCHECKED],
++      evaluatedAt: new Date().toISOString(),
++    };
++  }
++}
+diff --git a/modules/shared/eligibility/sql-client.ts b/modules/shared/eligibility/sql-client.ts
+new file mode 100644
+index 0000000..7e7b61e
+--- /dev/null
++++ b/modules/shared/eligibility/sql-client.ts
+@@ -0,0 +1,9 @@
++// Structural SqlClient so callers from any module (all of which
++// declare structurally identical clients) can be passed in without
++// this shared file importing from a feature module.
++export interface SqlClient {
++  query<TRow = Record<string, unknown>>(
++    text: string,
++    params?: unknown[],
++  ): Promise<{ rows: TRow[] }>;
++}
+diff --git a/patch-docs/P0-FIXES.md b/patch-docs/P0-FIXES.md
+new file mode 100644
+index 0000000..1f26588
+--- /dev/null
++++ b/patch-docs/P0-FIXES.md
+@@ -0,0 +1,48 @@
++# P0 fixes: club access, matchday eligibility, scheduler, UI state
++
++## 1. Club takeover (modules/forge/club-identity-routes.ts, migration 008)
++- `POST /forge/claim-club` no longer lets a verified Atlassian account join an
++  existing club by `clubId`. Joining requires a pending, unexpired invitation
++  addressed to that exact (installation, cloud, account); it is redeemed
++  atomically (invitation consumed + membership created in one statement).
++  Roles/permissions come from the invitation, never the request.
++- `{ name }` still creates a new club and makes the creator its admin.
++- New admin-only endpoints: `POST/GET /forge/club/invitations`,
++  `DELETE /forge/club/invitations/:id`. Nobody can grant admin unless they hold it.
++- Bootstrap `directory` now lists only clubs that invited the caller.
++- Migration `008_forge_club_invitations` creates the table and drops the
++  `club_directory_read` policy (the open directory of all clubs).
++  **Run `npm run db:migrate` and the DB integration tests before deploying.**
++
++## 2. One eligibility rule set (modules/shared/eligibility)
++- `DbMatchdayEligibilityChecker` combines squad status, every current
++  availability source, active suspensions (read directly from `elig_suspensions`)
++  and open injuries/clearances (read directly from the injury tables).
++- `fixture-matchweek-manager` matchday squads now enforce it on create, on
++  re-activating a player, and at approval; blocks return explanations.
++- The fixture foreign-outbox consumer now re-evaluates eligibility instead of
++  excluding the player on ANY injury/squad/elig event.
++- Not covered (no data source yet): competition registration, contract/work
++  permit. They are returned in `unchecked`.
++
++## 3. Event contract + overwriting availability (squad-player-coordination)
++- Consumer now handles `elig.suspension.activated/served/overturned`.
++- Availability is superseded per source module, so clearing an injury can no
++  longer lift a suspension; selection checks all current rows.
++- Fixed `availability.service.create`, which superseded the row it had just
++  created.
++
++## 4. Multi-club scheduler (modules/club-job-scheduler.ts, index.ts)
++- Clubs = `CLUB_IDS`/`CLUB_ID` plus every club with an active member in
++  `platform_forge_user_access`, re-resolved each run. One club failing does not
++  stop the others.
++
++## 5. Forge UI
++- Dashboard status reflects real endpoint results (live / partial / stale /
++  unavailable); the hard-coded green "Live backend" is gone.
++- Switching clubs clears dashboard, workspace, selection, edit and create state
++  and discards in-flight responses from the previous club.
++
++## Not changed
++- `matchday-os/manifest.yml` still points at an ngrok URL: needs your permanent
++  HTTPS backend address.

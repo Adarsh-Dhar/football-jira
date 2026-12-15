@@ -29,7 +29,7 @@ describe("SquadAvailabilityService", () => {
     const second = await service.create(CLUB, "user-1", {
       playerId: player.id,
       availabilityStatus: "unavailable",
-      sourceModule: "injury",
+      sourceModule: "manual",
       effectiveFrom: "2026-02-01",
     });
     assert.equal(second.status, "current");
@@ -44,6 +44,43 @@ describe("SquadAvailabilityService", () => {
       .map((e) => e.event_type);
     assert.ok(types.includes("squad.availability.recorded"));
     assert.ok(types.includes("squad.availability.superseded"));
+  });
+
+  it("keeps independent sources current so one cannot overwrite another", async () => {
+    const db = new FakeSqlClient();
+    const service = new SquadAvailabilityService(db);
+    const players = new SquadPlayerService(db);
+    const player = await players.create(CLUB, "user-1", {
+      fullName: "Two Restrictions",
+    });
+
+    const suspension = await service.create(CLUB, "user-1", {
+      playerId: player.id,
+      availabilityStatus: "unavailable",
+      sourceModule: "suspension",
+    });
+    // The injury is later cleared: only the injury source changes.
+    await service.create(CLUB, "user-1", {
+      playerId: player.id,
+      availabilityStatus: "unavailable",
+      sourceModule: "injury",
+    });
+    await service.create(CLUB, "user-1", {
+      playerId: player.id,
+      availabilityStatus: "available",
+      sourceModule: "injury",
+    });
+
+    const current = db.tables.squad_availability.filter(
+      (r) => r.player_id === player.id && r.status === "current",
+    );
+    assert.equal(current.length, 2);
+    assert.ok(
+      current.some(
+        (r) => r.id === suspension.id && r.availability_status === "unavailable",
+      ),
+      "the active suspension must survive an injury clearance",
+    );
   });
 
   it("rejects updates to superseded records", async () => {
@@ -62,7 +99,7 @@ describe("SquadAvailabilityService", () => {
     await service.create(CLUB, "user-1", {
       playerId: player.id,
       availabilityStatus: "restricted",
-      sourceModule: "suspension",
+      sourceModule: "manual",
     });
 
     await assert.rejects(

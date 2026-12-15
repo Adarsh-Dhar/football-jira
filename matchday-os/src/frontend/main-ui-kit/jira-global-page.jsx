@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import ForgeReconciler, {
   Box,
   Button,
@@ -667,6 +667,34 @@ async function fetchDashboardData() {
   return result;
 }
 
+const STALE_AFTER_MS = 5 * 60 * 1000;
+
+/**
+ * Honest data-health summary for the dashboard. A source counts as
+ * available only if its request actually succeeded, so a page where
+ * every request failed can never be reported as live.
+ */
+function summariseDashboardHealth(dashboard, lastRefreshed, now) {
+  const total = DASHBOARD_ENDPOINTS.length;
+  const failed = DASHBOARD_ENDPOINTS.filter(([key]) => dashboard?.[key] && dashboard[key].available === false).map(([key]) => key);
+  const loaded = DASHBOARD_ENDPOINTS.filter(([key]) => dashboard?.[key]?.available === true).length;
+
+  if (loaded + failed.length === 0) {
+    return { level: "unknown", label: "No data loaded yet", appearance: "default", loaded, total, failed };
+  }
+  if (loaded === 0) {
+    return { level: "unavailable", label: "Backend unavailable", appearance: "removed", loaded, total, failed };
+  }
+  const age = lastRefreshed ? now - new Date(lastRefreshed).getTime() : 0;
+  if (age > STALE_AFTER_MS) {
+    return { level: "stale", label: "Data may be stale", appearance: "moved", loaded, total, failed };
+  }
+  if (failed.length > 0) {
+    return { level: "partial", label: `Partial data (${loaded}/${total} sources)`, appearance: "inprogress", loaded, total, failed };
+  }
+  return { level: "live", label: "Live data", appearance: "success", loaded, total, failed };
+}
+
 const SAFE_PATCH_FIELDS = [
   "title",
   "name",
@@ -742,6 +770,11 @@ const App = () => {
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
   const [lastRefreshed, setLastRefreshed] = useState(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  // Incremented on every club switch / dashboard refresh so responses
+  // that belong to a previous club or request are discarded.
+  const clubEpoch = useRef(0);
+  const refreshSeq = useRef(0);
 
   const [selectedGroupId, setSelectedGroupId] = useState("football");
   const [selectedModuleId, setSelectedModuleId] = useState("fixture-matchweek-manager");
@@ -778,21 +811,73 @@ const App = () => {
 
   async function refreshDashboard(clubId = activeClub?.clubId) {
     if (!clubId) return;
+    const epoch = clubEpoch.current;
+    const seq = ++refreshSeq.current;
     setDashboardLoading(true);
     setDashboardError("");
     setActiveClubId(clubId);
 
     try {
       const data = await fetchDashboardData();
+      // Ignore responses that belong to a previous club or an older refresh.
+      if (epoch !== clubEpoch.current || seq !== refreshSeq.current) return;
+
+      const sources = DASHBOARD_ENDPOINTS.map(([key]) => data[key]);
+      const loaded = sources.filter((source) => source?.available).length;
       setDashboard(data);
-      setLastRefreshed(new Date().toISOString());
-      setStatus("Connected to live club data");
+
+      if (loaded === 0) {
+        // Every request failed: keep the failure visible, do not claim a connection.
+        const firstError = sources.find((source) => source?.error)?.error;
+        setDashboardError(firstError || "The MATCHDAY OS backend did not respond.");
+        setStatus("Backend unavailable — no live club data");
+      } else {
+        setLastRefreshed(new Date().toISOString());
+        setNowTick(Date.now());
+        setStatus(
+          loaded === sources.length
+            ? "Connected to live club data"
+            : `Partially connected: ${loaded} of ${sources.length} data sources responded`,
+        );
+      }
     } catch (error) {
+      if (epoch !== clubEpoch.current || seq !== refreshSeq.current) return;
       setDashboardError(normaliseError(error));
       setStatus("Backend connection needs attention");
     } finally {
-      setDashboardLoading(false);
+      if (epoch === clubEpoch.current && seq === refreshSeq.current) {
+        setDashboardLoading(false);
+      }
     }
+  }
+
+  /**
+   * Switching clubs clears every piece of club-specific UI state
+   * BEFORE anything is fetched, so no record from the previous club
+   * can remain visible, selected or editable.
+   */
+  function switchClub(club) {
+    if (!club || club.clubId === activeClub?.clubId) return;
+    clubEpoch.current += 1;
+    refreshSeq.current += 1;
+    setDashboard({});
+    setDashboardError("");
+    setLastRefreshed(null);
+    setWorkspaceData(null);
+    setWorkspaceError("");
+    setWorkspaceLoading(false);
+    setWorkspaceSearch("");
+    setWorkspacePage(1);
+    setSelectedRecord(null);
+    setEditingRecord(null);
+    setGenericCreateOpen(false);
+    setCreateType("");
+    setClubNameDraft("");
+    setRenameMessage("");
+    setStatus("Switching club…");
+    setActiveClub(club);
+    setActiveClubId(club.clubId);
+    void refreshDashboard(club.clubId);
   }
 
   async function updateCommandCentreRecord(resource, record, patch) {
@@ -901,7 +986,7 @@ const App = () => {
         skipClubContext: true,
         body:
           linkMode === "existing" && linkClubId
-            ? { clubId: linkClubId }
+            ? { clubId: linkClubId, invitationId: (bootstrap?.directory || []).find((item) => item.clubId === linkClubId)?.invitationId }
             : { name: linkClubName },
       });
 
@@ -964,6 +1049,13 @@ const App = () => {
   }
 
   useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const dashboardHealth = summariseDashboardHealth(dashboard, lastRefreshed, nowTick);
+
+  useEffect(() => {
     let alive = true;
 
     async function initialise() {
@@ -1000,6 +1092,7 @@ const App = () => {
 
   async function loadWorkspace(page = workspacePage) {
     if (!selectedResource) return;
+    const epoch = clubEpoch.current;
     setWorkspaceLoading(true);
     setWorkspaceError("");
     setWorkspaceData(null);
@@ -1010,12 +1103,14 @@ const App = () => {
       const payload = await apiRequest(
         `${selectedResource.listPath}${toQueryString({ page, pageSize: 25 })}`,
       );
+      if (epoch !== clubEpoch.current) return;
       setWorkspaceData(extractCollection(payload));
       setWorkspacePage(page);
     } catch (error) {
+      if (epoch !== clubEpoch.current) return;
       setWorkspaceError(normaliseError(error));
     } finally {
-      setWorkspaceLoading(false);
+      if (epoch === clubEpoch.current) setWorkspaceLoading(false);
     }
   }
 
@@ -1106,7 +1201,7 @@ const App = () => {
                 <Heading as="h2">Good to see you.</Heading>
                 <Text color="color.text.subtle">Your club, its people and operations — brought into one command centre.</Text>
               </Stack>
-              <Lozenge appearance="success">Live backend</Lozenge>
+              <Lozenge appearance={dashboardHealth.appearance}>{dashboardHealth.label}</Lozenge>
             </Inline>
             <Inline space="space.100" shouldWrap alignBlock="center">
               <Lozenge appearance="information">{WORKSPACE_MODULES.length} workspaces</Lozenge>
@@ -1513,7 +1608,7 @@ const App = () => {
                   <Text weight="semibold">{club.clubName}</Text>
                   <Text color="color.text.subtle" size="small">{club.clubId}</Text>
                 </Stack>
-                {activeClub?.clubId === club.clubId ? <Lozenge appearance="success">Active</Lozenge> : <Button appearance="subtle" onClick={() => { setActiveClub(club); void refreshDashboard(club.clubId); }}>Switch club</Button>}
+                {activeClub?.clubId === club.clubId ? <Lozenge appearance="success">Active</Lozenge> : <Button appearance="subtle" onClick={() => switchClub(club)}>Switch club</Button>}
               </Inline>
             )) : <Text color="color.text.subtle">No club membership is assigned to this Forge account.</Text>}
           </Stack>
@@ -1603,13 +1698,16 @@ const App = () => {
         <Stack space="space.200">
           <Heading as="h1">MATCHDAY OS</Heading>
           <SectionMessage appearance="information">
-            Your Atlassian account is verified. Link it to a MATCHDAY OS club to continue — you will become that club's administrator.
+            Your Atlassian account is verified. Create a new club (you will become its administrator), or accept an invitation from an existing club's administrator to join it.
           </SectionMessage>
           <Text color="color.text.subtle">Atlassian account: {bootstrap.accountId}</Text>
 
           <Box xcss={panelStyles}>
             <Stack space="space.150">
-              <Heading as="h3">Link your club</Heading>
+              <Heading as="h3">Create or join a club</Heading>
+              {!directory.length ? (
+                <Text color="color.text.subtle" size="small">No club has invited this account. To join an existing club, ask its administrator to invite Atlassian account {bootstrap.accountId}.</Text>
+              ) : null}
 
               {directory.length ? (
                 <>
@@ -1619,13 +1717,13 @@ const App = () => {
                     value={{
                       label:
                         linkMode === "existing"
-                          ? "Link an existing club"
+                          ? "Accept an invitation"
                           : "Create a new club",
                       value: linkMode,
                     }}
                     options={[
                       { label: "Create a new club", value: "new" },
-                      { label: "Link an existing club", value: "existing" },
+                      { label: "Accept an invitation", value: "existing" },
                     ]}
                     onChange={(option) => {
                       setLinkMode(option?.value || "new");
@@ -1720,7 +1818,7 @@ const App = () => {
             <Text color="color.text.subtle" size="small">PROFESSIONAL FOOTBALL CLUB OPERATIONS</Text>
           </Stack>
           <Stack space="space.050" alignInline="end">
-            <Lozenge appearance={activeClub ? "success" : "removed"}>{activeClub ? "Connected" : "Disconnected"}</Lozenge>
+            <Lozenge appearance={activeClub ? dashboardHealth.appearance : "removed"}>{activeClub ? dashboardHealth.label : "Disconnected"}</Lozenge>
             <Text color="color.text.subtle" size="small">{activeClub?.clubName || "No active club"}</Text>
           </Stack>
         </Inline>
@@ -1734,10 +1832,7 @@ const App = () => {
               options={bootstrap.clubs.map((club) => ({ label: club.clubName, value: club.clubId }))}
               onChange={(option) => {
                 const club = bootstrap.clubs.find((item) => item.clubId === option?.value);
-                if (club) {
-                  setActiveClub(club);
-                  void refreshDashboard(club.clubId);
-                }
+                if (club) switchClub(club);
               }}
             />
           </Inline>
