@@ -271,6 +271,48 @@ export class FakeSqlClient implements SqlClient {
       return this.ok(this.applyOrder(sql, rows).map((r) => ({ ...r })));
     }
 
+    // Fixture -> competition resolution used by the shared
+    // eligibility engine's fixture lookup (LEFT JOIN shape).
+    if (
+      sql.includes("FROM fixt_fixtures") &&
+      sql.includes("LEFT JOIN fixt_competitions")
+    ) {
+      const fixture = this.tables.fixt_fixtures.find(
+        (row) =>
+          row.club_id === params[0] && row.id === params[1],
+      );
+      if (!fixture) return this.ok([]);
+      const competition = this.tables.fixt_competitions.find(
+        (row) =>
+          row.club_id === fixture.club_id &&
+          row.id === fixture.competition_id,
+      );
+      return this.ok([
+        {
+          kickoff_at: fixture.kickoff_at ?? null,
+          competition_id: fixture.competition_id ?? null,
+          name: competition?.name ?? null,
+        },
+      ]);
+    }
+
+    // Single-column projection, e.g. the competition name -> id
+    // lookup used for eligibility lock ordering.
+    const projection = sql.match(
+      /^SELECT (\w+) FROM (\w+) WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT .+)?$/,
+    );
+    if (
+      projection &&
+      projection[1] !== "*" &&
+      TABLE_NAMES.includes(projection[2] as TableName)
+    ) {
+      const col = projection[1]!;
+      const table = projection[2] as TableName;
+      const rows = this.filterRows(table, projection[3]!, params);
+      const ordered = this.applyOrder(sql, rows);
+      return this.ok(ordered.map((r) => ({ [col]: r[col] })));
+    }
+
     throw new Error(`FakeSqlClient: unhandled SELECT: ${sql}`);
   }
 

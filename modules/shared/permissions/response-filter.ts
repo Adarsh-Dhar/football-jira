@@ -18,7 +18,7 @@ import {
   filterConfidentialFields,
   sensitiveFieldsFor,
 } from "./field-policy.ts";
-import { restrictedFieldPermission } from "./actions.ts";
+import { restrictedFieldWritePermission } from "./actions.ts";
 import { hasPermission } from "./matcher.ts";
 
 interface AuthPrincipal {
@@ -67,7 +67,7 @@ function bodyContainsRestrictedField(
         rule &&
         !hasPermission(
           permissions,
-          restrictedFieldPermission(domain, rule.cls),
+          restrictedFieldWritePermission(domain, rule.cls),
         )
       ) {
         return true;
@@ -85,8 +85,11 @@ function bodyContainsRestrictedField(
 /**
  * Write-side enforcement of field-level confidentiality. A
  * response filter alone is not enough: a principal without the
- * restricted read permission must not be able to SUBMIT or CHANGE
- * confidential fields either.
+ * restricted WRITE permission must not be able to SUBMIT or
+ * CHANGE confidential fields either. Writes require the
+ * "<domain>.restricted.<class>.update" grant - the matching
+ * ".read" permission alone is not sufficient, so a role that may
+ * view sensitive data is not automatically allowed to change it.
  *
  * Returns true when the request may proceed. When the JSON body
  * contains a registered sensitive field the principal may not

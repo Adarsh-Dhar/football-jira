@@ -46,12 +46,25 @@ export type ConfidentialClass = (typeof CONFIDENTIAL_CLASSES)[number];
 
 /**
  * Permission that unlocks a confidential field class inside a
- * domain, e.g. restrictedFieldPermission("medical", "clinical")
- * => "medical.restricted.clinical.read".
+ * domain for READS, e.g. restrictedFieldPermission("medical",
+ * "clinical") => "medical.restricted.clinical.read".
  */
 export function restrictedFieldPermission(
   domain: string,
   cls: ConfidentialClass,
 ): string {
   return `${domain}.restricted.${cls}.read`;
+}
+
+/**
+ * Permission that unlocks WRITES to a confidential field class.
+ * Viewing sensitive data and changing it are separate grants:
+ * "<domain>.restricted.<class>.read" never implies
+ * "<domain>.restricted.<class>.update".
+ */
+export function restrictedFieldWritePermission(
+  domain: string,
+  cls: ConfidentialClass,
+): string {
+  return `${domain}.restricted.${cls}.update`;
 }

@@ -8,7 +8,10 @@
 // conservative: viewers get reads only, and every confidential
 // class stays behind its restricted.* permission.
 import type { ConfidentialClass } from "./actions.ts";
-import { restrictedFieldPermission } from "./actions.ts";
+import {
+  restrictedFieldPermission,
+  restrictedFieldWritePermission,
+} from "./actions.ts";
 
 export const CLUB_ROLE_NAMES = [
   "admin",
@@ -22,6 +25,28 @@ export const CLUB_ROLE_NAMES = [
 
 export type ClubRoleName = (typeof CLUB_ROLE_NAMES)[number];
 
+/**
+ * Read AND write grants for the confidential classes a role owns.
+ * Reads and writes are separate permissions
+ * ("<domain>.restricted.<class>.read" / ".update"); a role that
+ * may view a class but not change it would list the read grant
+ * alone here instead.
+ */
+function restrictedAccess(
+  domain: string,
+  classes: readonly ConfidentialClass[],
+): string[] {
+  return classes.flatMap((cls) => [
+    restrictedFieldPermission(domain, cls),
+    restrictedFieldWritePermission(domain, cls),
+  ]);
+}
+
+/**
+ * Read-only confidential grants: the role may VIEW the class but
+ * not change it (e.g. finance reading employment terms on a
+ * contract without being able to rewrite them).
+ */
 function restrictedReads(
   domain: string,
   classes: readonly ConfidentialClass[],
@@ -81,10 +106,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "squad.availability.*",
     "injury.*",
     "medical.*",
-    ...restrictedReads("medical", ["clinical", "welfare"]),
-    ...restrictedReads("injury", ["clinical"]),
-    ...restrictedReads("welfare", ["welfare", "personal"]),
-    ...restrictedReads("medp", ["clinical", "welfare"]),
+    ...restrictedAccess("medical", ["clinical", "welfare"]),
+    ...restrictedAccess("injury", ["clinical"]),
+    ...restrictedAccess("welfare", ["welfare", "personal"]),
+    ...restrictedAccess("medp", ["clinical", "welfare"]),
     "shared.calendar.read",
     "shared.tasks.read",
     "shared.notifications.read",
@@ -94,10 +119,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "fin.*",
     "ctr.contracts.*",
     "ctr.transfers.*",
-    ...restrictedReads("finance", ["financial"]),
-    ...restrictedReads("fin", ["financial"]),
-    ...restrictedReads("contracts", ["financial", "employment"]),
-    ...restrictedReads("ctr", ["financial", "employment"]),
+    ...restrictedAccess("finance", ["financial"]),
+    ...restrictedAccess("fin", ["financial"]),
+    // Finance owns the money fields on contracts but only READS
+    // employment terms - rewriting them belongs to HR/admin.
+    ...restrictedAccess("contracts", ["financial"]),
+    ...restrictedReads("contracts", ["employment"]),
+    ...restrictedAccess("ctr", ["financial"]),
+    ...restrictedReads("ctr", ["employment"]),
     ...restrictedReads("hr", ["employment"]),
     "shared.calendar.read",
     "shared.tasks.read",

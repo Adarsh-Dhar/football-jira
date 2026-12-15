@@ -6,11 +6,29 @@ import { DbMatchdayEligibilityChecker } from "../../../../shared/eligibility/mat
 interface Fixture {
   player?: { status: string } | null;
   availability?: { availability_status: string; source_module: string }[];
-  suspensions?: { competition: string; reason: string }[];
+  suspensions?: {
+    id?: string;
+    competition: string | null;
+    competition_id?: string | null;
+    reason: string;
+    matches_banned?: number | null;
+    starts_on?: string | null;
+    ends_on?: string | null;
+    served?: number;
+  }[];
   injuries?: { id: string; status: string; clearance_status: string | null }[];
-  registrations?: { status: string; competition: string | null }[];
+  registrations?: {
+    status: string;
+    competition: string | null;
+    competition_id?: string | null;
+    effective_from?: string | null;
+  }[];
   contracts?: { status: string; starts_on: string | null; expires_on: string | null }[];
-  permits?: { status: string; expires_on: string | null }[];
+  permits?: {
+    status: string;
+    expires_on: string | null;
+    effective_from?: string | null;
+  }[];
   competitionName?: string | null;
   competitionId?: string | null;
   /** Fixture row resolved through fixt_fixtures (null = no row). */
@@ -47,9 +65,30 @@ function dbWith(f: Fixture) {
         return { rows: f.player === null ? [] : [f.player ?? { status: "active" }] };
       if (text.includes("FROM squad_availability"))
         return { rows: f.availability ?? [] };
+      if (text.includes("FROM elig_suspension_matches")) {
+        fail("elig_suspension_matches");
+        return {
+          rows: (f.suspensions ?? [])
+            .filter((s) => (s.served ?? 0) > 0)
+            .map((s) => ({
+              suspension_id: s.id ?? "susp-1",
+              served: s.served ?? 0,
+            })),
+        };
+      }
       if (text.includes("FROM elig_suspensions")) {
         fail("elig_suspensions");
-        return { rows: f.suspensions ?? [] };
+        return {
+          rows: (f.suspensions ?? []).map((s, i) => ({
+            id: s.id ?? `susp-${i + 1}`,
+            competition: s.competition,
+            competition_id: s.competition_id ?? null,
+            reason: s.reason,
+            matches_banned: s.matches_banned ?? 1,
+            starts_on: s.starts_on ?? null,
+            ends_on: s.ends_on ?? null,
+          })),
+        };
       }
       if (text.includes("FROM injury_injuries")) {
         fail("injury_injuries");
@@ -93,8 +132,20 @@ function dbWith(f: Fixture) {
   } as never;
 }
 
-const evaluate = (f: Fixture, context?: { competition?: string }) =>
-  new DbMatchdayEligibilityChecker(dbWith(f)).evaluate("club", "player", context);
+const evaluate = (
+  f: Fixture,
+  context?: {
+    competition?: string;
+    competitionId?: string;
+    fixtureId?: string;
+    fixtureDate?: string;
+  },
+) =>
+  new DbMatchdayEligibilityChecker(dbWith(f)).evaluate(
+    "club",
+    "player",
+    context,
+  );
 
 describe("DbMatchdayEligibilityChecker", () => {
   it("passes a healthy active player with all sources readable", async () => {
@@ -127,6 +178,175 @@ describe("DbMatchdayEligibilityChecker", () => {
     });
     assert.equal(r.eligible, false);
     assert.equal(r.blockers[0]?.code, "ACTIVE_SUSPENSION");
+  });
+
+  it("a suspension in another competition does not block this fixture", async () => {
+    // Name-scoped legacy row for a different competition.
+    const other = await evaluate(
+      {
+        suspensions: [
+          { competition: "Cup", reason: "red card" },
+        ],
+      },
+      { competition: "League" },
+    );
+    assert.equal(other.eligible, true);
+
+    // Same display name but a DIFFERENT competition_id: the id is
+    // authoritative, so it must not match by name.
+    const wrongId = await evaluate(
+      {
+        fixture: {
+          kickoff_at: null,
+          competition_id: "comp-league",
+          name: "League",
+        },
+        suspensions: [
+          {
+            competition: "League",
+            competition_id: "comp-cup",
+            reason: "red card",
+          },
+        ],
+      },
+      { fixtureId: "fx-1" },
+    );
+    assert.equal(wrongId.eligible, true);
+
+    // Matching competition_id does block.
+    const rightId = await evaluate(
+      {
+        fixture: {
+          kickoff_at: null,
+          competition_id: "comp-league",
+          name: "League",
+        },
+        suspensions: [
+          {
+            competition: "League",
+            competition_id: "comp-league",
+            reason: "red card",
+          },
+        ],
+      },
+      { fixtureId: "fx-1" },
+    );
+    assert.equal(rightId.eligible, false);
+    assert.equal(rightId.blockers[0]?.code, "ACTIVE_SUSPENSION");
+  });
+
+  it("cross-competition suspensions block every fixture", async () => {
+    for (const scope of ["all", "*", "club", "global"]) {
+      const r = await evaluate(
+        {
+          suspensions: [
+            { competition: scope, reason: "doping ban" },
+          ],
+        },
+        { competition: "League" },
+      );
+      assert.equal(r.eligible, false, `scope ${scope} must block`);
+    }
+  });
+
+  it("a fully served suspension no longer blocks", async () => {
+    const r = await evaluate({
+      suspensions: [
+        {
+          competition: "League",
+          reason: "red card",
+          matches_banned: 2,
+          served: 2,
+        },
+      ],
+    });
+    assert.equal(r.eligible, true);
+  });
+
+  it("a suspension outside its effective window does not apply", async () => {
+    const future = await evaluate(
+      {
+        suspensions: [
+          {
+            competition: "League",
+            reason: "pending ban",
+            starts_on: "2999-01-01",
+          },
+        ],
+      },
+      { competition: "League", fixtureDate: "2026-01-01" },
+    );
+    assert.equal(future.eligible, true);
+
+    const past = await evaluate(
+      {
+        suspensions: [
+          {
+            competition: "League",
+            reason: "expired ban",
+            ends_on: "2020-01-01",
+          },
+        ],
+      },
+      { competition: "League", fixtureDate: "2026-01-01" },
+    );
+    assert.equal(past.eligible, true);
+  });
+
+  it("a registration id that differs never matches by name", async () => {
+    const r = await evaluate(
+      {
+        fixture: {
+          kickoff_at: null,
+          competition_id: "comp-league",
+          name: "League",
+        },
+        registrations: [
+          {
+            status: "registered",
+            competition: "League",
+            competition_id: "comp-other",
+          },
+        ],
+      },
+      { fixtureId: "fx-1" },
+    );
+    // The row belongs to a different competition, so it cannot
+    // satisfy this fixture's registration requirement.
+    assert.ok(
+      !r.blockers.some((b) => b.code === "REGISTRATION_REJECTED") &&
+        !r.warnings.some((w) => w.code === "REGISTRATION_PENDING"),
+    );
+  });
+
+  it("a future-effective registration or permit is not yet applicable", async () => {
+    const reg = await evaluate(
+      {
+        registrations: [
+          {
+            status: "rejected",
+            competition: "League",
+            effective_from: "2999-01-01",
+          },
+        ],
+      },
+      { competition: "League", fixtureDate: "2026-01-01" },
+    );
+    assert.ok(!reg.blockers.some((b) => b.code === "REGISTRATION_REJECTED"));
+
+    const permit = await evaluate(
+      {
+        permits: [
+          {
+            status: "refused",
+            expires_on: null,
+            effective_from: "2999-01-01",
+          },
+        ],
+      },
+      { fixtureDate: "2026-01-01" },
+    );
+    assert.ok(!permit.blockers.some((b) => b.code === "WORK_PERMIT_INVALID"));
   });
 
   it("an injury clearance does not lift a suspension", async () => {

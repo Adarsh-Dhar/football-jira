@@ -18,7 +18,9 @@ import {
 } from "../errors/index.ts";
 import {
   DbMatchdayEligibilityChecker,
+  acquireEligibilityCompetitionLocks,
   acquireEligibilityLock,
+  resolveEligibilityCompetition,
 } from "../../../shared/eligibility/matchday-eligibility.ts";
 import type {
   MatchdayEligibilityChecker,
@@ -135,6 +137,12 @@ export class MatchdaySquadService {
       }
 
       if (input.status !== "excluded") {
+        // Competition lock first, then the per-player lock, so a
+        // competition-rule change cannot race this selection.
+        const competition = await resolveEligibilityCompetition(tx, clubId, {
+          fixtureId: input.fixtureId,
+        });
+        await acquireEligibilityCompetitionLocks(tx, clubId, [competition]);
         await acquireEligibilityLock(tx, clubId, input.playerId);
         const result = await eligibility.evaluate(
           clubId,
@@ -215,6 +223,10 @@ export class MatchdaySquadService {
       // it must pass the same eligibility rules as a new selection.
       let eligibilitySnapshot: unknown;
       if (fields.status && fields.status !== "excluded") {
+        const competition = await resolveEligibilityCompetition(tx, clubId, {
+          fixtureId: existing.fixture_id,
+        });
+        await acquireEligibilityCompetitionLocks(tx, clubId, [competition]);
         await acquireEligibilityLock(tx, clubId, existing.player_id);
         const result = await eligibility.evaluate(
           clubId,
@@ -282,6 +294,10 @@ export class MatchdaySquadService {
       // or had a contract lapse since selection. Excluded rows are
       // not being played, so they need no check.
       if (existing.status !== "excluded") {
+        const competition = await resolveEligibilityCompetition(tx, clubId, {
+          fixtureId: existing.fixture_id,
+        });
+        await acquireEligibilityCompetitionLocks(tx, clubId, [competition]);
         await acquireEligibilityLock(tx, clubId, existing.player_id);
         const result = await eligibility.evaluate(
           clubId,

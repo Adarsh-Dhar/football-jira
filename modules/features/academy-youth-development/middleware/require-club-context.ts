@@ -108,8 +108,11 @@ export function requireClubContext() {
 
       // Everything downstream of this middleware (controllers, services,
       // repositories) runs inside the tenant context, so the database
-      // adapter can set app.club_id for row-level security.
-      runWithClubContext(clubId, () => next());
+      // adapter can set app.club_id for row-level security. The
+      // actor's internal user id rides along as app.actor_user_id
+      // for policies that verify WHO is asking (e.g. the Forge
+      // access-audit read policy).
+      runWithClubContext(clubId, () => next(), principal.userId);
     } catch (error) {
       next(error);
     }

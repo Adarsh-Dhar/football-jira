@@ -18,7 +18,9 @@ import {
 import { createSelectionEvent } from "../events/index.ts";
 import {
   DbMatchdayEligibilityChecker,
+  acquireEligibilityCompetitionLocks,
   acquireEligibilityLock,
+  resolveEligibilityCompetition,
 } from "../../../shared/eligibility/matchday-eligibility.ts";
 import type { MatchdayEligibilityChecker } from "../../../shared/eligibility/matchday-eligibility.ts";
 import {
@@ -115,6 +117,13 @@ export class SquadSelectionService {
       const outbox = new EventOutboxWriter(tx);
       const eligibility = this.txEligibility(tx);
 
+      // Competition-scoped lock BEFORE the per-player lock: a
+      // competition-rule update for this fixture's competition
+      // serialises against this selection instead of racing it.
+      const competition = await resolveEligibilityCompetition(tx, clubId, {
+        fixtureId: input.fixtureId,
+      });
+      await acquireEligibilityCompetitionLocks(tx, clubId, [competition]);
       await acquireEligibilityLock(tx, clubId, input.playerId);
 
       const player = await players.findById(clubId, input.playerId);
@@ -263,9 +272,14 @@ export class SquadSelectionService {
         });
       }
 
-      // Re-check eligibility at approval time under the per-player
-      // lock: the player may have been injured, suspended, had a
-      // registration rejected or a contract lapse since proposal.
+      // Re-check eligibility at approval time under the competition
+      // then per-player lock: the player may have been injured,
+      // suspended, had a registration rejected or a contract lapse
+      // since proposal, and competition rules may have changed.
+      const competition = await resolveEligibilityCompetition(tx, clubId, {
+        fixtureId: existing.fixture_id,
+      });
+      await acquireEligibilityCompetitionLocks(tx, clubId, [competition]);
       await acquireEligibilityLock(tx, clubId, existing.player_id);
       const result = await eligibility.evaluate(
         clubId,

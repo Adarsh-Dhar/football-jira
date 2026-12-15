@@ -6,8 +6,11 @@ export interface SuspensionRow {
   club_id: string;
   player_id: string;
   competition: string;
+  competition_id?: string | null;
   reason: string;
   matches_banned: number;
+  starts_on?: string | null;
+  ends_on?: string | null;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -36,8 +39,11 @@ export function toSuspension(row: SuspensionRow) {
     clubId: row.club_id,
     playerId: row.player_id,
     competition: row.competition,
+    competitionId: row.competition_id ?? undefined,
     reason: row.reason,
     matchesBanned: row.matches_banned,
+    startsOn: iso(row.starts_on),
+    endsOn: iso(row.ends_on),
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -53,22 +59,28 @@ export class SuspensionRepository {
     clubId: string;
     playerId: string;
     competition: string;
+    competitionId?: string | null;
     reason: string;
     matchesBanned: number;
+    startsOn?: string | null;
+    endsOn?: string | null;
     status?: string;
   }): Promise<SuspensionRow> {
     const result = await this.db.query<SuspensionRow>(
       `INSERT INTO elig_suspensions
-         (club_id, player_id, competition, reason,
-          matches_banned, status)
-       VALUES ($1, $2, $3, $4, $5, COALESCE($6, 'pending'))
+         (club_id, player_id, competition, competition_id, reason,
+          matches_banned, starts_on, ends_on, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, 'pending'))
        RETURNING *`,
       [
         input.clubId,
         input.playerId,
         input.competition,
+        input.competitionId ?? null,
         input.reason,
         input.matchesBanned,
+        input.startsOn ?? null,
+        input.endsOn ?? null,
         input.status ?? null,
       ],
     );
@@ -144,8 +156,11 @@ export class SuspensionRepository {
     fields: {
       playerId?: string;
       competition?: string;
+      competitionId?: string | null;
       reason?: string;
       matchesBanned?: number;
+      startsOn?: string | null;
+      endsOn?: string | null;
       status?: string;
     },
   ): Promise<SuspensionRow | null> {
@@ -163,11 +178,20 @@ export class SuspensionRepository {
     if (fields.competition !== undefined) {
       push("competition", fields.competition);
     }
+    if (fields.competitionId !== undefined) {
+      push("competition_id", fields.competitionId);
+    }
     if (fields.reason !== undefined) {
       push("reason", fields.reason);
     }
     if (fields.matchesBanned !== undefined) {
       push("matches_banned", fields.matchesBanned);
+    }
+    if (fields.startsOn !== undefined) {
+      push("starts_on", fields.startsOn);
+    }
+    if (fields.endsOn !== undefined) {
+      push("ends_on", fields.endsOn);
     }
     if (fields.status !== undefined) {
       push("status", fields.status);

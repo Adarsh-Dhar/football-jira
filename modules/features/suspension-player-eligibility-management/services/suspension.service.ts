@@ -32,15 +32,21 @@ export interface SuspensionListQuery {
 export interface CreateSuspensionInput {
   playerId: string;
   competition: string;
+  competitionId?: string | null;
   reason: string;
   matchesBanned: number;
+  startsOn?: string | null;
+  endsOn?: string | null;
 }
 
 export interface UpdateSuspensionInput {
   playerId?: string;
   competition?: string;
+  competitionId?: string | null;
   reason?: string;
   matchesBanned?: number;
+  startsOn?: string | null;
+  endsOn?: string | null;
   status?: string;
 }
 
@@ -122,8 +128,11 @@ export class SuspensionService {
         clubId,
         playerId: input.playerId,
         competition: input.competition,
+        competitionId: input.competitionId,
         reason: input.reason,
         matchesBanned: input.matchesBanned,
+        startsOn: input.startsOn,
+        endsOn: input.endsOn,
         status: "pending",
       });
 
@@ -174,8 +183,11 @@ export class SuspensionService {
     const editingFields =
       fields.playerId !== undefined ||
       fields.competition !== undefined ||
+      fields.competitionId !== undefined ||
       fields.reason !== undefined ||
-      fields.matchesBanned !== undefined;
+      fields.matchesBanned !== undefined ||
+      fields.startsOn !== undefined ||
+      fields.endsOn !== undefined;
     if (editingFields && existing.status !== "pending") {
       throw suspensionInvalidTransition({
         reason: `Suspension is ${existing.status}`,
@@ -223,8 +235,11 @@ export class SuspensionService {
       const row = await repo.update(clubId, suspensionId, {
         playerId: fields.playerId,
         competition: fields.competition,
+        competitionId: fields.competitionId,
         reason: fields.reason,
         matchesBanned: fields.matchesBanned,
+        startsOn: fields.startsOn,
+        endsOn: fields.endsOn,
         status: fields.status,
       });
       if (!row) {

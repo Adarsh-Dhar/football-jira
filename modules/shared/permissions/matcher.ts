@@ -1,13 +1,19 @@
 // Permission matching with wildcard support.
 //
-// A granted permission string matches a required permission when:
+// Permissions are dot-separated segments. A granted permission
+// string matches a required permission when:
 //   - it is exactly equal, or
 //   - it is "*" (superuser), or
-//   - it is a prefix wildcard: "squad.*" matches "squad.players.read",
-//     "squad.players.*" matches "squad.players.read".
+//   - it is a wildcard pattern:
+//       * "squad.*" matches "squad.players.read" - a TRAILING "*"
+//         segment consumes one or more remaining segments;
+//       * "injury.*.read" matches "injury.clearances.read" - a "*"
+//         segment in any other position matches exactly one
+//         segment of any value.
 //
-// Wildcards only extend FORWARD from a dot boundary, so "squad*"
-// never matches "squadball.x".
+// Wildcards only ever align on dot boundaries, so "squad*" never
+// matches "squadball.x" and "injury.*.read" never matches
+// "injury.a.b.read" (the middle "*" is a single segment).
 export function permissionMatches(
   granted: string,
   required: string,
@@ -27,14 +33,25 @@ export function permissionMatches(
   ) {
     return false;
   }
-  if (!granted.endsWith("*")) {
+
+  const g = granted.split(".");
+  const r = required.split(".");
+
+  if (g[g.length - 1] === "*") {
+    // Trailing wildcard: the literal head must match a strict
+    // prefix of the required segments, and the "*" consumes at
+    // least one further segment ("squad.*" does not match "squad").
+    const head = g.slice(0, -1);
+    if (r.length <= head.length) {
+      return false;
+    }
+    return head.every((seg, i) => seg === "*" || seg === r[i]);
+  }
+
+  if (g.length !== r.length) {
     return false;
   }
-  const prefix = granted.slice(0, -1);
-  if (!prefix.endsWith(".")) {
-    return false;
-  }
-  return required.startsWith(prefix);
+  return g.every((seg, i) => seg === "*" || seg === r[i]);
 }
 
 /** True when ANY granted permission satisfies the requirement. */

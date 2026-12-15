@@ -18,7 +18,11 @@ import {
   isValidTransition,
   paginatedResult,
 } from "../utils/index.ts";
-import { acquireEligibilityClubLock } from "../../../shared/eligibility/matchday-eligibility.ts";
+import {
+  acquireEligibilityClubLock,
+  acquireEligibilityCompetitionLocks,
+  resolveEligibilityCompetition,
+} from "../../../shared/eligibility/matchday-eligibility.ts";
 
 export interface CompetitionRulesListQuery {
   status?: string;
@@ -86,7 +90,15 @@ export class CompetitionRulesService {
       const outbox = new EventOutboxWriter(tx);
       // Competition rules change eligibility for EVERY player, so
       // they take the club-wide lock before any per-player write.
+      // They also take the competition-scoped lock that selection
+      // writers acquire BEFORE their per-player locks, so a rule
+      // change can never commit between an eligibility evaluation
+      // and a team-sheet write for the same competition.
       await acquireEligibilityClubLock(tx, clubId);
+      const competition = await resolveEligibilityCompetition(tx, clubId, {
+        competition: input.competition,
+      });
+      await acquireEligibilityCompetitionLocks(tx, clubId, [competition]);
       const row = await repo.create({
         clubId,
         competition: input.competition,
@@ -143,6 +155,17 @@ export class CompetitionRulesService {
       const repo = new CompetitionRulesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
       await acquireEligibilityClubLock(tx, clubId);
+      // Lock BOTH the old and (when renamed) the new competition
+      // identity in one sorted batch - a rename must serialise
+      // against selections in either competition.
+      const competitions = await Promise.all(
+        [existing.competition, fields.competition]
+          .filter((c): c is string => typeof c === "string" && c.length > 0)
+          .map((name) =>
+            resolveEligibilityCompetition(tx, clubId, { competition: name }),
+          ),
+      );
+      await acquireEligibilityCompetitionLocks(tx, clubId, competitions);
 
       const row = await repo.update(clubId, competition_rulesId, {
         competition: fields.competition,
@@ -247,6 +270,10 @@ export class CompetitionRulesService {
       const repo = new CompetitionRulesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
       await acquireEligibilityClubLock(tx, clubId);
+      const competition = await resolveEligibilityCompetition(tx, clubId, {
+        competition: existing.competition,
+      });
+      await acquireEligibilityCompetitionLocks(tx, clubId, [competition]);
 
       const row = await repo.update(clubId, competition_rulesId, {
         status: targetStatus,

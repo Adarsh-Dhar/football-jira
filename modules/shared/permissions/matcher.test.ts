@@ -30,6 +30,33 @@ describe("permission matcher", () => {
     assert.ok(!hasPermission(null, "squad.players.read"));
   });
 
+  it("matches middle-segment wildcards on dot boundaries", () => {
+    // "<domain>.*.read" style grants used by the default role
+    // bundles must reach exactly one intermediate segment.
+    assert.ok(
+      permissionMatches("injury.*.read", "injury.clearances.read"),
+    );
+    assert.ok(
+      permissionMatches("fixture.*.read", "fixture.fixtures.read"),
+    );
+    assert.ok(
+      permissionMatches("coaching.*.read", "coaching.sessions.read"),
+    );
+    assert.ok(
+      permissionMatches("performance.*.read", "performance.load.read"),
+    );
+    // The wildcard is exactly one segment: deeper paths do not match.
+    assert.ok(
+      !permissionMatches("injury.*.read", "injury.a.b.read"),
+    );
+    // It does not leak into other actions or domains.
+    assert.ok(!permissionMatches("injury.*.read", "injury.clearances.update"));
+    assert.ok(!permissionMatches("injury.*.read", "medical.clearances.read"));
+    // Trailing wildcards still consume multiple segments.
+    assert.ok(permissionMatches("squad.*", "squad.players.availability.read"));
+    assert.ok(!permissionMatches("squad.*", "squad"));
+  });
+
   it("hasAllPermissions requires every grant", () => {
     assert.ok(
       hasAllPermissions(["a.b", "c.d"], ["a.b", "c.d"]),
@@ -229,9 +256,112 @@ describe("role permission bundles", () => {
     );
   });
 
+  it("restricted write grants are separate from read grants", () => {
+    const medical = permissionsForRoles(["medical"]);
+    assert.ok(
+      hasPermission(medical, "medical.restricted.clinical.update"),
+    );
+    assert.ok(
+      hasPermission(medical, "injury.restricted.clinical.update"),
+    );
+
+    const finance = permissionsForRoles(["finance"]);
+    assert.ok(
+      hasPermission(finance, "fin.restricted.financial.update"),
+    );
+    // Finance reads employment terms but cannot rewrite them.
+    assert.ok(
+      hasPermission(finance, "ctr.restricted.employment.read"),
+    );
+    assert.ok(
+      !hasPermission(finance, "ctr.restricted.employment.update"),
+    );
+    assert.ok(
+      !hasPermission(finance, "hr.restricted.employment.update"),
+    );
+
+    // Roles without any restricted grant still cannot write
+    // confidential fields, and domain wildcards never unlock them.
+    for (const role of ["coach", "viewer", "staff", "media"] as const) {
+      const perms = permissionsForRoles([role]);
+      assert.ok(
+        !hasPermission(perms, "medical.restricted.clinical.update"),
+        `${role} must not write clinical fields`,
+      );
+    }
+    assert.ok(
+      !hasPermission(
+        permissionsForRoles(["staff"]),
+        "fin.restricted.financial.update",
+      ),
+    );
+  });
+
   it("staff bundle contains no restricted reads at all", () => {
     for (const p of DEFAULT_ROLE_PERMISSIONS.staff) {
       assert.ok(!p.includes("restricted"), p);
     }
+  });
+
+  it("every default role resolves its intended read permissions", () => {
+    // The "<domain>.*.read" patterns must actually match through
+    // the segment wildcard - a regression here silently strips
+    // coach/viewer access.
+    const coach = permissionsForRoles(["coach"]);
+    for (const required of [
+      "fixture.fixtures.read",
+      "injury.injuries.read",
+      "injury.clearances.read",
+      "coaching.sessions.read",
+      "performance.metrics.read",
+      "squad.selections.matchday.read",
+    ]) {
+      assert.ok(hasPermission(coach, required), `coach lacks ${required}`);
+    }
+    // ...but the read-scoped patterns do not imply writes.
+    // (fixture.*/coaching.*/tactical.* are full wildcards in the
+    // coach bundle, so they legitimately cover updates.)
+    assert.ok(!hasPermission(coach, "injury.injuries.update"));
+    assert.ok(!hasPermission(coach, "performance.metrics.update"));
+
+    const viewer = permissionsForRoles(["viewer"]);
+    for (const required of [
+      "fixture.fixtures.read",
+      "injury.injuries.read",
+      "coaching.sessions.read",
+    ]) {
+      assert.ok(hasPermission(viewer, required), `viewer lacks ${required}`);
+    }
+    assert.ok(!hasPermission(viewer, "fixture.fixtures.update"));
+    assert.ok(!hasPermission(viewer, "squad.players.manage"));
+
+    const staff = permissionsForRoles(["staff"]);
+    for (const required of [
+      "squad.players.read",
+      "fixture.matchweeks.read",
+      "injury.injuries.read",
+      "medical.cases.read",
+      "coaching.sessions.read",
+      "tactical.formations.read",
+      "performance.load.read",
+      "shared.tasks.read",
+    ]) {
+      assert.ok(hasPermission(staff, required), `staff lacks ${required}`);
+    }
+
+    const media = permissionsForRoles(["media"]);
+    assert.ok(hasPermission(media, "media.content.read"));
+    assert.ok(hasPermission(media, "mktg.campaigns.read"));
+    assert.ok(!hasPermission(media, "squad.players.update"));
+
+    const finance = permissionsForRoles(["finance"]);
+    assert.ok(hasPermission(finance, "fin.budgets.read"));
+    assert.ok(hasPermission(finance, "ctr.contracts.read"));
+    assert.ok(hasPermission(finance, "ctr.transfers.read"));
+
+    const medical = permissionsForRoles(["medical"]);
+    assert.ok(hasPermission(medical, "injury.injuries.read"));
+    assert.ok(hasPermission(medical, "medical.cases.read"));
+    assert.ok(hasPermission(medical, "squad.availability.read"));
   });
 });

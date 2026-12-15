@@ -2,6 +2,7 @@ export {
   PERMISSION_ACTIONS,
   CONFIDENTIAL_CLASSES,
   restrictedFieldPermission,
+  restrictedFieldWritePermission,
 } from "./actions.ts";
 export type {
   PermissionAction,

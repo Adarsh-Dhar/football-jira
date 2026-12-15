@@ -105,7 +105,7 @@ export function requireClubContext() {
 
       req.clubId = clubId;
 
-      runWithClubContext(clubId, () => next());
+      runWithClubContext(clubId, () => next(), principal.userId);
     } catch (error) {
       next(error);
     }

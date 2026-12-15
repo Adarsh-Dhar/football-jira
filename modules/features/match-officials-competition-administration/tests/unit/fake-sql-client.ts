@@ -291,6 +291,13 @@ export class FakeSqlClient implements SqlClient {
       return this.ok(this.applyOrder(sql, rows).map((r) => ({ ...r })));
     }
 
+    // Competition-name -> id resolution for eligibility locking.
+    // These tests do not seed fixt_competitions, so name lookups
+    // resolve to no id (name-keyed locking still applies).
+    if (sql.includes("FROM fixt_competitions")) {
+      return this.ok([]);
+    }
+
     throw new Error(`FakeSqlClient: unhandled SELECT: ${sql}`);
   }
 

@@ -65,7 +65,8 @@ describe("confidentialWriteCheck", () => {
     assert.equal(res.statusCode, 403);
   });
 
-  it("allows restricted fields when the class permission is held", () => {
+  it("rejects writes when only the restricted READ grant is held", () => {
+    // Viewing confidential data must not imply changing it.
     const res = fakeRes();
     const ok = confidentialWriteCheck(
       "write-test",
@@ -74,6 +75,23 @@ describe("confidentialWriteCheck", () => {
         [
           "write-test.restricted.clinical.read",
           "write-test.restricted.welfare.read",
+        ],
+      ),
+      res,
+    );
+    assert.equal(ok, false);
+    assert.equal(res.statusCode, 403);
+  });
+
+  it("allows restricted fields when the class WRITE permission is held", () => {
+    const res = fakeRes();
+    const ok = confidentialWriteCheck(
+      "write-test",
+      fakeReq(
+        { diagnosis: "sprain", notes: "ok" },
+        [
+          "write-test.restricted.clinical.update",
+          "write-test.restricted.welfare.update",
         ],
       ),
       res,

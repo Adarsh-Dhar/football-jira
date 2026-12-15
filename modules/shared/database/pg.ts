@@ -1,6 +1,6 @@
 import pg from "pg";
 
-import { getClubId } from "./context.ts";
+import { getActorUserId, getClubId } from "./context.ts";
 import type {
   QueryResult,
   Row,
@@ -28,6 +28,7 @@ function toResult<TRow>(r: pg.QueryResult): QueryResult<TRow> {
 async function setClub(
   conn: pg.PoolClient,
   clubId: string,
+  actorUserId?: string,
 ): Promise<void> {
   // is_local = true: the setting dies with the transaction, so a
   // pooled connection can never carry one club's id into another
@@ -35,6 +36,14 @@ async function setClub(
   await conn.query("SELECT set_config('app.club_id', $1, true)", [
     clubId,
   ]);
+  // Actor identity for policies that must verify WHO is asking,
+  // not just which club. Same transaction-local lifetime.
+  if (actorUserId) {
+    await conn.query(
+      "SELECT set_config('app.actor_user_id', $1, true)",
+      [actorUserId],
+    );
+  }
 }
 
 export function createPgDatabase(config: PgConfig): PgDatabase {
@@ -90,7 +99,7 @@ export function createPgDatabase(config: PgConfig): PgDatabase {
       const conn = await pool.connect();
       try {
         await conn.query("BEGIN");
-        await setClub(conn, clubId);
+        await setClub(conn, clubId, getActorUserId());
         const r = await conn.query(text, params as unknown[]);
         await conn.query("COMMIT");
         return toResult<TRow>(r);
@@ -107,7 +116,7 @@ export function createPgDatabase(config: PgConfig): PgDatabase {
       const conn = await pool.connect();
       try {
         await conn.query("BEGIN");
-        if (clubId) await setClub(conn, clubId);
+        if (clubId) await setClub(conn, clubId, getActorUserId());
         const out = await fn(txClient(conn));
         await conn.query("COMMIT");
         return out;
