@@ -41,6 +41,11 @@ const softPanelStyles = xcss({
   padding: "space.200",
 });
 
+// Mirrors the sensitive-key filter used by the detail panel so the
+// generic JSON editor never prefills fields the UI is not allowed to
+// show (secrets, clinical notes, bank details, etc.).
+const SENSITIVE_KEY = /(secret|token|password|email|phone|address|dateOfBirth|birthDate|diagnos|clinical|medicalNote|treatmentNote|counsell|counsel|grievance|safeguard|whistle|bank|salary|wage|contractValue|financialDetail|private|guardian|contact|ipAddress|signature|payload|rawBody|documentUrl|downloadUrl)/i;
+
 function normaliseError(error) {
   if (error?.status === 401) return "Your Forge session could not be verified.";
   if (error?.status === 403) return "You do not have permission to access this data.";
@@ -73,6 +78,7 @@ function SectionBlock({
   const [appliedFilters, setAppliedFilters] = useState({});
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(null);
+  const [editing, setEditing] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
 
@@ -86,6 +92,10 @@ function SectionBlock({
         `${resource.listPath}${toQueryString({
           page: targetPage,
           pageSize: 25,
+          // Academy list endpoints paginate with `limit`; other modules
+          // use `pageSize`. Both are sent because backend Zod schemas
+          // strip unknown query keys.
+          limit: 25,
           ...extraFilters,
         })}`,
       );
@@ -108,6 +118,7 @@ function SectionBlock({
     setAppliedFilters({});
     setFilterValues({});
     setSelected(null);
+    setEditing(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resource?.listPath, refreshToken]);
 
@@ -159,8 +170,18 @@ function SectionBlock({
   }
 
   const hasCreate = Boolean(resource.createPath);
+  const canEdit = Boolean(resource.updatePath);
   const structuredForm = section.createForm ? getFormDefinition(section.createForm) : null;
   const resourceLabel = `${resolved.module?.title || section.moduleId} · ${resource.label}`;
+
+  const selectedIndex = filteredItems.findIndex(
+    (item) => item?.id && item.id === selected?.id,
+  );
+
+  function navigate(delta) {
+    const next = filteredItems[selectedIndex + delta];
+    if (next) void loadDetail(next);
+  }
 
   return (
     <Box xcss={panelStyles}>
@@ -267,11 +288,42 @@ function SectionBlock({
           )
         ) : null}
 
-        {selected ? (
+        {editing ? (
+          structuredForm ? (
+            <FormRenderer
+              formId={section.createForm}
+              record={editing}
+              onClose={() => setEditing(null)}
+              onUpdated={async () => {
+                setEditing(null);
+                setSelected(null);
+                await load(page, appliedFilters);
+              }}
+            />
+          ) : (
+            <GenericEditPanel
+              resource={resource}
+              resourceLabel={resourceLabel}
+              record={editing}
+              onClose={() => setEditing(null)}
+              onUpdated={async () => {
+                setEditing(null);
+                setSelected(null);
+                await load(page, appliedFilters);
+              }}
+            />
+          )
+        ) : selected ? (
           <RecordDetailPanel
             record={selected}
             title={resource.label}
             onClose={() => setSelected(null)}
+            canEdit={canEdit}
+            onEdit={() => setEditing(selected)}
+            onPrevious={selectedIndex > 0 ? () => navigate(-1) : undefined}
+            onNext={selectedIndex >= 0 && selectedIndex < filteredItems.length - 1 ? () => navigate(1) : undefined}
+            hasPrevious={selectedIndex > 0}
+            hasNext={selectedIndex >= 0 && selectedIndex < filteredItems.length - 1}
           >
             <ApprovalActions
               resourceKey={resourceKey}
@@ -337,6 +389,79 @@ function GenericCreatePanel({ resource, resourceLabel, onClose, onCreated }) {
         <Inline space="space.100">
           <Button appearance="primary" isDisabled={saving} onClick={submit}>
             {saving ? "Creating…" : "Create record"}
+          </Button>
+          <Button appearance="subtle" onClick={onClose}>Cancel</Button>
+        </Inline>
+      </Stack>
+    </Box>
+  );
+}
+
+// GenericEditPanel is the fallback editor for resources without a
+// structured form definition. It prefills a JSON editor with the
+// record's non-sensitive fields and PATCHes updatePath. The backend
+// still validates every field against its update schema.
+function GenericEditPanel({ resource, resourceLabel, record, onClose, onUpdated }) {
+  const [payload, setPayload] = useState(() => {
+    const safe = Object.fromEntries(
+      Object.entries(record || {}).filter(
+        ([key, value]) =>
+          !SENSITIVE_KEY.test(key) &&
+          value !== undefined &&
+          typeof value !== "object",
+      ),
+    );
+    return JSON.stringify(safe, null, 2);
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit() {
+    setError("");
+    let body;
+    try {
+      body = JSON.parse(payload);
+    } catch {
+      setError("The request body must be valid JSON.");
+      return;
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      setError("The request body must be a JSON object.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiRequest(resource.updatePath.replace(":id", encodeURIComponent(record.id)), {
+        method: "PATCH",
+        body,
+      });
+      onUpdated();
+    } catch (submitError) {
+      setError(normaliseError(submitError));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Box xcss={panelStyles}>
+      <Stack space="space.150">
+        <Inline spread="space-between" alignBlock="center">
+          <Heading as="h3">Edit {resourceLabel.toLowerCase()}</Heading>
+          <Button appearance="subtle" onClick={onClose}>Close</Button>
+        </Inline>
+        <Text color="color.text.subtle" size="small">
+          Edit the JSON object below. The backend validates and authorises every field; read-only and sensitive fields are not included.
+        </Text>
+        <TextArea
+          value={payload}
+          onChange={(event) => setPayload(event.target.value)}
+          resize="vertical"
+        />
+        {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
+        <Inline space="space.100">
+          <Button appearance="primary" isDisabled={saving} onClick={submit}>
+            {saving ? "Saving…" : "Save changes"}
           </Button>
           <Button appearance="subtle" onClick={onClose}>Cancel</Button>
         </Inline>

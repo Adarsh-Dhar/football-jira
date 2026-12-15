@@ -34,15 +34,58 @@ function normaliseError(error) {
   return error?.message || "The request failed.";
 }
 
+// Converts a stored record value into the string format the HTML
+// input expects. Dates arrive as ISO strings; date inputs need
+// YYYY-MM-DD and datetime-local needs YYYY-MM-DDTHH:mm in local time.
+function toInputValue(value, type) {
+  if (value === null || value === undefined) return "";
+  if (type === "number") return String(value);
+  if (typeof value !== "string") return String(value);
+  if (type === "date") return value.slice(0, 10);
+  if (type === "datetime-local") {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value.slice(0, 16);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+  if (type === "time") return value.slice(0, 5);
+  return value;
+}
+
+// Best-effort mapping from a stored record onto form field values.
+// Entity fields look for a `<name>` key first (e.g. playerId), then
+// fall back to the entity's configured idKey.
+function defaultFromRecord(definition, record) {
+  const values = {};
+  for (const field of definition.fields) {
+    let raw = record[field.name];
+    if ((raw === undefined || raw === null || raw === "") && field.type === "entity" && field.entity?.idKey) {
+      raw = record[field.entity.idKey];
+    }
+    values[field.name] = toInputValue(raw, field.type);
+  }
+  return values;
+}
+
 /**
- * FormRenderer renders a structured create form from a
+ * FormRenderer renders a structured create/edit form from a
  * FORM_DEFINITIONS entry. Field types: text, number, date,
  * datetime-local, time, textarea, select (static options) and entity
  * (dropdown loaded from a backend list endpoint).
+ *
+ * When `record` is supplied the form runs in edit mode: fields are
+ * pre-filled from the record (via definition.fromRecord or the
+ * default mapper) and submission PATCHes resource.updatePath.
  */
-export default function FormRenderer({ formId, onClose, onCreated }) {
+export default function FormRenderer({ formId, record, onClose, onCreated, onUpdated }) {
   const definition = getFormDefinition(formId);
-  const [values, setValues] = useState({});
+  const isEdit = Boolean(record?.id);
+  const [values, setValues] = useState(() => {
+    if (!isEdit || !definition) return {};
+    return definition.fromRecord
+      ? definition.fromRecord(record)
+      : defaultFromRecord(definition, record);
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -58,7 +101,7 @@ export default function FormRenderer({ formId, onClose, onCreated }) {
     setError("");
     let body;
     try {
-      body = definition.build(values);
+      body = definition.build(values, record);
     } catch (buildError) {
       setError(buildError?.message || "Please check the form values.");
       return;
@@ -77,9 +120,18 @@ export default function FormRenderer({ formId, onClose, onCreated }) {
       const { WORKSPACE_MODULES } = await import("../../feature-catalog");
       const module = WORKSPACE_MODULES.find((item) => item.id === resource.module);
       const res = module?.resources.find((item) => item.id === resource.resource);
-      if (!res?.createPath) throw new Error("This resource does not support creation.");
-      await apiRequest(res.createPath, { method: "POST", body });
-      onCreated?.();
+      if (isEdit) {
+        if (!res?.updatePath) throw new Error("This resource does not support editing.");
+        await apiRequest(res.updatePath.replace(":id", encodeURIComponent(record.id)), {
+          method: "PATCH",
+          body,
+        });
+        onUpdated?.(record);
+      } else {
+        if (!res?.createPath) throw new Error("This resource does not support creation.");
+        await apiRequest(res.createPath, { method: "POST", body });
+        onCreated?.();
+      }
     } catch (submitError) {
       setError(normaliseError(submitError));
     } finally {
@@ -87,11 +139,15 @@ export default function FormRenderer({ formId, onClose, onCreated }) {
     }
   }
 
+  const title = isEdit
+    ? `Edit ${String(definition.title).replace(/^(new|create)\s+/i, "")}`
+    : definition.title;
+
   return (
     <Box xcss={panelStyles}>
       <Stack space="space.200">
         <Inline spread="space-between" alignBlock="center">
-          <Heading as="h3">{definition.title}</Heading>
+          <Heading as="h3">{title}</Heading>
           <Button appearance="subtle" onClick={onClose}>Close</Button>
         </Inline>
 
@@ -100,11 +156,12 @@ export default function FormRenderer({ formId, onClose, onCreated }) {
             <Label labelFor={`form-${formId}-${field.name}`}>
               {field.label}{field.required ? " *" : ""}
             </Label>
-            {field.type === "textarea" ? (
+            {field.type === "textarea" || field.type === "json" ? (
               <TextArea
                 id={`form-${formId}-${field.name}`}
                 name={field.name}
                 value={values[field.name] || ""}
+                placeholder={field.placeholder}
                 onChange={(event) => update(field.name, event.target.value)}
               />
             ) : field.type === "select" ? (
@@ -131,6 +188,7 @@ export default function FormRenderer({ formId, onClose, onCreated }) {
                 id={`form-${formId}-${field.name}`}
                 name={field.name}
                 type={field.type || "text"}
+                placeholder={field.placeholder}
                 value={values[field.name] || ""}
                 isRequired={Boolean(field.required)}
                 onChange={(event) => update(field.name, event.target.value)}
@@ -143,7 +201,7 @@ export default function FormRenderer({ formId, onClose, onCreated }) {
 
         <Inline space="space.100">
           <Button appearance="primary" isDisabled={saving} onClick={submit}>
-            {saving ? "Saving…" : "Create"}
+            {saving ? "Saving…" : isEdit ? "Save changes" : "Create"}
           </Button>
           <Button appearance="subtle" onClick={onClose}>Cancel</Button>
         </Inline>

@@ -1,6 +1,8 @@
 import React from "react";
 import { Box, Button, Inline, Label, Select, Textfield } from "@forge/react";
 
+import EntitySelect from "./EntitySelect";
+
 /**
  * FilterBar renders the declared filter controls for a resource and
  * reports changes upward. Text/select/date inputs map directly onto
@@ -39,6 +41,16 @@ export default function FilterBar({ filters = [], values = {}, onChange, onApply
                 })),
               ]}
               onChange={(option) => update(filter.name, option?.value || "")}
+            />
+          ) : filter.type === "entity" ? (
+            // Entity filters resolve a record picker against a real
+            // backend list endpoint so users filter by record, not UUID.
+            <EntitySelect
+              entity={filter.entity}
+              value={values[filter.name]}
+              onChange={(next) => update(filter.name, next)}
+              label={`Any ${filter.label.toLowerCase()}`}
+              clearable
             />
           ) : (
             <Textfield

@@ -13,12 +13,19 @@ function normaliseError(error) {
   return error?.message || "The decision could not be saved.";
 }
 
+function recordStatuses(record) {
+  return [record?.status, record?.approvalStatus]
+    .filter((value) => value !== undefined && value !== null)
+    .map((value) => String(value).toLowerCase());
+}
+
 /**
- * ApprovalActions renders Approve / Reject controls for a record when
- * its status is pending and the action definition exists for the
- * resource. Decisions go through the dedicated backend endpoints,
- * never a generic PATCH. Success and permission failures are surfaced
- * to the caller via onDecided/onError.
+ * ApprovalActions renders the workflow action buttons declared for a
+ * resource (approve / reject / submit / resolve / publish / …) when
+ * the record is in a pending state and the user's role allows it.
+ * Decisions go through the dedicated backend endpoints declared in
+ * action-definitions.js, never a generic PATCH. Success and
+ * permission failures are surfaced to the caller via onDecided.
  */
 export default function ApprovalActions({
   resourceKey,
@@ -28,30 +35,35 @@ export default function ApprovalActions({
   compact = false,
 }) {
   const definition = getActionDefinition(resourceKey);
-  const [pendingAction, setPendingAction] = useState(null); // "approve" | "reject"
+  const [pendingAction, setPendingAction] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   if (!definition || !record?.id) return null;
-  if (!isPendingStatus(definition, record.status ?? record.approvalStatus)) return null;
+  if (!isPendingStatus(definition, record)) return null;
+  if (!canPerform(resourceKey, "approve", roles)) return null;
 
-  const canApprove = canPerform(resourceKey, "approve", roles);
-  const canReject = Boolean(definition.reject) && canPerform(resourceKey, "approve", roles);
-  if (!canApprove && !canReject) return null;
+  const statuses = recordStatuses(record);
+  const visibleActions = (definition.actions || []).filter((action) => {
+    if (!action?.path) return false;
+    if (Array.isArray(action.statuses) && action.statuses.length) {
+      return action.statuses.some((status) => statuses.includes(String(status).toLowerCase()));
+    }
+    return true;
+  });
+  if (!visibleActions.length) return null;
 
-  async function decide(action, reason) {
-    const spec = definition[action];
-    if (!spec) return;
+  async function run(action, reason) {
     setBusy(true);
     setError("");
     try {
-      const path = spec.path.replace(":id", encodeURIComponent(record.id));
+      const path = action.path.replace(":id", encodeURIComponent(record.id));
       await apiRequest(path, {
-        method: spec.method || "POST",
+        method: action.method || "POST",
         body: reason ? { reason } : {},
       });
       setPendingAction(null);
-      onDecided?.(action, record);
+      onDecided?.(action.key, record);
     } catch (decisionError) {
       setError(normaliseError(decisionError));
       setPendingAction(null);
@@ -62,48 +74,37 @@ export default function ApprovalActions({
 
   return (
     <>
-      <Inline space="space.050">
-        {canApprove && definition.approve ? (
+      <Inline space="space.050" shouldWrap>
+        {visibleActions.map((action) => (
           <Button
-            appearance={compact ? "subtle" : "primary"}
+            key={action.key}
+            appearance={action.danger ? "danger" : compact ? "subtle" : "primary"}
             isDisabled={busy}
-            onClick={() => setPendingAction("approve")}
+            onClick={() => setPendingAction(action)}
           >
-            Approve
+            {action.label}
           </Button>
-        ) : null}
-        {canReject && definition.reject ? (
-          <Button
-            appearance="subtle"
-            isDisabled={busy}
-            onClick={() => setPendingAction("reject")}
-          >
-            Reject
-          </Button>
-        ) : null}
+        ))}
       </Inline>
       {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
 
-      <ConfirmActionModal
-        open={pendingAction === "approve"}
-        title={`Approve ${definition.label.toLowerCase()}?`}
-        description="This decision is recorded against your account and cannot be undone from this screen."
-        confirmLabel="Approve"
-        busy={busy}
-        onConfirm={() => void decide("approve")}
-        onClose={() => setPendingAction(null)}
-      />
-      <ConfirmActionModal
-        open={pendingAction === "reject"}
-        title={`Reject ${definition.label.toLowerCase()}?`}
-        description="The record will be marked as rejected. You can add a reason for the decision record."
-        confirmLabel="Reject"
-        danger
-        acceptsReason={Boolean(definition.reject?.acceptsReason)}
-        busy={busy}
-        onConfirm={(reason) => void decide("reject", reason)}
-        onClose={() => setPendingAction(null)}
-      />
+      {visibleActions.map((action) => (
+        <ConfirmActionModal
+          key={action.key}
+          open={pendingAction?.key === action.key}
+          title={`${action.label} ${definition.label.toLowerCase()}?`}
+          description={
+            action.confirm ||
+            "This decision is recorded against your account and cannot be undone from this screen."
+          }
+          confirmLabel={action.label}
+          danger={Boolean(action.danger)}
+          acceptsReason={Boolean(action.acceptsReason)}
+          busy={busy}
+          onConfirm={(reason) => void run(action, reason)}
+          onClose={() => setPendingAction(null)}
+        />
+      ))}
     </>
   );
 }
