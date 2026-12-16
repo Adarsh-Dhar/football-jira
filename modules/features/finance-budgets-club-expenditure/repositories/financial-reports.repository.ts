@@ -8,6 +8,8 @@ export interface FinancialReportsRow {
   period_start: string | null;
   period_end: string | null;
   parameters: unknown;
+  report_data: unknown;
+  generated_at: string | Date | null;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -36,6 +38,8 @@ export function toFinancialReports(row: FinancialReportsRow) {
     periodStart: row.period_start ?? undefined,
     periodEnd: row.period_end ?? undefined,
     parameters: row.parameters ?? undefined,
+    reportData: row.report_data ?? undefined,
+    generatedAt: iso(row.generated_at),
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -131,6 +135,8 @@ export class FinancialReportsRepository {
       periodStart?: string;
       periodEnd?: string;
       parameters?: string;
+      reportData?: unknown;
+      generatedAt?: string | null;
       status?: string;
     },
   ): Promise<FinancialReportsRow | null> {
@@ -153,6 +159,12 @@ export class FinancialReportsRepository {
     }
     if (fields.parameters !== undefined) {
       push("parameters", fields.parameters);
+    }
+    if (fields.reportData !== undefined) {
+      push("report_data", fields.reportData === null ? null : JSON.stringify(fields.reportData));
+    }
+    if (fields.generatedAt !== undefined) {
+      push("generated_at", fields.generatedAt);
     }
     if (fields.status !== undefined) {
       push("status", fields.status);

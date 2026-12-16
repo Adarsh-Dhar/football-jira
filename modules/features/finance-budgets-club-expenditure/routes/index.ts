@@ -7,6 +7,7 @@ import suppliersRoutes from "./suppliers.routes.ts";
 import invoicesRoutes from "./invoices.routes.ts";
 import paymentsRoutes from "./payments.routes.ts";
 import expenseReportsRoutes from "./expense-reports.routes.ts";
+import reimbursementsRoutes from "./reimbursements.routes.ts";
 import fineFundLedgerRoutes from "./fine-fund-ledger.routes.ts";
 import financialReportsRoutes from "./financial-reports.routes.ts";
 
@@ -19,6 +20,7 @@ router.use("/suppliers", suppliersRoutes);
 router.use("/invoices", paymentsRoutes);
 router.use("/invoices", invoicesRoutes);
 router.use("/expense-reports", expenseReportsRoutes);
+router.use("/expense-reports", reimbursementsRoutes);
 router.use("/fine-fund-ledger", fineFundLedgerRoutes);
 router.use("/financial-reports", financialReportsRoutes);
 

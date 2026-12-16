@@ -1,9 +1,45 @@
 import React from "react";
 import DepartmentWorkspace from "../ops/DepartmentWorkspace";
+import InvestigationDetail from "./InvestigationDetail";
+import RiskRegisterBoard from "./RiskRegisterBoard";
+import ComplianceCalendar from "./ComplianceCalendar";
+import AuditProgramPanel from "./AuditProgramPanel";
+import BoardReportViewer from "./BoardReportViewer";
 
 const GOV = "/modules/club-structure-hierarchy-governance";
 const ETHICS = "/modules/club-ethics-conduct-compliance";
 const RISK = "/modules/security-safety-risk-management";
+
+const STAFF_ENTITY = {
+  module: "staff-management-human-resources",
+  resource: "staff",
+  labelKey: "fullName",
+};
+const AUDIT_ENTITY = {
+  module: "club-ethics-conduct-compliance",
+  resource: "audits",
+  labelKey: "title",
+};
+const UNIT_ENTITY = {
+  module: "club-structure-hierarchy-governance",
+  resource: "organisation-units",
+  labelKey: "name",
+};
+const ROLE_ENTITY = {
+  module: "club-structure-hierarchy-governance",
+  resource: "roles",
+  labelKey: "title",
+};
+const FACILITY_ENTITY = {
+  module: "facilities-infrastructure-maintenance",
+  resource: "facilities",
+  labelKey: "name",
+};
+const FIXTURE_ENTITY = {
+  module: "fixture-matchweek-manager",
+  resource: "fixtures",
+  labelTemplate: "{opponent} · {venue}",
+};
 
 // datetime-local inputs produce "YYYY-MM-DDTHH:mm"; the API expects
 // an ISO datetime, so convert before submit.
@@ -24,6 +60,11 @@ export default function GovernanceWorkspace() {
     <DepartmentWorkspace
       title="Governance"
       subtitle="Policies, declarations, compliance, investigations, risk and board reporting."
+      panels={[
+        <AuditProgramPanel key="audit-program" />,
+        <RiskRegisterBoard key="risk-heatmap" />,
+        <ComplianceCalendar key="compliance-calendar" />,
+      ]}
       queues={[
         {
           title: "Ethics policies",
@@ -72,7 +113,13 @@ export default function GovernanceWorkspace() {
           create: {
             label: "New declaration",
             fields: [
-              { key: "declarantId", label: "Declarant ID", required: true },
+              {
+                key: "declarantId",
+                label: "Declarant",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "declarationType", label: "Declaration type", required: true },
               { key: "description", label: "Description", type: "textarea" },
             ],
@@ -96,9 +143,16 @@ export default function GovernanceWorkspace() {
             fields: [
               { key: "title", label: "Title", required: true },
               { key: "caseRef", label: "Case reference" },
-              { key: "leadId", label: "Lead ID" },
+              {
+                key: "leadId",
+                label: "Lead",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
             ],
           },
+          detailComponent: InvestigationDetail,
+          attachments: { category: "investigations" },
           actions: [
             { label: "Investigate", status: "in_progress", primary: true, when: ["open"] },
             { label: "Close", status: "closed", when: ["in_progress", "open"] },
@@ -160,9 +214,20 @@ export default function GovernanceWorkspace() {
           create: {
             label: "New action",
             fields: [
-              { key: "auditId", label: "Audit ID", required: true },
+              {
+                key: "auditId",
+                label: "Audit",
+                type: "entity",
+                entity: AUDIT_ENTITY,
+                required: true,
+              },
               { key: "title", label: "Title", required: true },
-              { key: "ownerId", label: "Owner ID" },
+              {
+                key: "ownerId",
+                label: "Owner",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
               { key: "dueOn", label: "Due on", type: "date" },
             ],
           },
@@ -183,7 +248,13 @@ export default function GovernanceWorkspace() {
             label: "Disclose gift",
             fields: [
               { key: "giver", label: "Giver", required: true },
-              { key: "recipientId", label: "Recipient ID", required: true },
+              {
+                key: "recipientId",
+                label: "Recipient",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "valueEstimate", label: "Value estimate", type: "number" },
               { key: "description", label: "Description", type: "textarea" },
             ],
@@ -219,7 +290,12 @@ export default function GovernanceWorkspace() {
             label: "New risk",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "ownerId", label: "Owner ID" },
+              {
+                key: "ownerId",
+                label: "Owner",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
               { key: "likelihood", label: "Likelihood" },
               { key: "impact", label: "Impact" },
               { key: "mitigation", label: "Mitigation", type: "textarea" },
@@ -229,7 +305,12 @@ export default function GovernanceWorkspace() {
             label: "Edit risk",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "ownerId", label: "Owner ID" },
+              {
+                key: "ownerId",
+                label: "Owner",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
               { key: "likelihood", label: "Likelihood" },
               { key: "impact", label: "Impact" },
               { key: "mitigation", label: "Mitigation", type: "textarea" },
@@ -276,7 +357,12 @@ export default function GovernanceWorkspace() {
             label: "Schedule inspection",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "facilityId", label: "Facility ID" },
+              {
+                key: "facilityId",
+                label: "Facility",
+                type: "entity",
+                entity: FACILITY_ENTITY,
+              },
               { key: "dueOn", label: "Due on", type: "date" },
               { key: "findings", label: "Findings", type: "textarea" },
             ],
@@ -299,7 +385,12 @@ export default function GovernanceWorkspace() {
             fields: [
               { key: "title", label: "Title", required: true },
               { key: "planType", label: "Plan type", required: true },
-              { key: "fixtureId", label: "Fixture ID" },
+              {
+                key: "fixtureId",
+                label: "Fixture",
+                type: "entity",
+                entity: FIXTURE_ENTITY,
+              },
               { key: "documentKey", label: "Document reference" },
             ],
           },
@@ -353,7 +444,13 @@ export default function GovernanceWorkspace() {
             label: "Request access pass",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "holderId", label: "Holder ID", required: true },
+              {
+                key: "holderId",
+                label: "Holder",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "area", label: "Area", required: true },
               { key: "validFromAt", label: "Valid from", type: "datetime-local" },
               { key: "validToAt", label: "Valid to", type: "datetime-local" },
@@ -387,7 +484,13 @@ export default function GovernanceWorkspace() {
             label: "Register visitor",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "hostId", label: "Host ID", required: true },
+              {
+                key: "hostId",
+                label: "Host",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "visitAt", label: "Visit at", type: "datetime-local", required: true },
             ],
             body: (values) => ({ ...values, visitAt: toIso(values.visitAt) }),
@@ -414,6 +517,7 @@ export default function GovernanceWorkspace() {
               { key: "contentRef", label: "Content reference" },
             ],
           },
+          detailComponent: BoardReportViewer,
           actions: [
             { label: "Finalise", status: "final", primary: true, when: ["draft"] },
           ],
@@ -431,7 +535,12 @@ export default function GovernanceWorkspace() {
             fields: [
               { key: "title", label: "Title", required: true },
               { key: "version", label: "Version" },
-              { key: "ownerId", label: "Owner ID" },
+              {
+                key: "ownerId",
+                label: "Owner",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
               { key: "reviewOn", label: "Review on", type: "date" },
             ],
           },
@@ -452,8 +561,20 @@ export default function GovernanceWorkspace() {
           create: {
             label: "New delegation",
             fields: [
-              { key: "delegatorId", label: "Delegator ID", required: true },
-              { key: "delegateId", label: "Delegate ID", required: true },
+              {
+                key: "delegatorId",
+                label: "Delegator",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
+              {
+                key: "delegateId",
+                label: "Delegate",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "scope", label: "Scope", required: true },
               { key: "startsOn", label: "Starts on", type: "date" },
               { key: "endsOn", label: "Ends on", type: "date" },
@@ -483,7 +604,12 @@ export default function GovernanceWorkspace() {
             fields: [
               { key: "title", label: "Title", required: true },
               { key: "dueOn", label: "Due on", type: "date" },
-              { key: "ownerId", label: "Owner ID" },
+              {
+                key: "ownerId",
+                label: "Owner",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
             ],
           },
           actions: [
@@ -503,7 +629,12 @@ export default function GovernanceWorkspace() {
             fields: [
               { key: "name", label: "Name", required: true },
               { key: "unitType", label: "Unit type", required: true },
-              { key: "parentId", label: "Parent ID" },
+              {
+                key: "parentId",
+                label: "Parent",
+                type: "entity",
+                entity: UNIT_ENTITY,
+              },
             ],
           },
           actions: [
@@ -523,7 +654,12 @@ export default function GovernanceWorkspace() {
             label: "New role",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "unitId", label: "Unit ID" },
+              {
+                key: "unitId",
+                label: "Unit",
+                type: "entity",
+                entity: UNIT_ENTITY,
+              },
               { key: "responsibilities", label: "Responsibilities", type: "textarea" },
             ],
           },
@@ -544,8 +680,20 @@ export default function GovernanceWorkspace() {
           create: {
             label: "New assignment",
             fields: [
-              { key: "roleId", label: "Role ID", required: true },
-              { key: "personId", label: "Person ID", required: true },
+              {
+                key: "roleId",
+                label: "Role",
+                type: "entity",
+                entity: ROLE_ENTITY,
+                required: true,
+              },
+              {
+                key: "personId",
+                label: "Person",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "startsOn", label: "Starts on", type: "date" },
               { key: "endsOn", label: "Ends on", type: "date" },
             ],

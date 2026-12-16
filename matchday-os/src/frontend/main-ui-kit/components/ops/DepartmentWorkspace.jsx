@@ -5,6 +5,7 @@ import {
   Checkbox,
   Inline,
   Label,
+  Link,
   Modal,
   ModalBody,
   ModalFooter,
@@ -19,8 +20,10 @@ import {
   Textfield,
 } from "@forge/react";
 
-import { apiRequest } from "../../api";
+import { apiRequest, extractCollection } from "../../api";
 import ConfirmActionModal from "../shared/ConfirmActionModal";
+import EntitySelect from "../shared/EntitySelect";
+import ActivityTimeline from "../shared/ActivityTimeline";
 import StatusBadge from "../shared/StatusBadge";
 import {
   LoadingOrError,
@@ -47,6 +50,18 @@ import {
  *     edit?:   CreateConfig,            // optional per-row edit form
  *     pageSize?,                        // records per page (default 25)
  *     limit?,                           // rows shown per page (default pageSize)
+ *     search?: { param?, placeholder? },// server-side search box; `param`
+ *                                        // defaults to "search"
+ *     filters?: [{ key, label, options: [{label, value}] }],
+ *                                        // dropdown filters appended as
+ *                                        // ?key=value query params
+ *     detailComponent?: Component,      // custom expanded-row detail view;
+ *                                        // receives { row, reload, queue }
+ *     timelinePath?: string,            // endpoint (with :id) returning
+ *                                        // { data: [events] } for the
+ *                                        // record activity timeline
+ *     attachments?: { category? },      // shared-documents panel for the
+ *                                        // expanded row
  *   }
  *
  * Create config shape:
@@ -57,7 +72,10 @@ import {
  *     fields: [{ key, label, type?, required?, options?, placeholder? }],
  *     body?,                             // object or (values) => object
  *   }
- * Field types: text, number, date, textarea, select, checkbox.
+ * Field types: text, number, date, textarea, select, checkbox, entity.
+ * `entity` fields take `entity: { module, resource, labelKey?,
+ * labelTemplate?, searchParam? }` and render an async EntitySelect
+ * populated from the resource's listPath in feature-catalog.js.
  *
  * Action config shape:
  *   {
@@ -315,6 +333,17 @@ function CreateRecordModal({ queue, record, open, onClose, onCreated }) {
                           setValues((v) => ({ ...v, [field.key]: option?.value ?? "" }))
                         }
                       />
+                    ) : field.type === "entity" ? (
+                      <EntitySelect
+                        entity={field.entity}
+                        value={value ?? ""}
+                        onChange={(next) =>
+                          setValues((v) => ({ ...v, [field.key]: next }))
+                        }
+                        label={field.placeholder || `Choose ${field.label.toLowerCase()}…`}
+                        isRequired={Boolean(field.required)}
+                        clearable={!field.required}
+                      />
                     ) : field.type === "checkbox" ? (
                       <Checkbox
                         id={id}
@@ -357,10 +386,211 @@ function CreateRecordModal({ queue, record, open, onClose, onCreated }) {
   );
 }
 
+/**
+ * RecordTimeline lazily loads a record's activity events from
+ * `queue.timelinePath` (with :id substituted) when the row is
+ * expanded. When no endpoint is configured it falls back to a
+ * two-entry timeline built from the record's own timestamps.
+ */
+function RecordTimeline({ queue, row }) {
+  const [events, setEvents] = useState(null);
+  const [error, setError] = useState("");
+
+  React.useEffect(() => {
+    if (!queue.timelinePath) {
+      setEvents(null);
+      return undefined;
+    }
+    let cancelled = false;
+    const url = queue.timelinePath.replace(":id", encodeURIComponent(row.id));
+    apiRequest(url)
+      .then((payload) => {
+        if (cancelled) return;
+        const collection = extractCollection(payload);
+        setEvents(collection.items);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(normaliseError(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queue.timelinePath, row.id]);
+
+  const fallback = [
+    row.createdAt
+      ? { title: "Created", occurredAt: row.createdAt, description: "Record created" }
+      : null,
+    row.updatedAt && row.updatedAt !== row.createdAt
+      ? { title: "Updated", occurredAt: row.updatedAt, description: "Record last updated" }
+      : null,
+  ].filter(Boolean);
+
+  return (
+    <Stack space="space.100">
+      <Text size="small" weight="semibold">Activity</Text>
+      {error ? (
+        <Text size="small" color="color.text.danger">{error}</Text>
+      ) : events === null && queue.timelinePath ? (
+        <Text size="small" color="color.text.subtle">Loading activity…</Text>
+      ) : (
+        <ActivityTimeline
+          events={events ?? fallback}
+          emptyText="No activity recorded yet."
+        />
+      )}
+    </Stack>
+  );
+}
+
+/**
+ * RecordAttachments lists shared documents registered under the
+ * queue's configured category and lets the user register a new
+ * document reference (title + storage key) for the record. File
+ * bytes are uploaded through the shared documents upload endpoint
+ * when a base64 payload is supplied; the UI-kit surface cannot pick
+ * files directly, so the storage key path covers externally stored
+ * objects (e.g. uploaded via the documents module).
+ */
+function RecordAttachments({ queue, row }) {
+  const category = queue.attachments?.category;
+  const [docs, setDocs] = useState(null);
+  const [error, setError] = useState("");
+  const [title, setTitle] = useState("");
+  const [storageKey, setStorageKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [downloadUrl, setDownloadUrl] = useState("");
+
+  const load = React.useCallback(() => {
+    const params = category ? `?category=${encodeURIComponent(category)}` : "";
+    apiRequest(`/shared/documents${params}`)
+      .then((payload) => setDocs(extractCollection(payload).items))
+      .catch((err) => setError(normaliseError(err)));
+  }, [category]);
+
+  React.useEffect(() => {
+    load();
+  }, [load]);
+
+  async function register() {
+    if (!title.trim() || !storageKey.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest("/shared/documents", {
+        method: "POST",
+        body: {
+          title: title.trim(),
+          storageKey: storageKey.trim(),
+          category: category || undefined,
+          metadata: {
+            sourceModule: queue.path.split("/")[2] || "workspace",
+            sourceRef: `${queue.path}/${row.id}`,
+          },
+        },
+      });
+      setTitle("");
+      setStorageKey("");
+      load();
+    } catch (err) {
+      setError(normaliseError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function download(doc) {
+    setError("");
+    try {
+      const payload = await apiRequest(
+        `/shared/documents/${encodeURIComponent(doc.id)}/download`,
+      );
+      const url = payload?.data?.url || payload?.url || "";
+      setDownloadUrl(url);
+    } catch (err) {
+      setError(normaliseError(err));
+    }
+  }
+
+  return (
+    <Stack space="space.100">
+      <Text size="small" weight="semibold">Attachments</Text>
+      {error ? (
+        <Text size="small" color="color.text.danger">{error}</Text>
+      ) : null}
+      {docs === null ? (
+        <Text size="small" color="color.text.subtle">Loading documents…</Text>
+      ) : docs.length === 0 ? (
+        <Text size="small" color="color.text.subtle">
+          No documents in this category yet.
+        </Text>
+      ) : (
+        docs.slice(0, 10).map((doc) => (
+          <Inline key={doc.id} space="space.100" alignBlock="center">
+            <Text size="small">{safeText(doc.title, 60)}</Text>
+            <Button appearance="subtle" onClick={() => void download(doc)}>
+              Download
+            </Button>
+          </Inline>
+        ))
+      )}
+      {downloadUrl ? (
+        <Link href={downloadUrl} openNewTab>
+          Open downloaded file
+        </Link>
+      ) : null}
+      <Inline space="space.100" alignBlock="end" shouldWrap>
+        <Textfield
+          placeholder="Document title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <Textfield
+          placeholder="Storage key"
+          value={storageKey}
+          onChange={(e) => setStorageKey(e.target.value)}
+        />
+        <Button
+          appearance="subtle"
+          isDisabled={busy || !title.trim() || !storageKey.trim()}
+          onClick={() => void register()}
+        >
+          {busy ? "…" : "Attach"}
+        </Button>
+      </Inline>
+    </Stack>
+  );
+}
+
 function QueuePanel({ queue }) {
   const pageSize = queue.pageSize ?? 25;
   const [page, setPage] = useState(1);
-  const { items, meta, loading, error, reload } = useApiList(queue.path, {
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState({});
+
+  // Server-side search + dropdown filters are appended to the list
+  // path as query params; useApiList refetches whenever the path or
+  // page changes. Filters reset pagination back to page 1.
+  const query = new URLSearchParams();
+  if (queue.search?.param && search.trim()) {
+    query.set(queue.search.param, search.trim());
+  } else if (queue.search && search.trim()) {
+    query.set("search", search.trim());
+  }
+  for (const filter of queue.filters ?? []) {
+    const value = filters[filter.key];
+    if (value) query.set(filter.key, value);
+  }
+  const listPath = query.size
+    ? `${queue.path}?${query.toString()}`
+    : queue.path;
+
+  React.useEffect(() => {
+    setPage(1);
+  }, [search, filters]);
+
+  const { items, meta, loading, error, reload } = useApiList(listPath, {
     pageSize,
     page,
   });
@@ -433,6 +663,37 @@ function QueuePanel({ queue }) {
       }
     >
       <LoadingOrError loading={loading} error={error} />
+      {queue.search || (queue.filters ?? []).length ? (
+        <Stack space="space.100">
+          {queue.search ? (
+            <Textfield
+              placeholder={queue.search.placeholder || "Search…"}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          ) : null}
+          {(queue.filters ?? []).map((filter) => (
+            <Select
+              key={filter.key}
+              placeholder={filter.label}
+              options={[
+                { label: `All ${filter.label.toLowerCase()}`, value: "" },
+                ...(filter.options ?? []),
+              ]}
+              value={
+                filters[filter.key]
+                  ? (filter.options ?? []).find(
+                      (o) => String(o.value) === String(filters[filter.key]),
+                    ) || { label: filters[filter.key], value: filters[filter.key] }
+                  : { label: `All ${filter.label.toLowerCase()}`, value: "" }
+              }
+              onChange={(option) =>
+                setFilters((f) => ({ ...f, [filter.key]: option?.value || "" }))
+              }
+            />
+          ))}
+        </Stack>
+      ) : null}
       {actionError ? (
         <SectionMessage appearance="warning">{actionError}</SectionMessage>
       ) : null}
@@ -499,15 +760,29 @@ function QueuePanel({ queue }) {
                     ))}
                   </Inline>
                   {expanded ? (
-                    <Stack space="space.050">
-                      {detailEntries(row).map(([key, value]) => (
-                        <Text key={key} size="small">
-                          <Text color="color.text.subtle">
-                            {key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase())}:{" "}
-                          </Text>
-                          {fieldValue(row, key) ?? String(value)}
-                        </Text>
-                      ))}
+                    <Stack space="space.150">
+                      {queue.detailComponent ? (
+                        <queue.detailComponent
+                          row={row}
+                          reload={reload}
+                          queue={queue}
+                        />
+                      ) : (
+                        <Stack space="space.050">
+                          {detailEntries(row).map(([key, value]) => (
+                            <Text key={key} size="small">
+                              <Text color="color.text.subtle">
+                                {key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase())}:{" "}
+                              </Text>
+                              {fieldValue(row, key) ?? String(value)}
+                            </Text>
+                          ))}
+                        </Stack>
+                      )}
+                      <RecordTimeline queue={queue} row={row} />
+                      {queue.attachments ? (
+                        <RecordAttachments queue={queue} row={row} />
+                      ) : null}
                     </Stack>
                   ) : null}
                 </Stack>
@@ -576,13 +851,16 @@ function QueuePanel({ queue }) {
   );
 }
 
-export default function DepartmentWorkspace({ title, subtitle, queues }) {
+export default function DepartmentWorkspace({ title, subtitle, queues, panels }) {
   return (
     <Stack space="space.200">
       {subtitle ? (
         <Text color="color.text.subtle" size="small">
           {subtitle}
         </Text>
+      ) : null}
+      {panels?.length ? (
+        <Stack space="space.200">{panels}</Stack>
       ) : null}
       <Inline shouldWrap space="space.200" alignBlock="start">
         {queues.map((queue) => (

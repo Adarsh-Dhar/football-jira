@@ -21,6 +21,7 @@ import {
 
 export interface StaffListQuery {
   status?: string;
+  search?: string;
   page?: number;
   pageSize?: number;
   [key: string]: unknown;
@@ -59,6 +60,7 @@ export class StaffService {
 
     const { rows, total } = await this.repo.list(clubId, {
       status: query.status,
+      search: query.search,
       page,
       limit,
     });

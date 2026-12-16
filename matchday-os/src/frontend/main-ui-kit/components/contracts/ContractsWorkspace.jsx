@@ -1,16 +1,39 @@
 import React from "react";
 import DepartmentWorkspace from "../ops/DepartmentWorkspace";
+import ContractDetailPanel from "./ContractDetailPanel";
+import TransferDetailPanel from "./TransferDetailPanel";
 
 const CTR = "/modules/contracts-transfers-registration";
+
+const PLAYER_ENTITY = {
+  module: "squad-player-coordination",
+  resource: "players",
+  labelKey: "fullName",
+};
+const CONTRACT_ENTITY = {
+  module: "contracts-transfers-registration",
+  resource: "contracts",
+  labelKey: "title",
+};
+const WINDOW_ENTITY = {
+  module: "contracts-transfers-registration",
+  resource: "transfer-windows",
+  labelKey: "title",
+};
+const AGENT_ENTITY = {
+  module: "contracts-transfers-registration",
+  resource: "agents",
+  labelKey: "title",
+};
 
 /**
  * ContractsWorkspace: the contract lifecycle queues - active
  * contracts, pending renewals, loans, transfers, registrations,
- * obligations, agents and transfer windows - with create/edit
- * forms and approve/reject transitions where the backend supports
- * them. Approvals go through each resource's dedicated endpoint so
- * shared approvals resolve and decision records are written; full
- * CRUD stays on the records tab.
+ * obligations, agents and transfer windows - with specialised detail
+ * panels, async entity selectors and approve/reject transitions.
+ * Approvals go through each resource's dedicated endpoint so shared
+ * approvals resolve and decision records are written; full CRUD
+ * stays on the records tab.
  */
 export default function ContractsWorkspace() {
   return (
@@ -26,14 +49,46 @@ export default function ContractsWorkspace() {
             { key: ["playerName", "playerId"], label: "Player" },
             { key: "startsOn", label: "Starts" },
             { key: "expiresOn", label: "Expires" },
+            { key: "weeklySalary", label: "Weekly salary" },
           ],
+          search: { placeholder: "Search contracts…" },
+          filters: [
+            {
+              key: "status",
+              label: "Status",
+              options: [
+                { label: "Draft", value: "draft" },
+                { label: "Approved", value: "approved" },
+                { label: "Active", value: "active" },
+                { label: "Expired", value: "expired" },
+                { label: "Rejected", value: "rejected" },
+              ],
+            },
+          ],
+          detailComponent: ContractDetailPanel,
           create: {
             label: "New contract",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "playerId", label: "Player ID" },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+              },
               { key: "startsOn", label: "Starts on", type: "date" },
               { key: "expiresOn", label: "Expires on", type: "date" },
+              { key: "weeklySalary", label: "Weekly salary", type: "number" },
+              { key: "currency", label: "Currency", placeholder: "GBP" },
+              { key: "signingBonus", label: "Signing bonus", type: "number" },
+              { key: "performanceBonus", label: "Performance bonus", type: "number" },
+              {
+                key: "agentId",
+                label: "Agent",
+                type: "entity",
+                entity: AGENT_ENTITY,
+              },
+              { key: "releaseClause", label: "Release clause", type: "textarea" },
               { key: "documentKey", label: "Document reference" },
             ],
           },
@@ -44,6 +99,11 @@ export default function ContractsWorkspace() {
               { key: "title", label: "Title", required: true },
               { key: "startsOn", label: "Starts on", type: "date" },
               { key: "expiresOn", label: "Expires on", type: "date" },
+              { key: "weeklySalary", label: "Weekly salary", type: "number" },
+              { key: "currency", label: "Currency" },
+              { key: "signingBonus", label: "Signing bonus", type: "number" },
+              { key: "performanceBonus", label: "Performance bonus", type: "number" },
+              { key: "releaseClause", label: "Release clause", type: "textarea" },
               { key: "documentKey", label: "Document reference" },
             ],
           },
@@ -76,7 +136,13 @@ export default function ContractsWorkspace() {
             label: "New renewal",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "contractId", label: "Contract ID" },
+              {
+                key: "contractId",
+                label: "Contract",
+                type: "entity",
+                entity: CONTRACT_ENTITY,
+                required: true,
+              },
               { key: "dueOn", label: "Due on", type: "date" },
             ],
           },
@@ -98,7 +164,12 @@ export default function ContractsWorkspace() {
             label: "New loan",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "playerId", label: "Player ID" },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+              },
               { key: "otherClub", label: "Other club" },
               { key: "startsOn", label: "Starts on", type: "date" },
               { key: "endsOn", label: "Ends on", type: "date" },
@@ -117,15 +188,61 @@ export default function ContractsWorkspace() {
             { key: ["playerName", "playerId"], label: "Player" },
             { key: "otherClub", label: "Club" },
             { key: "direction", label: "Direction" },
+            { key: "transferFee", label: "Fee" },
           ],
+          search: { placeholder: "Search transfers…" },
+          filters: [
+            {
+              key: "status",
+              label: "Status",
+              options: [
+                { label: "Negotiating", value: "negotiating" },
+                { label: "Approved", value: "approved" },
+                { label: "Completed", value: "completed" },
+                { label: "Cancelled", value: "cancelled" },
+                { label: "Rejected", value: "rejected" },
+              ],
+            },
+          ],
+          detailComponent: TransferDetailPanel,
           create: {
             label: "New transfer",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "playerId", label: "Player ID" },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+              },
               { key: "otherClub", label: "Other club" },
-              { key: "direction", label: "Direction" },
-              { key: "windowId", label: "Window ID" },
+              {
+                key: "direction",
+                label: "Direction",
+                type: "select",
+                options: [
+                  { label: "Incoming", value: "in" },
+                  { label: "Outgoing", value: "out" },
+                  { label: "Loan in", value: "loan-in" },
+                  { label: "Loan out", value: "loan-out" },
+                ],
+              },
+              {
+                key: "windowId",
+                label: "Window",
+                type: "entity",
+                entity: WINDOW_ENTITY,
+              },
+              { key: "transferFee", label: "Transfer fee", type: "number" },
+              { key: "currency", label: "Currency", placeholder: "GBP" },
+              { key: "paymentTerms", label: "Payment terms" },
+              { key: "sellOnPercent", label: "Sell-on %", type: "number" },
+              { key: "loanFee", label: "Loan fee", type: "number" },
+              {
+                key: "wageContributionPercent",
+                label: "Wage contribution %",
+                type: "number",
+              },
             ],
           },
           actions: [
@@ -160,7 +277,12 @@ export default function ContractsWorkspace() {
             label: "New registration",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "playerId", label: "Player ID" },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+              },
               { key: "competition", label: "Competition" },
               { key: "dueOn", label: "Due on", type: "date" },
             ],
@@ -189,7 +311,12 @@ export default function ContractsWorkspace() {
             label: "New obligation",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "contractId", label: "Contract ID" },
+              {
+                key: "contractId",
+                label: "Contract",
+                type: "entity",
+                entity: CONTRACT_ENTITY,
+              },
               { key: "obligationType", label: "Type" },
               { key: "dueOn", label: "Due on", type: "date" },
             ],
@@ -254,7 +381,12 @@ export default function ContractsWorkspace() {
             label: "New permit",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "playerId", label: "Player ID" },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+              },
               { key: "permitType", label: "Permit type" },
               { key: "expiresOn", label: "Expires on", type: "date" },
             ],

@@ -110,4 +110,64 @@ describe("ContractService", () => {
       db.outboxEvents().some((e) => e.event_type === "ctr.contract.activated"),
     );
   });
+
+  it("rejects a draft contract with reason, event and approval resolution", async () => {
+    const db = new FakeSqlClient();
+    seedContract(db, { status: "draft" });
+    db.seed("shared_approvals", [
+      {
+        id: "appr-1",
+        club_id: CLUB,
+        source_module: "contracts",
+        source_ref: "contract:c-1",
+        status: "pending",
+        decision_notes: null,
+      },
+    ]);
+    const service = new ContractService(db);
+
+    const contract = await service.reject(
+      CLUB,
+      "user-1",
+      "c-1",
+      "Budget not approved",
+    );
+
+    assert.equal(contract.status, "rejected");
+    const stored = db.tables.ctr_contracts[0]!;
+    assert.equal(stored.rejection_reason, "Budget not approved");
+    assert.ok(stored.rejected_at);
+    assert.ok(
+      db.outboxEvents().some((e) => e.event_type === "ctr.contract.rejected"),
+    );
+    const approval = db.tables.shared_approvals[0]!;
+    assert.equal(approval.status, "rejected");
+    assert.equal(approval.decision_notes, "Budget not approved");
+  });
+
+  it("requires a rejection reason", async () => {
+    const db = new FakeSqlClient();
+    seedContract(db, { status: "draft" });
+    const service = new ContractService(db);
+
+    await assert.rejects(
+      () => service.reject(CLUB, "user-1", "c-1", "   "),
+      (error: unknown) => error instanceof HttpError,
+    );
+    assert.equal(db.tables.ctr_contracts[0]!.status, "draft");
+  });
+
+  it("rejects rejection from an invalid state", async () => {
+    const db = new FakeSqlClient();
+    seedContract(db, { status: "active" });
+    const service = new ContractService(db);
+
+    await assert.rejects(
+      () => service.reject(CLUB, "user-1", "c-1", "No longer needed"),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code === CTR_ERROR_CODES.CONTRACT_INVALID_TRANSITION,
+    );
+    assert.equal(db.tables.ctr_contracts[0]!.status, "active");
+  });
 });

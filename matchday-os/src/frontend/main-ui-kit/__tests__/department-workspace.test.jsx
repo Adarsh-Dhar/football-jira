@@ -97,12 +97,16 @@ describe("department workspace configs", () => {
       it("create/edit forms only use supported field types", () => {
         const supported = new Set([
           "text", "textarea", "number", "date", "datetime-local", "time",
-          "select", "checkbox", undefined,
+          "select", "checkbox", "entity", undefined,
         ]);
         for (const queue of queues) {
           for (const config of [queue.create, queue.edit]) {
             for (const field of config?.fields ?? []) {
               expect(supported.has(field.type), `${queue.title}/${field.key} type`).toBe(true);
+              if (field.type === "entity") {
+                expect(field.entity?.module, `${queue.title}/${field.key} entity module`).toBeTruthy();
+                expect(field.entity?.resource, `${queue.title}/${field.key} entity resource`).toBeTruthy();
+              }
             }
           }
         }

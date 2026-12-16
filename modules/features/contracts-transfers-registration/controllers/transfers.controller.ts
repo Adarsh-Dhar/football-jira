@@ -75,4 +75,17 @@ export const controller = {
     );
     res.json({ data: transfer });
   },
+
+  async reject(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getTransferService();
+    const transfer = await service.reject(
+      clubId,
+      actorId,
+      req.params.id as string,
+      (req.body as { reason: string }).reason,
+      req.requestId,
+    );
+    res.json({ data: transfer });
+  },
 };

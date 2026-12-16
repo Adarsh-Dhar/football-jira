@@ -357,6 +357,17 @@ export class FakeSqlClient implements SqlClient {
   // ------------------------------------------------------------ select --
 
   private select(sql: string, params: unknown[]) {
+    // COUNT queries over a LEFT JOIN (player-name enrichment):
+    // SELECT COUNT(*)::text AS count FROM ctr_<t> r LEFT JOIN ... WHERE ...
+    const joinCountMatch = sql.match(
+      /^SELECT COUNT\(\*\)::text AS count FROM (\w+) \w+ LEFT JOIN .+? WHERE (.+)$/,
+    );
+    if (joinCountMatch) {
+      const table = joinCountMatch[1] as TableName;
+      const rows = this.filterRows(table, joinCountMatch[2]!, params);
+      return this.ok([{ count: String(rows.length) }]);
+    }
+
     // COUNT queries
     const countMatch = sql.match(
       /^SELECT COUNT\(\*\)::text AS count FROM (\w+)(?: (\w+))? WHERE (.+)$/,
@@ -472,6 +483,15 @@ export class FakeSqlClient implements SqlClient {
     cond: string,
     params: unknown[],
   ): boolean {
+    // Parenthesised OR groups, e.g. the list-search condition
+    // `(r.title ILIKE $n OR p.full_name ILIKE $n)`.
+    const orGroup = cond.match(/^\((.+)\)$/);
+    if (orGroup && /\bOR\b/i.test(orGroup[1]!)) {
+      return orGroup[1]!
+        .split(/\s+OR\s+/i)
+        .some((sub) => this.evalCondition(row, sub.trim(), params));
+    }
+
     // col ILIKE $n
     let m = cond.match(/^(?:\w+\.)?(\w+) ILIKE \$(\d+)$/i);
     if (m) {

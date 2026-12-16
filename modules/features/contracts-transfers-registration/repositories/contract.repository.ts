@@ -11,12 +11,22 @@ export interface ContractRow {
   expires_on: string | null;
   document_key: string | null;
   status: string;
+  weekly_salary: string | number | null;
+  currency: string | null;
+  signing_bonus: string | number | null;
+  performance_bonus: string | number | null;
+  release_clause: string | null;
+  agent_id: string | null;
+  rejection_reason: string | null;
+  rejected_by_user_id: string | null;
+  rejected_at: string | Date | null;
   created_at: string | Date;
   updated_at: string | Date;
 }
 
 export interface ContractListOptions {
   status?: string;
+  search?: string;
   page: number;
   limit: number;
 }
@@ -34,6 +44,12 @@ function optIso(value: string | Date | null | undefined): string | undefined {
   return iso(value) ?? undefined;
 }
 
+function num(value: string | number | null | undefined): number | undefined {
+  if (value === null || value === undefined) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 export function toContract(row: ContractRow) {
   return {
     id: row.id,
@@ -44,7 +60,16 @@ export function toContract(row: ContractRow) {
     startsOn: optIso(row.starts_on),
     expiresOn: optIso(row.expires_on),
     documentKey: optIso(row.document_key),
+    weeklySalary: num(row.weekly_salary),
+    currency: optIso(row.currency),
+    signingBonus: num(row.signing_bonus),
+    performanceBonus: num(row.performance_bonus),
+    releaseClause: optIso(row.release_clause),
+    agentId: optIso(row.agent_id),
     status: row.status,
+    rejectionReason: optIso(row.rejection_reason),
+    rejectedByUserId: optIso(row.rejected_by_user_id),
+    rejectedAt: iso(row.rejected_at),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -62,11 +87,19 @@ export class ContractRepository {
     startsOn?: string;
     expiresOn?: string;
     documentKey?: string;
+    weeklySalary?: number;
+    currency?: string;
+    signingBonus?: number;
+    performanceBonus?: number;
+    releaseClause?: string;
+    agentId?: string;
   }): Promise<ContractRow> {
     const result = await this.db.query<ContractRow>(
       `INSERT INTO ctr_contracts
-         (club_id, title, player_id, starts_on, expires_on, document_key)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (club_id, title, player_id, starts_on, expires_on, document_key,
+          weekly_salary, currency, signing_bonus, performance_bonus,
+          release_clause, agent_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING *`,
       [
         input.clubId,
@@ -75,6 +108,12 @@ export class ContractRepository {
         input.startsOn ?? null,
         input.expiresOn ?? null,
         input.documentKey ?? null,
+        input.weeklySalary ?? null,
+        input.currency ?? null,
+        input.signingBonus ?? null,
+        input.performanceBonus ?? null,
+        input.releaseClause ?? null,
+        input.agentId ?? null,
       ],
     );
 
@@ -112,6 +151,13 @@ export class ContractRepository {
       conditions.push(`r.status = $${params.length}`);
     }
 
+    if (options.search) {
+      params.push(`%${options.search}%`);
+      conditions.push(
+        `(r.title ILIKE $${params.length} OR p.full_name ILIKE $${params.length})`,
+      );
+    }
+
     const where = conditions.join(" AND ");
     const offset = (options.page - 1) * options.limit;
 
@@ -128,6 +174,8 @@ export class ContractRepository {
       ),
       this.db.query<{ count: string }>(
         `SELECT COUNT(*)::text AS count FROM ctr_contracts r
+         LEFT JOIN squad_players p
+           ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}`,
         params,
       ),
@@ -148,7 +196,16 @@ export class ContractRepository {
       startsOn?: string;
       expiresOn?: string;
       documentKey?: string;
+      weeklySalary?: number;
+      currency?: string;
+      signingBonus?: number;
+      performanceBonus?: number;
+      releaseClause?: string;
+      agentId?: string;
       status?: string;
+      rejectionReason?: string | null;
+      rejectedByUserId?: string | null;
+      rejectedAt?: string | null;
     },
   ): Promise<ContractRow | null> {
     const sets: string[] = [];
@@ -174,8 +231,35 @@ export class ContractRepository {
     if (fields.documentKey !== undefined) {
       push("document_key", fields.documentKey);
     }
+    if (fields.weeklySalary !== undefined) {
+      push("weekly_salary", fields.weeklySalary);
+    }
+    if (fields.currency !== undefined) {
+      push("currency", fields.currency);
+    }
+    if (fields.signingBonus !== undefined) {
+      push("signing_bonus", fields.signingBonus);
+    }
+    if (fields.performanceBonus !== undefined) {
+      push("performance_bonus", fields.performanceBonus);
+    }
+    if (fields.releaseClause !== undefined) {
+      push("release_clause", fields.releaseClause);
+    }
+    if (fields.agentId !== undefined) {
+      push("agent_id", fields.agentId);
+    }
     if (fields.status !== undefined) {
       push("status", fields.status);
+    }
+    if (fields.rejectionReason !== undefined) {
+      push("rejection_reason", fields.rejectionReason);
+    }
+    if (fields.rejectedByUserId !== undefined) {
+      push("rejected_by_user_id", fields.rejectedByUserId);
+    }
+    if (fields.rejectedAt !== undefined) {
+      push("rejected_at", fields.rejectedAt);
     }
 
     if (sets.length === 0) {

@@ -121,6 +121,34 @@ export class ConsentService {
     return toConsent(consent);
   }
 
+  /** Club-wide consent list; playerId/guardianId filters optional. */
+  async list(
+    clubId: string,
+    query: {
+      playerId?: string;
+      guardianId?: string;
+      consentType?: string;
+      status?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 25;
+    const { rows, total } = await this.consents.list(clubId, {
+      playerId: query.playerId,
+      guardianId: query.guardianId,
+      consentType: query.consentType,
+      status: query.status,
+      page,
+      limit,
+    });
+    return {
+      data: rows.map(toConsent),
+      meta: { total, page, limit },
+    };
+  }
+
   async listForPlayer(
     clubId: string,
     playerId: string,

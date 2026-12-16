@@ -304,8 +304,9 @@ if (database) {
 app.use(
   express.json({
     // Shared document uploads travel as base64 inside JSON bodies;
-    // 10mb covers the service's 8 MiB decoded cap plus overhead.
-    limit: "10mb",
+    // 12mb covers the service's 8 MiB decoded cap (base64 inflates
+    // ~33% to ~10.7 MiB) plus envelope overhead.
+    limit: "12mb",
     verify: (req, _res, buf) => {
       (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
     },

@@ -5,6 +5,10 @@ import {
   isGeminiConfigured,
 } from "../integrations/gemini.ts";
 import { buildClubContext } from "./club-context.ts";
+import {
+  buildClubEvidence,
+  verifySupportingRefs,
+} from "./evidence.ts";
 import { HttpError } from "../errors/app-error.ts";
 import {
   SuggestionsRepository,
@@ -292,6 +296,9 @@ export class SuggestionsService {
     }
 
     const context = await buildClubContext(this.db, clubId);
+    // Verified evidence set: the model may only cite records that
+    // were actually retrieved for this club.
+    const evidence = await buildClubEvidence(this.db, clubId);
     const focus = input.focus?.trim();
     const prompt =
       `Generate up to ${count} operational recommendations for the ` +
@@ -303,9 +310,12 @@ export class SuggestionsService {
       `{"title": string, "category": string, "explanation": string, ` +
       `"rationale": string, "supportingRefs": ` +
       `[{"type": string, "id": string, "label": string}]}. ` +
-      `supportingRefs must reference only record types and ids that ` +
-      `appear in the context; use an empty array when none apply. ` +
-      `Never invent medical, welfare or personal details.`;
+      `supportingRefs must use the exact "type:id" references listed ` +
+      `in the EVIDENCE section; use an empty array when none apply. ` +
+      `Never invent medical, welfare or personal details.` +
+      (evidence.promptBlock
+        ? `\n\nEVIDENCE (the only citable records):\n${evidence.promptBlock}`
+        : "");
 
     let text: string;
     try {
@@ -329,13 +339,19 @@ export class SuggestionsService {
       const outbox = new EventOutboxWriter(tx);
       const created = [];
       for (const rec of recommendations) {
+        // Independently verify every cited reference against the
+        // retrieved evidence set; hallucinated ids are dropped.
+        const verifiedRefs = verifySupportingRefs(
+          rec.supportingRefs,
+          evidence,
+        );
         const row = await repo.create({
           clubId,
           title: rec.title,
           rationale: rec.rationale,
           explanation: rec.explanation,
           category: rec.category,
-          supportingRefs: rec.supportingRefs,
+          supportingRefs: verifiedRefs.length ? verifiedRefs : undefined,
         });
         await outbox.append(
           createSuggestionsEvent(
@@ -356,6 +372,34 @@ export class SuggestionsService {
     });
 
     return records.map(toSuggestions);
+  }
+
+  /**
+   * Return a suggestion with its verified supporting evidence.
+   * Stored refs are re-checked against the live evidence set so
+   * stale or unverifiable references are never surfaced.
+   */
+  async evidence(clubId: string, suggestionsId: string) {
+    const row = await this.repo.findById(clubId, suggestionsId);
+    if (!row) {
+      throw suggestionsNotFound(suggestionsId);
+    }
+    const suggestion = toSuggestions(row);
+    const stored = Array.isArray(suggestion.supportingRefs)
+      ? (suggestion.supportingRefs as {
+          type: string;
+          id: string;
+          label?: string;
+        }[])
+      : [];
+    if (stored.length === 0) {
+      return { suggestion, evidence: [] };
+    }
+    const evidence = await buildClubEvidence(this.db, clubId);
+    return {
+      suggestion,
+      evidence: verifySupportingRefs(stored, evidence),
+    };
   }
 
   /** accept -> accepted */

@@ -1,8 +1,36 @@
 import React from "react";
 import DepartmentWorkspace from "../ops/DepartmentWorkspace";
+import AssetLibrary from "./AssetLibrary";
+import PublicationCalendar from "./PublicationCalendar";
+import CampaignWorkspace from "./CampaignWorkspace";
+import ContentApprovalPanel from "./ContentApprovalPanel";
+import MediaRequestBoard from "./MediaRequestBoard";
+import PressConferenceWorkspace from "./PressConferenceWorkspace";
+import CommercialDeliverables from "./CommercialDeliverables";
 
 const MKT = "/modules/media-marketing-club-communications";
 const COMMS = "/modules/media-communications-management";
+
+const CONTENT_ENTITY = {
+  module: "media-marketing-club-communications",
+  resource: "content-items",
+  labelKey: "title",
+};
+const STAFF_ENTITY = {
+  module: "staff-management-human-resources",
+  resource: "staff",
+  labelKey: "fullName",
+};
+const PLAYER_ENTITY = {
+  module: "squad-player-coordination",
+  resource: "players",
+  labelKey: "fullName",
+};
+const FIXTURE_ENTITY = {
+  module: "fixture-matchweek-manager",
+  resource: "fixtures",
+  labelTemplate: "{opponent} · {venue}",
+};
 
 // datetime-local inputs produce "YYYY-MM-DDTHH:mm"; the API expects
 // an ISO datetime, so convert before submit.
@@ -21,6 +49,15 @@ export default function MediaWorkspace() {
     <DepartmentWorkspace
       title="Media"
       subtitle="Content library, publication schedule, distribution and commercial deliverables."
+      panels={[
+        <AssetLibrary key="assets" />,
+        <PublicationCalendar key="calendar" />,
+        <CampaignWorkspace key="campaigns" />,
+        <ContentApprovalPanel key="approvals" />,
+        <MediaRequestBoard key="requests" />,
+        <PressConferenceWorkspace key="press" />,
+        <CommercialDeliverables key="commercial" />,
+      ]}
       queues={[
         {
           title: "Content library",
@@ -36,11 +73,17 @@ export default function MediaWorkspace() {
               { key: "title", label: "Title", required: true },
               { key: "contentType", label: "Content type", required: true },
               { key: "body", label: "Body", type: "textarea" },
-              { key: "fixtureId", label: "Fixture ID" },
+              {
+                key: "fixtureId",
+                label: "Fixture",
+                type: "entity",
+                entity: FIXTURE_ENTITY,
+              },
               { key: "publishAt", label: "Publish at", type: "datetime-local" },
             ],
             body: (values) => ({ ...values, publishAt: toIso(values.publishAt) }),
           },
+          attachments: { category: "media-assets" },
           actions: [
             {
               label: "Approve",
@@ -69,7 +112,13 @@ export default function MediaWorkspace() {
             label: "Schedule publication",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "contentId", label: "Content ID", required: true },
+              {
+                key: "contentId",
+                label: "Content",
+                type: "entity",
+                entity: CONTENT_ENTITY,
+                required: true,
+              },
               { key: "startsAt", label: "Starts at", type: "datetime-local", required: true },
             ],
             body: (values) => ({ ...values, startsAt: toIso(values.startsAt) }),
@@ -121,8 +170,20 @@ export default function MediaWorkspace() {
             label: "Request approval",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "contentId", label: "Content ID", required: true },
-              { key: "approverId", label: "Approver ID", required: true },
+              {
+                key: "contentId",
+                label: "Content",
+                type: "entity",
+                entity: CONTENT_ENTITY,
+                required: true,
+              },
+              {
+                key: "approverId",
+                label: "Approver",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
             ],
           },
           actions: [
@@ -154,7 +215,12 @@ export default function MediaWorkspace() {
             label: "Schedule interview",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "playerId", label: "Player ID" },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+              },
               { key: "outlet", label: "Outlet", required: true },
               { key: "startsAt", label: "Starts at", type: "datetime-local", required: true },
             ],
@@ -220,7 +286,12 @@ export default function MediaWorkspace() {
               { key: "title", label: "Title", required: true },
               { key: "severity", label: "Severity", required: true },
               { key: "plan", label: "Response plan", type: "textarea" },
-              { key: "ownerId", label: "Owner ID" },
+              {
+                key: "ownerId",
+                label: "Owner",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
             ],
           },
           actions: [
@@ -281,8 +352,18 @@ export default function MediaWorkspace() {
             label: "Schedule press conference",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "fixtureId", label: "Fixture ID" },
-              { key: "spokespersonId", label: "Spokesperson ID" },
+              {
+                key: "fixtureId",
+                label: "Fixture",
+                type: "entity",
+                entity: FIXTURE_ENTITY,
+              },
+              {
+                key: "spokespersonId",
+                label: "Spokesperson",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
               { key: "startsAt", label: "Starts at", type: "datetime-local", required: true },
             ],
             body: (values) => ({ ...values, startsAt: toIso(values.startsAt) }),
@@ -304,7 +385,12 @@ export default function MediaWorkspace() {
             fields: [
               { key: "title", label: "Title", required: true },
               { key: "body", label: "Body", type: "textarea", required: true },
-              { key: "spokespersonId", label: "Spokesperson ID" },
+              {
+                key: "spokespersonId",
+                label: "Spokesperson",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
             ],
           },
           edit: {
@@ -312,7 +398,12 @@ export default function MediaWorkspace() {
             fields: [
               { key: "title", label: "Title", required: true },
               { key: "body", label: "Body", type: "textarea", required: true },
-              { key: "spokespersonId", label: "Spokesperson ID" },
+              {
+                key: "spokespersonId",
+                label: "Spokesperson",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
             ],
           },
           actions: [
@@ -342,7 +433,12 @@ export default function MediaWorkspace() {
               { key: "title", label: "Title", required: true },
               { key: "outlet", label: "Outlet", required: true },
               { key: "applicant", label: "Applicant", required: true },
-              { key: "fixtureId", label: "Fixture ID" },
+              {
+                key: "fixtureId",
+                label: "Fixture",
+                type: "entity",
+                entity: FIXTURE_ENTITY,
+              },
             ],
           },
           actions: [

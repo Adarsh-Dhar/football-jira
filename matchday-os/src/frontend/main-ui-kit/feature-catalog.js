@@ -2019,6 +2019,7 @@ export const WORKSPACE_MODULES = [
         "label": "Players",
         "path": "/players",
         "listPath": "/modules/academy-youth-development/players",
+        "detailPath": "/modules/academy-youth-development/players/:id",
         "createPath": "/modules/academy-youth-development/players"
       },
       {
@@ -2026,6 +2027,7 @@ export const WORKSPACE_MODULES = [
         "label": "Guardians",
         "path": "/guardians",
         "listPath": "/modules/academy-youth-development/guardians",
+        "detailPath": "/modules/academy-youth-development/guardians/:id",
         "createPath": "/modules/academy-youth-development/guardians"
       },
       {

@@ -25,6 +25,13 @@ export const guardianConsentsController = {
     res.status(201).json({ data: consent });
   },
 
+  async listConsents(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getConsentService();
+    const result = await service.list(clubId, req.query);
+    res.json(result);
+  },
+
   async listPlayerConsents(req: Request, res: Response) {
     const { clubId } = context(req);
     const service = await getConsentService();

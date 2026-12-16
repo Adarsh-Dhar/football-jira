@@ -1,8 +1,37 @@
 import React from "react";
 import DepartmentWorkspace from "../ops/DepartmentWorkspace";
+import StaffProfilePanel from "./StaffProfilePanel";
+import EmploymentWorkspace from "./EmploymentWorkspace";
+import LeaveCalendar from "./LeaveCalendar";
+import AcademyPlayerDetail from "./AcademyPlayerDetail";
+import DevelopmentPlanPanel from "./DevelopmentPlanPanel";
+import GuardianConsentPanel from "./GuardianConsentPanel";
 
 const HR = "/modules/staff-management-human-resources";
 const ACAD = "/modules/academy-youth-development";
+
+const STAFF_ENTITY = {
+  module: "staff-management-human-resources",
+  resource: "staff",
+  labelKey: "fullName",
+};
+const DEPARTMENT_ENTITY = {
+  module: "department-management",
+  resource: "departments",
+  labelKey: "name",
+};
+const ACADEMY_PLAYER_ENTITY = {
+  module: "academy-youth-development",
+  resource: "players",
+  labelKey: "fullName",
+  labelTemplate: "{firstName} {lastName}",
+};
+const GUARDIAN_ENTITY = {
+  module: "academy-youth-development",
+  resource: "guardians",
+  labelKey: "fullName",
+  labelTemplate: "{firstName} {lastName}",
+};
 
 /**
  * PeopleAcademyWorkspace: staff lifecycle queues (employment,
@@ -18,6 +47,7 @@ export default function PeopleAcademyWorkspace() {
     <DepartmentWorkspace
       title="People & Academy"
       subtitle="Staff lifecycle, leave, onboarding, reviews and academy development."
+      panels={[<LeaveCalendar key="leave" />, <EmploymentWorkspace key="employment" />]}
       queues={[
         {
           title: "Staff",
@@ -27,12 +57,19 @@ export default function PeopleAcademyWorkspace() {
             { key: "jobTitle", label: "Role" },
             { key: "startOn", label: "Started" },
           ],
+          search: { placeholder: "Search staff…" },
+          detailComponent: StaffProfilePanel,
           create: {
             label: "New staff member",
             fields: [
               { key: "fullName", label: "Full name", required: true },
               { key: "jobTitle", label: "Job title", required: true },
-              { key: "departmentId", label: "Department ID" },
+              {
+                key: "departmentId",
+                label: "Department",
+                type: "entity",
+                entity: DEPARTMENT_ENTITY,
+              },
               { key: "startOn", label: "Start date", type: "date" },
             ],
           },
@@ -41,7 +78,12 @@ export default function PeopleAcademyWorkspace() {
             fields: [
               { key: "fullName", label: "Full name", required: true },
               { key: "jobTitle", label: "Job title", required: true },
-              { key: "departmentId", label: "Department ID" },
+              {
+                key: "departmentId",
+                label: "Department",
+                type: "entity",
+                entity: DEPARTMENT_ENTITY,
+              },
               { key: "startOn", label: "Start date", type: "date" },
             ],
           },
@@ -62,8 +104,25 @@ export default function PeopleAcademyWorkspace() {
           create: {
             label: "New contract",
             fields: [
-              { key: "staffId", label: "Staff ID", required: true },
-              { key: "contractType", label: "Contract type", required: true },
+              {
+                key: "staffId",
+                label: "Staff",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
+              {
+                key: "contractType",
+                label: "Contract type",
+                type: "select",
+                required: true,
+                options: [
+                  { label: "Full-time", value: "full_time" },
+                  { label: "Part-time", value: "part_time" },
+                  { label: "Fixed-term", value: "fixed_term" },
+                  { label: "Consultancy", value: "consultancy" },
+                ],
+              },
               { key: "startsOn", label: "Starts on", type: "date" },
               { key: "endsOn", label: "Ends on", type: "date" },
             ],
@@ -84,7 +143,13 @@ export default function PeopleAcademyWorkspace() {
           create: {
             label: "New leave request",
             fields: [
-              { key: "staffId", label: "Staff ID", required: true },
+              {
+                key: "staffId",
+                label: "Staff",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "startsOn", label: "Starts on", type: "date", required: true },
               { key: "endsOn", label: "Ends on", type: "date", required: true },
             ],
@@ -117,7 +182,13 @@ export default function PeopleAcademyWorkspace() {
           create: {
             label: "New onboarding task",
             fields: [
-              { key: "staffId", label: "Staff ID", required: true },
+              {
+                key: "staffId",
+                label: "Staff",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "title", label: "Title", required: true },
               { key: "dueOn", label: "Due on", type: "date" },
             ],
@@ -137,7 +208,13 @@ export default function PeopleAcademyWorkspace() {
           create: {
             label: "New offboarding task",
             fields: [
-              { key: "staffId", label: "Staff ID", required: true },
+              {
+                key: "staffId",
+                label: "Staff",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "title", label: "Title", required: true },
               { key: "dueOn", label: "Due on", type: "date" },
             ],
@@ -156,7 +233,13 @@ export default function PeopleAcademyWorkspace() {
           create: {
             label: "Schedule review",
             fields: [
-              { key: "staffId", label: "Staff ID", required: true },
+              {
+                key: "staffId",
+                label: "Staff",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "reviewOn", label: "Review date", type: "date" },
               { key: "summaryRef", label: "Summary reference" },
             ],
@@ -175,7 +258,13 @@ export default function PeopleAcademyWorkspace() {
           create: {
             label: "Raise grievance",
             fields: [
-              { key: "staffId", label: "Staff ID", required: true },
+              {
+                key: "staffId",
+                label: "Staff",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
               { key: "summary", label: "Summary", type: "textarea", required: true },
             ],
           },
@@ -196,9 +285,26 @@ export default function PeopleAcademyWorkspace() {
           create: {
             label: "New transfer",
             fields: [
-              { key: "staffId", label: "Staff ID", required: true },
-              { key: "toDepartmentId", label: "To department ID", required: true },
-              { key: "fromDepartmentId", label: "From department ID" },
+              {
+                key: "staffId",
+                label: "Staff",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
+              {
+                key: "toDepartmentId",
+                label: "To department",
+                type: "entity",
+                entity: DEPARTMENT_ENTITY,
+                required: true,
+              },
+              {
+                key: "fromDepartmentId",
+                label: "From department",
+                type: "entity",
+                entity: DEPARTMENT_ENTITY,
+              },
               { key: "effectiveOn", label: "Effective on", type: "date" },
             ],
           },
@@ -228,6 +334,8 @@ export default function PeopleAcademyWorkspace() {
             { key: "lastName", label: "Last name" },
             { key: "position", label: "Position" },
           ],
+          search: { placeholder: "Search academy players…" },
+          detailComponent: AcademyPlayerDetail,
           actions: [
             {
               label: "Activate",
@@ -298,10 +406,17 @@ export default function PeopleAcademyWorkspace() {
             { key: "playerId", label: "Player" },
             { key: "periodEnd", label: "Period end" },
           ],
+          detailComponent: DevelopmentPlanPanel,
           create: {
             label: "New development plan",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: ACADEMY_PLAYER_ENTITY,
+                required: true,
+              },
               { key: "title", label: "Title", required: true },
               { key: "periodStart", label: "Period start", type: "date" },
               { key: "periodEnd", label: "Period end", type: "date" },
@@ -332,12 +447,39 @@ export default function PeopleAcademyWorkspace() {
             { key: "purpose", label: "Purpose" },
             { key: "validUntil", label: "Valid until" },
           ],
+          detailComponent: GuardianConsentPanel,
           create: {
             label: "New consent request",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
-              { key: "guardianId", label: "Guardian ID", required: true },
-              { key: "consentType", label: "Consent type", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: ACADEMY_PLAYER_ENTITY,
+                required: true,
+              },
+              {
+                key: "guardianId",
+                label: "Guardian",
+                type: "entity",
+                entity: GUARDIAN_ENTITY,
+                required: true,
+              },
+              {
+                key: "consentType",
+                label: "Consent type",
+                type: "select",
+                required: true,
+                options: [
+                  { label: "Photography", value: "photography" },
+                  { label: "Medical treatment", value: "medical_treatment" },
+                  { label: "Activity participation", value: "activity_participation" },
+                  { label: "Data processing", value: "data_processing" },
+                  { label: "Event attendance", value: "event_attendance" },
+                  { label: "Travel", value: "travel" },
+                  { label: "Other", value: "other" },
+                ],
+              },
               { key: "purpose", label: "Purpose", type: "textarea", required: true },
               { key: "validUntil", label: "Valid until", type: "date" },
             ],

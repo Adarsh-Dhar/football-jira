@@ -18,9 +18,11 @@ interface Tables {
   fin_budgets: Row[];
   fin_expenditures: Row[];
   fin_expense_reports: Row[];
+  fin_expense_reimbursements: Row[];
   fin_financial_reports: Row[];
   fin_fine_fund_ledger: Row[];
   fin_invoices: Row[];
+  fin_payments: Row[];
   fin_purchase_requests: Row[];
   fin_suppliers: Row[];
   fin_audit_logs: Row[];
@@ -49,9 +51,11 @@ const TABLE_NAMES = [
   "fin_budgets",
   "fin_expenditures",
   "fin_expense_reports",
+  "fin_expense_reimbursements",
   "fin_financial_reports",
   "fin_fine_fund_ledger",
   "fin_invoices",
+  "fin_payments",
   "fin_purchase_requests",
   "fin_suppliers",
   "fin_audit_logs",
@@ -79,6 +83,9 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
   fin_expense_reports: {
     status: "draft",
   },
+  fin_expense_reimbursements: {
+    status: "recorded",
+  },
   fin_financial_reports: {
     status: "requested",
   },
@@ -86,6 +93,9 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
   },
   fin_invoices: {
     status: "received",
+  },
+  fin_payments: {
+    status: "recorded",
   },
   fin_purchase_requests: {
     status: "submitted",
@@ -138,9 +148,11 @@ export class FakeSqlClient implements SqlClient {
     fin_budgets: [],
     fin_expenditures: [],
     fin_expense_reports: [],
+    fin_expense_reimbursements: [],
     fin_financial_reports: [],
     fin_fine_fund_ledger: [],
     fin_invoices: [],
+    fin_payments: [],
     fin_purchase_requests: [],
     fin_suppliers: [],
     fin_audit_logs: [],
@@ -157,6 +169,18 @@ export class FakeSqlClient implements SqlClient {
   /** Every statement executed, for assertions. */
   readonly statements: { text: string; params: unknown[] }[] = [];
 
+  /**
+   * Optional canned-result stubs for the financial report
+   * generator's aggregate queries, which the in-memory fake does
+   * not model. Each entry matches a substring of the normalised
+   * SQL and short-circuits dispatch with the supplied rows.
+   */
+  private readonly selectStubs: { match: string; rows: Row[] }[] = [];
+
+  stubSelect(match: string, rows: Row[]): void {
+    this.selectStubs.push({ match, rows });
+  }
+
   seed(table: keyof Tables, rows: Row[]): void {
     this.tables[table].push(...rows);
   }
@@ -171,6 +195,14 @@ export class FakeSqlClient implements SqlClient {
   ): Promise<QueryResult<TRow>> {
     this.statements.push({ text, params });
     const sql = text.replace(/\s+/g, " ").trim();
+
+    const stub = this.selectStubs.find((s) => sql.includes(s.match));
+    if (stub) {
+      return {
+        rows: stub.rows.map((r) => ({ ...r })) as TRow[],
+        rowCount: stub.rows.length,
+      };
+    }
 
     const result = this.dispatch(sql, params);
     return { rows: result.rows as TRow[], rowCount: result.rowCount };
@@ -377,6 +409,41 @@ export class FakeSqlClient implements SqlClient {
           total: String(total),
         })),
       );
+    }
+
+    // Reimbursement history: SELECT * FROM fin_expense_reimbursements
+    // WHERE club_id = $1 AND expense_report_id = $2 AND status = 'recorded'
+    // ORDER BY ... LIMIT $3 OFFSET $4
+    const reimbListMatch = sql.match(
+      /^SELECT \* FROM fin_expense_reimbursements WHERE (.+?) ORDER BY .+ LIMIT \$(\d+) OFFSET \$(\d+)$/,
+    );
+    if (reimbListMatch) {
+      const limit = Number(params[Number(reimbListMatch[2]) - 1]);
+      const offset = Number(params[Number(reimbListMatch[3]) - 1]);
+      let rows = this.filterRows(
+        "fin_expense_reimbursements",
+        reimbListMatch[1]!,
+        params,
+      );
+      rows = this.applyOrder(sql, rows);
+      rows = rows.slice(offset, offset + limit);
+      return this.ok(rows.map((r) => ({ ...r })));
+    }
+
+    // recordedTotal: SELECT COALESCE(SUM(amount), 0)::text AS total
+    // FROM fin_expense_reimbursements WHERE club_id = $1 AND
+    // expense_report_id = $2 AND status = 'recorded'
+    const reimbTotalMatch = sql.match(
+      /^SELECT COALESCE\(SUM\(amount\), 0\)::text AS total FROM fin_expense_reimbursements WHERE (.+)$/,
+    );
+    if (reimbTotalMatch) {
+      const rows = this.filterRows(
+        "fin_expense_reimbursements",
+        reimbTotalMatch[1]!,
+        params,
+      );
+      const total = rows.reduce((sum, r) => sum + Number(r.amount ?? 0), 0);
+      return this.ok([{ total: String(total) }]);
     }
 
     // Simple equality lookups

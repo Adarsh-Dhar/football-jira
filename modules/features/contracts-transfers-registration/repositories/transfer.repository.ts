@@ -10,13 +10,24 @@ export interface TransferRow {
   other_club: string | null;
   direction: string | null;
   window_id: string | null;
+  transfer_fee: string | number | null;
+  currency: string | null;
+  payment_terms: string | null;
+  sell_on_percent: string | number | null;
+  loan_fee: string | number | null;
+  wage_contribution_percent: string | number | null;
+  milestones: unknown;
   status: string;
+  rejection_reason: string | null;
+  rejected_by_user_id: string | null;
+  rejected_at: string | Date | null;
   created_at: string | Date;
   updated_at: string | Date;
 }
 
 export interface TransferListOptions {
   status?: string;
+  search?: string;
   page: number;
   limit: number;
 }
@@ -34,6 +45,12 @@ function optIso(value: string | Date | null | undefined): string | undefined {
   return iso(value) ?? undefined;
 }
 
+function num(value: string | number | null | undefined): number | undefined {
+  if (value === null || value === undefined) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 export function toTransfer(row: TransferRow) {
   return {
     id: row.id,
@@ -44,7 +61,17 @@ export function toTransfer(row: TransferRow) {
     otherClub: optIso(row.other_club),
     direction: optIso(row.direction),
     windowId: optIso(row.window_id),
+    transferFee: num(row.transfer_fee),
+    currency: optIso(row.currency),
+    paymentTerms: optIso(row.payment_terms),
+    sellOnPercent: num(row.sell_on_percent),
+    loanFee: num(row.loan_fee),
+    wageContributionPercent: num(row.wage_contribution_percent),
+    milestones: Array.isArray(row.milestones) ? row.milestones : undefined,
     status: row.status,
+    rejectionReason: optIso(row.rejection_reason),
+    rejectedByUserId: optIso(row.rejected_by_user_id),
+    rejectedAt: iso(row.rejected_at),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -62,11 +89,20 @@ export class TransferRepository {
     otherClub?: string;
     direction?: string;
     windowId?: string;
+    transferFee?: number;
+    currency?: string;
+    paymentTerms?: string;
+    sellOnPercent?: number;
+    loanFee?: number;
+    wageContributionPercent?: number;
+    milestones?: Record<string, unknown>[];
   }): Promise<TransferRow> {
     const result = await this.db.query<TransferRow>(
       `INSERT INTO ctr_transfers
-         (club_id, title, player_id, other_club, direction, window_id)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (club_id, title, player_id, other_club, direction, window_id,
+          transfer_fee, currency, payment_terms, sell_on_percent,
+          loan_fee, wage_contribution_percent, milestones)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING *`,
       [
         input.clubId,
@@ -75,6 +111,13 @@ export class TransferRepository {
         input.otherClub ?? null,
         input.direction ?? null,
         input.windowId ?? null,
+        input.transferFee ?? null,
+        input.currency ?? null,
+        input.paymentTerms ?? null,
+        input.sellOnPercent ?? null,
+        input.loanFee ?? null,
+        input.wageContributionPercent ?? null,
+        input.milestones ? JSON.stringify(input.milestones) : null,
       ],
     );
 
@@ -112,6 +155,13 @@ export class TransferRepository {
       conditions.push(`r.status = $${params.length}`);
     }
 
+    if (options.search) {
+      params.push(`%${options.search}%`);
+      conditions.push(
+        `(r.title ILIKE $${params.length} OR p.full_name ILIKE $${params.length} OR r.other_club ILIKE $${params.length})`,
+      );
+    }
+
     const where = conditions.join(" AND ");
     const offset = (options.page - 1) * options.limit;
 
@@ -128,6 +178,8 @@ export class TransferRepository {
       ),
       this.db.query<{ count: string }>(
         `SELECT COUNT(*)::text AS count FROM ctr_transfers r
+         LEFT JOIN squad_players p
+           ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}`,
         params,
       ),
@@ -148,7 +200,17 @@ export class TransferRepository {
       otherClub?: string;
       direction?: string;
       windowId?: string;
+      transferFee?: number;
+      currency?: string;
+      paymentTerms?: string;
+      sellOnPercent?: number;
+      loanFee?: number;
+      wageContributionPercent?: number;
+      milestones?: Record<string, unknown>[];
       status?: string;
+      rejectionReason?: string | null;
+      rejectedByUserId?: string | null;
+      rejectedAt?: string | null;
     },
   ): Promise<TransferRow | null> {
     const sets: string[] = [];
@@ -174,8 +236,38 @@ export class TransferRepository {
     if (fields.windowId !== undefined) {
       push("window_id", fields.windowId);
     }
+    if (fields.transferFee !== undefined) {
+      push("transfer_fee", fields.transferFee);
+    }
+    if (fields.currency !== undefined) {
+      push("currency", fields.currency);
+    }
+    if (fields.paymentTerms !== undefined) {
+      push("payment_terms", fields.paymentTerms);
+    }
+    if (fields.sellOnPercent !== undefined) {
+      push("sell_on_percent", fields.sellOnPercent);
+    }
+    if (fields.loanFee !== undefined) {
+      push("loan_fee", fields.loanFee);
+    }
+    if (fields.wageContributionPercent !== undefined) {
+      push("wage_contribution_percent", fields.wageContributionPercent);
+    }
+    if (fields.milestones !== undefined) {
+      push("milestones", JSON.stringify(fields.milestones));
+    }
     if (fields.status !== undefined) {
       push("status", fields.status);
+    }
+    if (fields.rejectionReason !== undefined) {
+      push("rejection_reason", fields.rejectionReason);
+    }
+    if (fields.rejectedByUserId !== undefined) {
+      push("rejected_by_user_id", fields.rejectedByUserId);
+    }
+    if (fields.rejectedAt !== undefined) {
+      push("rejected_at", fields.rejectedAt);
     }
 
     if (sets.length === 0) {

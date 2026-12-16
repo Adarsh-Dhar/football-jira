@@ -15,6 +15,7 @@ export interface StaffRow {
 
 export interface StaffListOptions {
   status?: string;
+  search?: string;
   page: number;
   limit: number;
 }
@@ -99,6 +100,10 @@ export class StaffRepository {
     if (options.status !== undefined) {
       conditions.push(`r.status = $${params.length + 1}`);
       params.push(options.status);
+    }
+    if (options.search) {
+      conditions.push(`r.full_name ILIKE $${params.length + 1}`);
+      params.push(`%${options.search}%`);
     }
     const where = conditions.join(" AND ");
 

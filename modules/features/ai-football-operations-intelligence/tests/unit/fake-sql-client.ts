@@ -91,6 +91,19 @@ export class FakeSqlClient implements SqlClient {
   /** Every statement executed, for assertions. */
   readonly statements: { text: string; params: unknown[] }[] = [];
 
+  /**
+   * Seeded rows for the AI evidence sources (squad_players,
+   * fin_invoices, ...). Keys are source table names; each row must
+   * already carry the computed `id`/`label` pair the real SQL
+   * would return. Sources without seeded rows behave like missing
+   * tables and contribute no evidence.
+   */
+  readonly evidence: Record<string, Row[]> = {};
+
+  seedEvidence(table: string, rows: Row[]): void {
+    this.evidence[table] = [...(this.evidence[table] ?? []), ...rows];
+  }
+
   seed(table: keyof Tables, rows: Row[]): void {
     this.tables[table].push(...rows);
   }
@@ -105,6 +118,16 @@ export class FakeSqlClient implements SqlClient {
   ): Promise<QueryResult<TRow>> {
     this.statements.push({ text, params });
     const sql = text.replace(/\s+/g, " ").trim();
+
+    // Evidence-source queries select pre-computed `id`/`label`
+    // pairs from cross-module tables the fake does not model.
+    const evidenceMatch = sql.match(
+      /FROM (squad_players|academy_players|fixt_fixtures|ctr_contracts|ctr_transfers|fin_invoices|fin_budgets|shared_tasks|shared_approvals)\b/,
+    );
+    if (evidenceMatch && sql.includes("AS label")) {
+      const rows = this.evidence[evidenceMatch[1]!] ?? [];
+      return { rows: rows.map((r) => ({ ...r })) as TRow[], rowCount: rows.length };
+    }
 
     const result = this.dispatch(sql, params);
     return { rows: result.rows as TRow[], rowCount: result.rowCount };

@@ -65,6 +65,16 @@ export const controller = {
         res.json({ data: record });
   },
 
+  async evidence(req: Request, res: Response) {
+    const { clubId } = context(req);
+        const service = await getSuggestionsService();
+        const result = await service.evidence(
+          clubId,
+          req.params.id as string,
+        );
+        res.json(result);
+  },
+
   async update(req: Request, res: Response) {
     const { clubId, actorId } = context(req);
         const service = await getSuggestionsService();

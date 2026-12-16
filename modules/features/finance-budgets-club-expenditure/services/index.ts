@@ -78,6 +78,15 @@ export type {
 } from "./payments.service.ts";
 
 export {
+  ReimbursementsService,
+  getReimbursementsService,
+} from "./reimbursements.service.ts";
+export type {
+  RecordReimbursementInput,
+  ReimbursementsListQuery,
+} from "./reimbursements.service.ts";
+
+export {
   PurchaseRequestsService,
   getPurchaseRequestsService,
 } from "./purchase-requests.service.ts";

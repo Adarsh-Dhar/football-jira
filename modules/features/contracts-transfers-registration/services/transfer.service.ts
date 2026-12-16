@@ -27,6 +27,7 @@ import {
 
 export interface TransferListQuery {
   status?: string;
+  search?: string;
   page?: number;
   pageSize?: number;
 }
@@ -37,6 +38,13 @@ export interface CreateTransferInput {
   otherClub?: string;
   direction?: string;
   windowId?: string;
+  transferFee?: number;
+  currency?: string;
+  paymentTerms?: string;
+  sellOnPercent?: number;
+  loanFee?: number;
+  wageContributionPercent?: number;
+  milestones?: Record<string, unknown>[];
 }
 
 export interface UpdateTransferInput {
@@ -45,7 +53,21 @@ export interface UpdateTransferInput {
   otherClub?: string;
   direction?: string;
   windowId?: string;
+  transferFee?: number;
+  currency?: string;
+  paymentTerms?: string;
+  sellOnPercent?: number;
+  loanFee?: number;
+  wageContributionPercent?: number;
+  milestones?: Record<string, unknown>[];
   status?: string;
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function actorUuid(actorId: string | undefined): string | null {
+  return actorId && UUID_RE.test(actorId) ? actorId : null;
 }
 
 const EVENT_KEY_FOR: Record<
@@ -84,6 +106,7 @@ export class TransferService {
 
     const { rows, total } = await this.transfers.list(clubId, {
       status: query.status,
+      search: query.search,
       page,
       limit,
     });
@@ -115,6 +138,13 @@ export class TransferService {
         otherClub: input.otherClub,
         direction: input.direction,
         windowId: input.windowId,
+        transferFee: input.transferFee,
+        currency: input.currency,
+        paymentTerms: input.paymentTerms,
+        sellOnPercent: input.sellOnPercent,
+        loanFee: input.loanFee,
+        wageContributionPercent: input.wageContributionPercent,
+        milestones: input.milestones,
       });
 
       await outbox.append(
@@ -190,6 +220,13 @@ export class TransferService {
         otherClub: fields.otherClub,
         direction: fields.direction,
         windowId: fields.windowId,
+        transferFee: fields.transferFee,
+        currency: fields.currency,
+        paymentTerms: fields.paymentTerms,
+        sellOnPercent: fields.sellOnPercent,
+        loanFee: fields.loanFee,
+        wageContributionPercent: fields.wageContributionPercent,
+        milestones: fields.milestones,
         status: fields.status,
       });
       if (!row) {
@@ -321,6 +358,78 @@ export class TransferService {
         sourceRef: `transfer:${transferId}`,
         decision: "approved",
         actorUserId: actorId,
+      });
+      return row;
+    });
+
+    return toTransfer(updated);
+  }
+
+  /** Reject a negotiating transfer (negotiating -> rejected) with a mandatory reason. */
+  async reject(
+    clubId: string,
+    actorId: string | undefined,
+    transferId: string,
+    reason: string,
+    correlationId?: string,
+  ) {
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      throw invalidInput("A rejection reason is required");
+    }
+
+    const existing = await this.transfers.findById(clubId, transferId);
+    if (!existing) {
+      throw transferNotFound(transferId);
+    }
+    if (
+      !isValidTransition(
+        TRANSFER_STATUS_TRANSITIONS,
+        existing.status,
+        "rejected",
+      )
+    ) {
+      throw transferInvalidTransition({
+        from: existing.status,
+        to: "rejected",
+      });
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new TransferRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, transferId, {
+        status: "rejected",
+        rejectionReason: trimmed,
+        rejectedByUserId: actorUuid(actorId),
+        rejectedAt: new Date().toISOString(),
+      });
+      if (!row) {
+        throw transferNotFound(transferId);
+      }
+
+      await outbox.append(
+        createTransferEvent(
+          "rejected",
+          toTransfer(row),
+          domainEventMeta(
+            clubId,
+            actorId,
+            "transfer",
+            transferId,
+            correlationId,
+          ),
+        ),
+      );
+
+      await resolveDomainApproval(tx, {
+        clubId,
+        sourceModule: "contracts",
+        sourceRef: `transfer:${transferId}`,
+        decision: "rejected",
+        actorUserId: actorId,
+        notes: trimmed,
       });
       return row;
     });

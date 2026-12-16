@@ -83,6 +83,20 @@ export class ExpenseReportsRepository {
     return result.rows[0] ?? null;
   }
 
+  /** Row lock for payment-style transactions (reimbursements). */
+  async findByIdForUpdate(
+    clubId: string,
+    expense_reportsId: string,
+  ): Promise<ExpenseReportsRow | null> {
+    const result = await this.db.query<ExpenseReportsRow>(
+      `SELECT * FROM fin_expense_reports
+       WHERE club_id = $1 AND id = $2
+       FOR UPDATE`,
+      [clubId, expense_reportsId],
+    );
+    return result.rows[0] ?? null;
+  }
+
   async list(
     clubId: string,
     options: ExpenseReportsListOptions,

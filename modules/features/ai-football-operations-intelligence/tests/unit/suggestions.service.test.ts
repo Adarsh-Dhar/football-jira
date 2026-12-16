@@ -146,6 +146,11 @@ describe("SuggestionsService", () => {
 
   it("generates recommendations via Gemini and stores them as proposed", async () => {
     const db = new FakeSqlClient();
+    // Seed the evidence set so invoice:inv-1 verifies; the bogus
+    // invoice:ghost ref must be dropped by verification.
+    db.seedEvidence("fin_invoices", [
+      { id: "inv-1", label: "INV-100 amount 1200.00 (paid)" },
+    ]);
     const service = new SuggestionsService(db);
     const previousKey = process.env.GEMINI_API_KEY;
     const previousFetch = globalThis.fetch;
@@ -166,6 +171,7 @@ describe("SuggestionsService", () => {
                         rationale: "Avoid a coverage gap.",
                         supportingRefs: [
                           { type: "invoice", id: "inv-1", label: "INV-100" },
+                          { type: "invoice", id: "ghost", label: "HALLUCINATED" },
                         ],
                       },
                       { title: "", category: "bad" }, // dropped: no title
@@ -185,14 +191,65 @@ describe("SuggestionsService", () => {
       assert.equal(records[0]!.status, "proposed");
       assert.equal(records[0]!.title, "Renegotiate Kit Sponsor");
       assert.equal(records[0]!.category, "finance");
+      // Only the verified reference survives; the hallucinated id is dropped.
       assert.deepEqual(records[0]!.supportingRefs, [
-        { type: "invoice", id: "inv-1", label: "INV-100" },
+        {
+          type: "invoice",
+          id: "inv-1",
+          label: "INV-100 amount 1200.00 (paid)",
+          verified: true,
+        },
       ]);
       assert.ok(
         db.outboxEvents().some(
           (e) => e.event_type === "aiops.suggestions.created",
         ),
       );
+    } finally {
+      globalThis.fetch = previousFetch;
+      if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = previousKey;
+    }
+  });
+
+  it("drops every supporting ref when no club evidence exists", async () => {
+    const db = new FakeSqlClient();
+    const service = new SuggestionsService(db);
+    const previousKey = process.env.GEMINI_API_KEY;
+    const previousFetch = globalThis.fetch;
+    process.env.GEMINI_API_KEY = "test-key";
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify([
+                      {
+                        title: "Unsourced tip",
+                        category: "general",
+                        explanation: "No citable records.",
+                        rationale: "Evidence set was empty.",
+                        supportingRefs: [
+                          { type: "invoice", id: "inv-x", label: "X" },
+                        ],
+                      },
+                    ]),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )) as typeof fetch;
+    try {
+      const records = await service.generate(CLUB, "user-1", { count: 1 });
+
+      assert.equal(records.length, 1);
+      assert.equal(records[0]!.supportingRefs, undefined);
     } finally {
       globalThis.fetch = previousFetch;
       if (previousKey === undefined) delete process.env.GEMINI_API_KEY;

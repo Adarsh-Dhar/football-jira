@@ -110,4 +110,64 @@ describe("TransferService", () => {
       db.outboxEvents().some((e) => e.event_type === "ctr.transfer.completed"),
     );
   });
+
+  it("rejects a negotiating transfer with reason, event and approval resolution", async () => {
+    const db = new FakeSqlClient();
+    seedTransfer(db, { status: "negotiating" });
+    db.seed("shared_approvals", [
+      {
+        id: "appr-1",
+        club_id: CLUB,
+        source_module: "contracts",
+        source_ref: "transfer:t-1",
+        status: "pending",
+        decision_notes: null,
+      },
+    ]);
+    const service = new TransferService(db);
+
+    const transfer = await service.reject(
+      CLUB,
+      "user-1",
+      "t-1",
+      "Buying club withdrew",
+    );
+
+    assert.equal(transfer.status, "rejected");
+    const stored = db.tables.ctr_transfers[0]!;
+    assert.equal(stored.rejection_reason, "Buying club withdrew");
+    assert.ok(stored.rejected_at);
+    assert.ok(
+      db.outboxEvents().some((e) => e.event_type === "ctr.transfer.rejected"),
+    );
+    const approval = db.tables.shared_approvals[0]!;
+    assert.equal(approval.status, "rejected");
+    assert.equal(approval.decision_notes, "Buying club withdrew");
+  });
+
+  it("requires a rejection reason", async () => {
+    const db = new FakeSqlClient();
+    seedTransfer(db, { status: "negotiating" });
+    const service = new TransferService(db);
+
+    await assert.rejects(
+      () => service.reject(CLUB, "user-1", "t-1", ""),
+      (error: unknown) => error instanceof HttpError,
+    );
+    assert.equal(db.tables.ctr_transfers[0]!.status, "negotiating");
+  });
+
+  it("rejects rejection from an invalid state", async () => {
+    const db = new FakeSqlClient();
+    seedTransfer(db, { status: "completed" });
+    const service = new TransferService(db);
+
+    await assert.rejects(
+      () => service.reject(CLUB, "user-1", "t-1", "Too late"),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code === CTR_ERROR_CODES.TRANSFER_INVALID_TRANSITION,
+    );
+    assert.equal(db.tables.ctr_transfers[0]!.status, "completed");
+  });
 });

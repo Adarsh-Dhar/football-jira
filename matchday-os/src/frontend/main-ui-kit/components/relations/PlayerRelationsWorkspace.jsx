@@ -1,5 +1,6 @@
 import React from "react";
 import DepartmentWorkspace from "../ops/DepartmentWorkspace";
+import PlayerCaseDetail from "./PlayerCaseDetail";
 
 const REL = "/modules/player-relations-management";
 
@@ -7,19 +8,32 @@ const REL = "/modules/player-relations-management";
 // an ISO datetime, so convert before submit.
 const toIso = (value) => (value ? new Date(value).toISOString() : undefined);
 
+const PLAYER_ENTITY = {
+  module: "squad-player-coordination",
+  resource: "players",
+  labelKey: "fullName",
+};
+const STAFF_ENTITY = {
+  module: "staff-management-human-resources",
+  resource: "staff",
+  labelKey: "fullName",
+};
+
 /**
  * PlayerRelationsWorkspace: the player-facing care queues -
  * meetings, feedback sessions, contract discussions, concerns,
  * grievances, mentoring, exit interviews, leadership group,
- * development objectives, surveys and recognitions. Welfare and
- * safeguarding material stays behind its own restricted
- * permissions; this workspace only surfaces what the API returns.
+ * development objectives, surveys and recognitions - plus the
+ * per-player case detail panel. Welfare and safeguarding material
+ * stays behind its own restricted permissions; this workspace only
+ * surfaces what the API returns.
  */
 export default function PlayerRelationsWorkspace() {
   return (
     <DepartmentWorkspace
       title="Player Relations"
       subtitle="Meetings, feedback, concerns, grievances and player development."
+      panels={[<PlayerCaseDetail key="case" />]}
       queues={[
         {
           title: "Player meetings",
@@ -32,8 +46,26 @@ export default function PlayerRelationsWorkspace() {
           create: {
             label: "Schedule meeting",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
-              { key: "meetingType", label: "Meeting type", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
+              {
+                key: "meetingType",
+                label: "Meeting type",
+                type: "select",
+                required: true,
+                options: [
+                  { label: "One-to-one", value: "one_to_one" },
+                  { label: "Review", value: "review" },
+                  { label: "Check-in", value: "check_in" },
+                  { label: "Exit", value: "exit" },
+                  { label: "Other", value: "other" },
+                ],
+              },
               { key: "scheduledAt", label: "Scheduled at", type: "datetime-local", required: true },
             ],
             body: (values) => ({ ...values, scheduledAt: toIso(values.scheduledAt) }),
@@ -53,7 +85,13 @@ export default function PlayerRelationsWorkspace() {
           create: {
             label: "Schedule feedback session",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
               { key: "heldOn", label: "Held on", type: "date" },
               { key: "summaryRef", label: "Summary reference" },
             ],
@@ -72,7 +110,13 @@ export default function PlayerRelationsWorkspace() {
           create: {
             label: "Schedule discussion",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
               { key: "scheduledAt", label: "Scheduled at", type: "datetime-local", required: true },
             ],
             body: (values) => ({ ...values, scheduledAt: toIso(values.scheduledAt) }),
@@ -93,7 +137,13 @@ export default function PlayerRelationsWorkspace() {
           create: {
             label: "Raise concern",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
               { key: "summary", label: "Summary", type: "textarea", required: true },
             ],
           },
@@ -113,7 +163,13 @@ export default function PlayerRelationsWorkspace() {
           create: {
             label: "Raise grievance",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
               { key: "summary", label: "Summary", type: "textarea", required: true },
             ],
           },
@@ -134,8 +190,20 @@ export default function PlayerRelationsWorkspace() {
           create: {
             label: "New mentoring pair",
             fields: [
-              { key: "mentorId", label: "Mentor ID", required: true },
-              { key: "menteeId", label: "Mentee ID", required: true },
+              {
+                key: "mentorId",
+                label: "Mentor",
+                type: "entity",
+                entity: STAFF_ENTITY,
+                required: true,
+              },
+              {
+                key: "menteeId",
+                label: "Mentee",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
               { key: "startsOn", label: "Starts on", type: "date" },
             ],
           },
@@ -153,7 +221,13 @@ export default function PlayerRelationsWorkspace() {
           create: {
             label: "Schedule exit interview",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
               { key: "conductedOn", label: "Conducted on", type: "date" },
               { key: "summaryRef", label: "Summary reference" },
             ],
@@ -173,8 +247,25 @@ export default function PlayerRelationsWorkspace() {
           create: {
             label: "Appoint leader",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
-              { key: "leadershipRole", label: "Leadership role", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
+              {
+                key: "leadershipRole",
+                label: "Leadership role",
+                type: "select",
+                required: true,
+                options: [
+                  { label: "Captain", value: "captain" },
+                  { label: "Vice-captain", value: "vice_captain" },
+                  { label: "Senior player", value: "senior_player" },
+                  { label: "Youth ambassador", value: "youth_ambassador" },
+                ],
+              },
               { key: "fromOn", label: "From on", type: "date" },
             ],
           },
@@ -193,7 +284,13 @@ export default function PlayerRelationsWorkspace() {
           create: {
             label: "New objective",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
               { key: "objective", label: "Objective", type: "textarea", required: true },
               { key: "reviewOn", label: "Review on", type: "date" },
             ],
@@ -235,7 +332,13 @@ export default function PlayerRelationsWorkspace() {
           create: {
             label: "New recognition",
             fields: [
-              { key: "playerId", label: "Player ID", required: true },
+              {
+                key: "playerId",
+                label: "Player",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
               { key: "title", label: "Title", required: true },
               { key: "awardedOn", label: "Awarded on", type: "date" },
             ],

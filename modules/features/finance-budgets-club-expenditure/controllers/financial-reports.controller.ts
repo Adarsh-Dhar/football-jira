@@ -64,4 +64,16 @@ export const controller = {
         );
         res.json({ data: record });
   },
+
+  async generate(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getFinancialReportsService();
+        const record = await service.generate(
+          clubId,
+          actorId,
+          req.params.id as string,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
 };

@@ -2,8 +2,28 @@ import React from "react";
 import { Stack } from "@forge/react";
 import DepartmentWorkspace from "../ops/DepartmentWorkspace";
 import InvoicePayments from "./InvoicePayments";
+import ExpenseReimbursementPanel from "./ExpenseReimbursementPanel";
+import FinancialReportViewer from "./FinancialReportViewer";
+import FinanceOverview from "./FinanceOverview";
+import SupplierDetail from "./SupplierDetail";
 
 const FIN = "/modules/finance-budgets-club-expenditure";
+
+const BUDGET_ENTITY = {
+  module: "finance-budgets-club-expenditure",
+  resource: "budgets",
+  labelKey: "name",
+};
+const SUPPLIER_ENTITY = {
+  module: "finance-budgets-club-expenditure",
+  resource: "suppliers",
+  labelKey: "name",
+};
+const DEPARTMENT_ENTITY = {
+  module: "department-management",
+  resource: "departments",
+  labelKey: "name",
+};
 
 /**
  * FinanceWorkspace: the operational money queues - budgets and
@@ -21,6 +41,7 @@ export default function FinanceWorkspace() {
       <DepartmentWorkspace
         title="Finance"
         subtitle="Budgets, purchase requests, invoices, expenditure, reports and supplier spend."
+        panels={[<FinanceOverview key="overview" />]}
         queues={[
           {
             title: "Budgets",
@@ -38,7 +59,12 @@ export default function FinanceWorkspace() {
                 { key: "fiscalYear", label: "Fiscal year", required: true },
                 { key: "amount", label: "Amount", type: "number", required: true },
                 { key: "currency", label: "Currency", placeholder: "GBP" },
-                { key: "departmentId", label: "Department ID" },
+                {
+                  key: "departmentId",
+                  label: "Department",
+                  type: "entity",
+                  entity: DEPARTMENT_ENTITY,
+                },
               ],
             },
             actions: [
@@ -70,7 +96,13 @@ export default function FinanceWorkspace() {
             create: {
               label: "New budget line",
               fields: [
-                { key: "budgetId", label: "Budget ID", required: true },
+                {
+                  key: "budgetId",
+                  label: "Budget",
+                  type: "entity",
+                  entity: BUDGET_ENTITY,
+                  required: true,
+                },
                 { key: "category", label: "Category", required: true },
                 { key: "plannedAmount", label: "Planned amount", type: "number", required: true },
               ],
@@ -89,7 +121,12 @@ export default function FinanceWorkspace() {
                 { key: "title", label: "Title", required: true },
                 { key: "amount", label: "Amount", type: "number", required: true },
                 { key: "requesterId", label: "Requester ID" },
-                { key: "budgetId", label: "Budget ID" },
+                {
+                  key: "budgetId",
+                  label: "Budget",
+                  type: "entity",
+                  entity: BUDGET_ENTITY,
+                },
               ],
             },
             actions: [
@@ -127,7 +164,7 @@ export default function FinanceWorkspace() {
                 { key: "invoiceRef", label: "Invoice ref", required: true },
                 { key: "amount", label: "Amount", type: "number", required: true },
                 { key: "currency", label: "Currency", placeholder: "GBP" },
-                { key: "supplierId", label: "Supplier ID" },
+                { key: "supplierId", label: "Supplier", type: "entity", entity: SUPPLIER_ENTITY },
                 { key: "dueOn", label: "Due on", type: "date" },
               ],
             },
@@ -173,7 +210,12 @@ export default function FinanceWorkspace() {
                 { key: "amount", label: "Amount", type: "number", required: true },
                 { key: "incurredOn", label: "Incurred on", type: "date" },
                 { key: "matchweekRef", label: "Matchweek ref" },
-                { key: "budgetId", label: "Budget ID" },
+                {
+                  key: "budgetId",
+                  label: "Budget",
+                  type: "entity",
+                  entity: BUDGET_ENTITY,
+                },
               ],
             },
           },
@@ -207,7 +249,8 @@ export default function FinanceWorkspace() {
                 danger: true,
                 when: ["submitted", "pending"],
               },
-              { label: "Reimburse", status: "reimbursed", when: ["approved"] },
+              // Reimbursement happens only through the ledger in
+              // ExpenseReimbursementPanel - never a status PATCH.
             ],
           },
           {
@@ -228,7 +271,13 @@ export default function FinanceWorkspace() {
               ],
             },
             actions: [
-              { label: "Mark generated", status: "generated", primary: true, when: ["requested"] },
+              {
+                label: "Generate",
+                method: "POST",
+                endpoint: "generate",
+                primary: true,
+                when: ["requested", "generated"],
+              },
             ],
           },
           {
@@ -252,6 +301,7 @@ export default function FinanceWorkspace() {
           {
             title: "Suppliers",
             path: `${FIN}/suppliers`,
+            detailComponent: SupplierDetail,
             fields: [
               { key: "name", label: "Supplier" },
               { key: "category", label: "Category" },
@@ -283,6 +333,8 @@ export default function FinanceWorkspace() {
         ]}
       />
       <InvoicePayments />
+      <ExpenseReimbursementPanel />
+      <FinancialReportViewer />
     </Stack>
   );
 }

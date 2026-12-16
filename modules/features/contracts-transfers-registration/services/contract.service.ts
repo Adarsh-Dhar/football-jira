@@ -30,6 +30,7 @@ import {
 
 export interface ContractListQuery {
   status?: string;
+  search?: string;
   page?: number;
   pageSize?: number;
 }
@@ -40,6 +41,12 @@ export interface CreateContractInput {
   startsOn?: string;
   expiresOn?: string;
   documentKey?: string;
+  weeklySalary?: number;
+  currency?: string;
+  signingBonus?: number;
+  performanceBonus?: number;
+  releaseClause?: string;
+  agentId?: string;
 }
 
 export interface UpdateContractInput {
@@ -48,7 +55,20 @@ export interface UpdateContractInput {
   startsOn?: string;
   expiresOn?: string;
   documentKey?: string;
+  weeklySalary?: number;
+  currency?: string;
+  signingBonus?: number;
+  performanceBonus?: number;
+  releaseClause?: string;
+  agentId?: string;
   status?: string;
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function actorUuid(actorId: string | undefined): string | null {
+  return actorId && UUID_RE.test(actorId) ? actorId : null;
 }
 
 const EVENT_KEY_FOR: Record<
@@ -77,6 +97,7 @@ export class ContractService {
 
     const { rows, total } = await this.contracts.list(clubId, {
       status: query.status,
+      search: query.search,
       page,
       limit,
     });
@@ -120,6 +141,12 @@ export class ContractService {
         startsOn: input.startsOn,
         expiresOn: input.expiresOn,
         documentKey: input.documentKey,
+        weeklySalary: input.weeklySalary,
+        currency: input.currency,
+        signingBonus: input.signingBonus,
+        performanceBonus: input.performanceBonus,
+        releaseClause: input.releaseClause,
+        agentId: input.agentId,
       });
 
       await outbox.append(
@@ -207,6 +234,12 @@ export class ContractService {
         startsOn: fields.startsOn,
         expiresOn: fields.expiresOn,
         documentKey: fields.documentKey,
+        weeklySalary: fields.weeklySalary,
+        currency: fields.currency,
+        signingBonus: fields.signingBonus,
+        performanceBonus: fields.performanceBonus,
+        releaseClause: fields.releaseClause,
+        agentId: fields.agentId,
         status: fields.status,
       });
       if (!row) {
@@ -327,6 +360,80 @@ export class ContractService {
           actorUserId: actorId,
         });
       }
+      return row;
+    });
+
+    return toContract(updated);
+  }
+
+  /** Reject a draft contract (draft -> rejected) with a mandatory reason. */
+  async reject(
+    clubId: string,
+    actorId: string | undefined,
+    contractId: string,
+    reason: string,
+    correlationId?: string,
+  ) {
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      throw invalidInput("A rejection reason is required");
+    }
+
+    const existing = await this.contracts.findById(clubId, contractId);
+    if (!existing) {
+      throw contractNotFound(contractId);
+    }
+    if (
+      !isValidTransition(
+        CONTRACT_STATUS_TRANSITIONS,
+        existing.status,
+        "rejected",
+      )
+    ) {
+      throw contractInvalidTransition({
+        from: existing.status,
+        to: "rejected",
+      });
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new ContractRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      await acquireEligibilityLocks(tx, clubId, [existing.player_id]);
+
+      const row = await repo.update(clubId, contractId, {
+        status: "rejected",
+        rejectionReason: trimmed,
+        rejectedByUserId: actorUuid(actorId),
+        rejectedAt: new Date().toISOString(),
+      });
+      if (!row) {
+        throw contractNotFound(contractId);
+      }
+
+      await outbox.append(
+        createContractEvent(
+          "rejected",
+          toContract(row),
+          domainEventMeta(
+            clubId,
+            actorId,
+            "contract",
+            contractId,
+            correlationId,
+          ),
+        ),
+      );
+
+      await resolveDomainApproval(tx, {
+        clubId,
+        sourceModule: "contracts",
+        sourceRef: `contract:${contractId}`,
+        decision: "rejected",
+        actorUserId: actorId,
+        notes: trimmed,
+      });
       return row;
     });
 

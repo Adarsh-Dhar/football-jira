@@ -9,6 +9,7 @@ export const CONTRACT_STATUSES = [
   "approved",
   "active",
   "expired",
+  "rejected",
 ] as const;
 export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
 
@@ -16,10 +17,11 @@ export const CONTRACT_STATUS_TRANSITIONS: Record<
   ContractStatus,
   readonly ContractStatus[]
 > = {
-  draft: ["approved", "expired"],
+  draft: ["approved", "expired", "rejected"],
   approved: ["active", "expired"],
   active: ["expired"],
   expired: [],
+  rejected: [],
 };
 
 // Contract renewals
@@ -54,6 +56,7 @@ export const TRANSFER_STATUSES = [
   "approved",
   "completed",
   "cancelled",
+  "rejected",
 ] as const;
 export type TransferStatus = (typeof TRANSFER_STATUSES)[number];
 
@@ -61,10 +64,11 @@ export const TRANSFER_STATUS_TRANSITIONS: Record<
   TransferStatus,
   readonly TransferStatus[]
 > = {
-  negotiating: ["approved", "cancelled"],
+  negotiating: ["approved", "cancelled", "rejected"],
   approved: ["completed", "cancelled"],
   completed: [],
   cancelled: [],
+  rejected: [],
 };
 
 // Player registrations

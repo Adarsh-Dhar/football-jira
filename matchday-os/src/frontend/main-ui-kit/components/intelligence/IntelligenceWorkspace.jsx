@@ -1,5 +1,10 @@
 import React from "react";
 import DepartmentWorkspace from "../ops/DepartmentWorkspace";
+import AskAIChat from "./AskAIChat";
+import BriefingDetail from "./BriefingDetail";
+import RecommendationDetail from "./RecommendationDetail";
+import AutomationRuleEditor from "./AutomationRuleEditor";
+import AutomationRunDetail from "./AutomationRunDetail";
 
 const AI = "/modules/ai-football-operations-intelligence";
 const AUTO = "/modules/ai-manager-automation";
@@ -19,6 +24,10 @@ export default function IntelligenceWorkspace() {
     <DepartmentWorkspace
       title="Intelligence"
       subtitle="AI briefings, recommendations and human-approved automation."
+      panels={[
+        <AskAIChat key="ask-ai" />,
+        <AutomationRuleEditor key="rule-editor" />,
+      ]}
       queues={[
         {
           title: "Ask AI",
@@ -54,6 +63,7 @@ export default function IntelligenceWorkspace() {
           actions: [
             { label: "Mark ready", status: "ready", primary: true, when: ["requested"] },
           ],
+          detailComponent: BriefingDetail,
         },
         {
           title: "AI recommendations",
@@ -101,6 +111,7 @@ export default function IntelligenceWorkspace() {
               when: ["proposed"],
             },
           ],
+          detailComponent: RecommendationDetail,
         },
         {
           title: "Proposed actions",
@@ -175,6 +186,7 @@ export default function IntelligenceWorkspace() {
             { key: "attempts", label: "Attempts" },
             { key: "lastError", label: "Last error" },
           ],
+          detailComponent: AutomationRunDetail,
         },
         {
           title: "Season objectives",

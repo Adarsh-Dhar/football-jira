@@ -45,6 +45,15 @@ export const checkConsentQuerySchema = z.object({
 export const consentIdParamsSchema =
   idParamsSchema("consentId");
 
+export const listConsentsQuerySchema = z.object({
+  playerId: z.string().min(1).max(128).optional(),
+  guardianId: z.string().min(1).max(128).optional(),
+  consentType: consentTypeSchema.optional(),
+  status: z.string().max(50).optional(),
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
 export const playerConsentParamsSchema = z.object({
   playerId: z.string().min(1).max(128),
   consentId: z.string().min(1).max(128),

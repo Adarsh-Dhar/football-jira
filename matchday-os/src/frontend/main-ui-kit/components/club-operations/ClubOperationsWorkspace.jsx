@@ -1,11 +1,59 @@
 import React from "react";
 import DepartmentWorkspace from "../ops/DepartmentWorkspace";
+import TravelPlanner from "./TravelPlanner";
+import ItineraryBoard from "./ItineraryBoard";
+import FacilitiesBoard from "./FacilitiesBoard";
+import MaintenanceScheduler from "./MaintenanceScheduler";
+import MatchdayOperationsBoard from "./MatchdayOperationsBoard";
+import CateringWorkspace from "./CateringWorkspace";
+import KitInventoryBoard from "./KitInventoryBoard";
 
 const TRAVEL = "/modules/travel-logistics-management";
 const FACIL = "/modules/facilities-infrastructure-maintenance";
 const MATCHDAY = "/modules/matchday-operations-incident-centre";
 const NUTRITION = "/modules/nutrition-catering-management";
 const KIT = "/modules/kit-equipment-management";
+
+const TRIP_ENTITY = {
+  module: "travel-logistics-management",
+  resource: "trips",
+  labelKey: "title",
+};
+const FACILITY_ENTITY = {
+  module: "facilities-infrastructure-maintenance",
+  resource: "facilities",
+  labelKey: "name",
+};
+const FIXTURE_ENTITY = {
+  module: "fixture-matchweek-manager",
+  resource: "fixtures",
+  labelTemplate: "{opponent} · {venue}",
+};
+const PLAN_ENTITY = {
+  module: "matchday-operations-incident-centre",
+  resource: "matchday-plans",
+  labelKey: "title",
+};
+const DEPARTMENT_ENTITY = {
+  module: "department-management",
+  resource: "departments",
+  labelKey: "name",
+};
+const STAFF_ENTITY = {
+  module: "staff-management-human-resources",
+  resource: "staff",
+  labelKey: "fullName",
+};
+const PLAYER_ENTITY = {
+  module: "squad-player-coordination",
+  resource: "players",
+  labelKey: "fullName",
+};
+const SUPPLIER_ENTITY = {
+  module: "finance-budgets-club-expenditure",
+  resource: "suppliers",
+  labelKey: "name",
+};
 
 // datetime-local inputs produce "YYYY-MM-DDTHH:mm"; the API expects
 // an ISO datetime, so convert before submit.
@@ -23,6 +71,15 @@ export default function ClubOperationsWorkspace() {
     <DepartmentWorkspace
       title="Club Operations"
       subtitle="Travel, facilities, kit, matchday operations and catering."
+      panels={[
+        <TravelPlanner key="travel" />,
+        <ItineraryBoard key="itineraries" />,
+        <MatchdayOperationsBoard key="matchday" />,
+        <FacilitiesBoard key="facilities" />,
+        <MaintenanceScheduler key="maintenance" />,
+        <CateringWorkspace key="catering" />,
+        <KitInventoryBoard key="kit" />,
+      ]}
       queues={[
         {
           title: "Travel trips",
@@ -65,7 +122,13 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "New itinerary",
             fields: [
-              { key: "tripId", label: "Trip ID", required: true },
+              {
+                key: "tripId",
+                label: "Trip",
+                type: "entity",
+                entity: TRIP_ENTITY,
+                required: true,
+              },
               { key: "title", label: "Title", required: true },
               { key: "items", label: "Items", type: "textarea" },
             ],
@@ -85,8 +148,20 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "New travel document",
             fields: [
-              { key: "tripId", label: "Trip ID", required: true },
-              { key: "personId", label: "Person ID", required: true },
+              {
+                key: "tripId",
+                label: "Trip",
+                type: "entity",
+                entity: TRIP_ENTITY,
+                required: true,
+              },
+              {
+                key: "personId",
+                label: "Person",
+                type: "entity",
+                entity: PLAYER_ENTITY,
+                required: true,
+              },
               { key: "docType", label: "Document type", required: true },
               { key: "expiresOn", label: "Expires on", type: "date" },
             ],
@@ -107,7 +182,13 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "Report disruption",
             fields: [
-              { key: "tripId", label: "Trip ID", required: true },
+              {
+                key: "tripId",
+                label: "Trip",
+                type: "entity",
+                entity: TRIP_ENTITY,
+                required: true,
+              },
               { key: "description", label: "Description", type: "textarea", required: true },
               { key: "reportedAt", label: "Reported at", type: "datetime-local" },
             ],
@@ -128,7 +209,13 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "New shipment",
             fields: [
-              { key: "tripId", label: "Trip ID", required: true },
+              {
+                key: "tripId",
+                label: "Trip",
+                type: "entity",
+                entity: TRIP_ENTITY,
+                required: true,
+              },
               { key: "description", label: "Description", type: "textarea", required: true },
             ],
           },
@@ -170,7 +257,13 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "New repair request",
             fields: [
-              { key: "facilityId", label: "Facility ID", required: true },
+              {
+                key: "facilityId",
+                label: "Facility",
+                type: "entity",
+                entity: FACILITY_ENTITY,
+                required: true,
+              },
               { key: "title", label: "Title", required: true },
               { key: "description", label: "Description", type: "textarea" },
               { key: "priority", label: "Priority" },
@@ -216,7 +309,13 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "Schedule maintenance",
             fields: [
-              { key: "facilityId", label: "Facility ID", required: true },
+              {
+                key: "facilityId",
+                label: "Facility",
+                type: "entity",
+                entity: FACILITY_ENTITY,
+                required: true,
+              },
               { key: "task", label: "Task", required: true },
               { key: "nextDueOn", label: "Next due on", type: "date" },
             ],
@@ -236,7 +335,13 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "New inspection",
             fields: [
-              { key: "facilityId", label: "Facility ID", required: true },
+              {
+                key: "facilityId",
+                label: "Facility",
+                type: "entity",
+                entity: FACILITY_ENTITY,
+                required: true,
+              },
               { key: "inspectionType", label: "Inspection type", required: true },
               { key: "inspectedOn", label: "Inspected on", type: "date" },
               { key: "result", label: "Result" },
@@ -281,7 +386,12 @@ export default function ClubOperationsWorkspace() {
             label: "New matchday plan",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "fixtureId", label: "Fixture ID" },
+              {
+                key: "fixtureId",
+                label: "Fixture",
+                type: "entity",
+                entity: FIXTURE_ENTITY,
+              },
               { key: "startsAt", label: "Starts at", type: "datetime-local" },
             ],
             body: (values) => ({ ...values, startsAt: toIso(values.startsAt) }),
@@ -312,7 +422,12 @@ export default function ClubOperationsWorkspace() {
               { key: "title", label: "Title", required: true },
               { key: "severity", label: "Severity", required: true },
               { key: "location", label: "Location" },
-              { key: "fixtureId", label: "Fixture ID" },
+              {
+                key: "fixtureId",
+                label: "Fixture",
+                type: "entity",
+                entity: FIXTURE_ENTITY,
+              },
               { key: "occurredAt", label: "Occurred at", type: "datetime-local" },
             ],
             body: (values) => ({ ...values, occurredAt: toIso(values.occurredAt) }),
@@ -339,9 +454,24 @@ export default function ClubOperationsWorkspace() {
             label: "New checklist item",
             fields: [
               { key: "title", label: "Title", required: true },
-              { key: "planId", label: "Plan ID" },
-              { key: "departmentId", label: "Department ID" },
-              { key: "ownerId", label: "Owner ID" },
+              {
+                key: "planId",
+                label: "Plan",
+                type: "entity",
+                entity: PLAN_ENTITY,
+              },
+              {
+                key: "departmentId",
+                label: "Department",
+                type: "entity",
+                entity: DEPARTMENT_ENTITY,
+              },
+              {
+                key: "ownerId",
+                label: "Owner",
+                type: "entity",
+                entity: STAFF_ENTITY,
+              },
               { key: "dueAt", label: "Due at", type: "datetime-local" },
             ],
             body: (values) => ({ ...values, dueAt: toIso(values.dueAt) }),
@@ -368,7 +498,13 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "New catering order",
             fields: [
-              { key: "fixtureId", label: "Fixture ID", required: true },
+              {
+                key: "fixtureId",
+                label: "Fixture",
+                type: "entity",
+                entity: FIXTURE_ENTITY,
+                required: true,
+              },
               { key: "mealType", label: "Meal type", required: true },
               { key: "servingTime", label: "Serving time", type: "time" },
             ],
@@ -389,7 +525,12 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "New catering order",
             fields: [
-              { key: "supplierId", label: "Supplier ID" },
+              {
+                key: "supplierId",
+                label: "Supplier",
+                type: "entity",
+                entity: SUPPLIER_ENTITY,
+              },
               { key: "eventRef", label: "Event ref" },
               { key: "orderDate", label: "Order date", type: "date" },
             ],
@@ -487,7 +628,13 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "New kit plan",
             fields: [
-              { key: "fixtureId", label: "Fixture ID", required: true },
+              {
+                key: "fixtureId",
+                label: "Fixture",
+                type: "entity",
+                entity: FIXTURE_ENTITY,
+                required: true,
+              },
               { key: "kitType", label: "Kit type", required: true },
               { key: "notes", label: "Notes", type: "textarea" },
             ],
@@ -507,7 +654,13 @@ export default function ClubOperationsWorkspace() {
           create: {
             label: "New readiness checklist",
             fields: [
-              { key: "fixtureId", label: "Fixture ID", required: true },
+              {
+                key: "fixtureId",
+                label: "Fixture",
+                type: "entity",
+                entity: FIXTURE_ENTITY,
+                required: true,
+              },
               { key: "title", label: "Title", required: true },
               { key: "items", label: "Items", type: "textarea" },
             ],

@@ -20,6 +20,7 @@ import {
   checkConsentQuerySchema,
   consentIdParamsSchema,
   createConsentRequestSchema,
+  listConsentsQuerySchema,
   playerConsentParamsSchema,
   recordConsentDecisionSchema,
   updateConsentSchema,
@@ -40,6 +41,20 @@ router.post(
     resourceType: "consent",
   }),
   guardianConsentsController.createConsentRequest,
+);
+
+router.get(
+  "/",
+  requireAnyPermission(
+    AcademyPermission.ConsentsRead,
+    AcademyPermission.ConsentsManage,
+  ),
+  validateQuery(listConsentsQuerySchema),
+  auditAccess({
+    action: "consents.list",
+    resourceType: "consent",
+  }),
+  guardianConsentsController.listConsents,
 );
 
 router.get(

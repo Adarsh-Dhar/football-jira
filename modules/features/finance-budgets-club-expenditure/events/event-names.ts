@@ -44,6 +44,9 @@ export const FIN_EVENT_NAMES = {
   payments: {
     recorded: "fin.payments.recorded",
   },
+  reimbursements: {
+    recorded: "fin.expense_reimbursements.recorded",
+  },
   purchaseRequests: {
     created: "fin.purchase_requests.created",
     updated: "fin.purchase_requests.updated",
