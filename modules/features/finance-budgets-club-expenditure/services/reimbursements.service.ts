@@ -130,6 +130,16 @@ export class ReimbursementsService {
           { expenseReportId },
         );
       }
+      if (!report.currency) {
+        throw invalidInput(
+          "Expense report currency must be assigned before reimbursement",
+        );
+      }
+      if (input.currency && input.currency !== report.currency) {
+        throw invalidInput(
+          "Reimbursement currency must match expense report currency",
+        );
+      }
 
       const paidSoFar = await reimbursements.recordedTotal(
         clubId,
@@ -152,7 +162,7 @@ export class ReimbursementsService {
         clubId,
         expenseReportId,
         amount: input.amount,
-        currency: input.currency,
+        currency: report.currency,
         paidOn: input.paidOn ?? new Date().toISOString().slice(0, 10),
         method: input.method,
         reference: input.reference,
@@ -207,7 +217,7 @@ export class ReimbursementsService {
         metadata: {
           expenseReportId,
           amount: input.amount,
-          currency: input.currency ?? null,
+          currency: report.currency,
           method: input.method,
           reference: input.reference ?? null,
           reportStatus: fullyReimbursed ? "reimbursed" : report.status,

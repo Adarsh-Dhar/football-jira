@@ -18,6 +18,7 @@ function seedExpenseReports(
     submitter_id: null,
     title: null,
     total: null,
+    currency: "GBP",
     status: "draft",
     created_at: "2026-02-01T00:00:00.000Z",
     updated_at: "2026-02-01T00:00:00.000Z",
@@ -35,9 +36,11 @@ describe("ExpenseReportsService", () => {
     const record = await service.create(CLUB, "user-1", {
       submitterId: "test-submitterId",
       title: "test-title",
+      currency: "GBP",
     });
 
     assert.equal(record.clubId, CLUB);
+    assert.equal(record.currency, "GBP");
     assert.equal(record.status, "draft");
 
     const events = db.outboxEvents();
@@ -121,6 +124,78 @@ describe("ExpenseReportsService", () => {
     assert.equal(record.status, "submitted");
     assert.ok(
       db.outboxEvents().some((e) => e.event_type === "fin.expense_reports.submitted"),
+    );
+  });
+
+  it("rejects an invalid currency code on create", async () => {
+    const db = new FakeSqlClient();
+    const service = new ExpenseReportsService(db);
+
+    await assert.rejects(
+      () =>
+        service.create(CLUB, "user-1", {
+          submitterId: "s-1",
+          title: "Bad currency",
+          currency: "gbp",
+        }),
+      (error: unknown) => error instanceof HttpError,
+    );
+    assert.equal(db.tables.fin_expense_reports.length, 0);
+  });
+
+  it("rejects submission when the report has no currency", async () => {
+    const db = new FakeSqlClient();
+    seedExpenseReports(db, { status: "draft", currency: null });
+    const service = new ExpenseReportsService(db);
+
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", "expense_reports-1", {
+          status: "submitted",
+        }),
+      (error: unknown) => error instanceof HttpError,
+    );
+  });
+
+  it("allows assigning a currency to a draft report", async () => {
+    const db = new FakeSqlClient();
+    seedExpenseReports(db, { status: "draft", currency: null });
+    const service = new ExpenseReportsService(db);
+
+    const record = await service.update(CLUB, "user-1", "expense_reports-1", {
+      currency: "EUR",
+    });
+
+    assert.equal(record.currency, "EUR");
+  });
+
+  it("prevents changing currency after reimbursements are recorded", async () => {
+    const db = new FakeSqlClient();
+    seedExpenseReports(db, { status: "approved", currency: "GBP" });
+    db.seed("fin_expense_reimbursements", [
+      {
+        id: "reimb-1",
+        club_id: CLUB,
+        expense_report_id: "expense_reports-1",
+        amount: 10,
+        currency: "GBP",
+        paid_on: "2026-02-02",
+        method: "bank_transfer",
+        reference: null,
+        recorded_by: null,
+        status: "recorded",
+        created_at: "2026-02-02T00:00:00.000Z",
+        updated_at: "2026-02-02T00:00:00.000Z",
+      },
+    ]);
+    const service = new ExpenseReportsService(db);
+
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", "expense_reports-1", {
+          currency: "EUR",
+        }),
+      (error: unknown) => error instanceof HttpError,
     );
   });
 });

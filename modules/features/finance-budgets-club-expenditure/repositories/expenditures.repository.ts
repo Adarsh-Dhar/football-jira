@@ -9,6 +9,7 @@ export interface ExpendituresRow {
   incurred_on: string | null;
   matchweek_ref: string | null;
   budget_id: string | null;
+  budget_line_id: string | null;
   created_at: string | Date;
   updated_at: string | Date;
 }
@@ -36,6 +37,7 @@ export function toExpenditures(row: ExpendituresRow) {
     incurredOn: row.incurred_on ?? undefined,
     matchweekRef: row.matchweek_ref ?? undefined,
     budgetId: row.budget_id ?? undefined,
+    budgetLineId: row.budget_line_id ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -53,11 +55,12 @@ export class ExpendituresRepository {
     incurredOn?: string;
     matchweekRef?: string;
     budgetId?: string;
+    budgetLineId?: string;
   }): Promise<ExpendituresRow> {
     const result = await this.db.query<ExpendituresRow>(
       `INSERT INTO fin_expenditures
-         (club_id, category, amount, incurred_on, matchweek_ref, budget_id)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (club_id, category, amount, incurred_on, matchweek_ref, budget_id, budget_line_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [
         input.clubId,
@@ -66,6 +69,7 @@ export class ExpendituresRepository {
         input.incurredOn,
         input.matchweekRef,
         input.budgetId,
+        input.budgetLineId,
       ],
     );
 
@@ -130,6 +134,7 @@ export class ExpendituresRepository {
       incurredOn?: string;
       matchweekRef?: string;
       budgetId?: string;
+      budgetLineId?: string | null;
     },
   ): Promise<ExpendituresRow | null> {
     const sets: string[] = [];
@@ -154,6 +159,9 @@ export class ExpendituresRepository {
     }
     if (fields.budgetId !== undefined) {
       push("budget_id", fields.budgetId);
+    }
+    if (fields.budgetLineId !== undefined) {
+      push("budget_line_id", fields.budgetLineId);
     }
 
     if (sets.length === 0) {

@@ -7,6 +7,7 @@ export interface ExpenseReportsRow {
   submitter_id: string;
   title: string;
   total: number | null;
+  currency: string | null;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -34,6 +35,7 @@ export function toExpenseReports(row: ExpenseReportsRow) {
     submitterId: row.submitter_id ?? undefined,
     title: row.title ?? undefined,
     total: row.total == null ? undefined : Number(row.total),
+    currency: row.currency ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -50,17 +52,19 @@ export class ExpenseReportsRepository {
     submitterId: string;
     title: string;
     total?: number;
+    currency?: string;
   }): Promise<ExpenseReportsRow> {
     const result = await this.db.query<ExpenseReportsRow>(
       `INSERT INTO fin_expense_reports
-         (club_id, submitter_id, title, total)
-       VALUES ($1, $2, $3, $4)
+         (club_id, submitter_id, title, total, currency)
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
       [
         input.clubId,
         input.submitterId,
         input.title,
         input.total,
+        input.currency,
       ],
     );
 
@@ -140,6 +144,7 @@ export class ExpenseReportsRepository {
       submitterId?: string;
       title?: string;
       total?: number;
+      currency?: string;
       status?: string;
     },
   ): Promise<ExpenseReportsRow | null> {
@@ -159,6 +164,9 @@ export class ExpenseReportsRepository {
     }
     if (fields.total !== undefined) {
       push("total", fields.total);
+    }
+    if (fields.currency !== undefined) {
+      push("currency", fields.currency);
     }
     if (fields.status !== undefined) {
       push("status", fields.status);

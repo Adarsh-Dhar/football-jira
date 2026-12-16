@@ -411,6 +411,36 @@ export class FakeSqlClient implements SqlClient {
       );
     }
 
+    // Budget-line spend rollup emitted by
+    // BudgetLinesRepository.spentTotalsByLine:
+    // SELECT budget_line_id, COALESCE(SUM(amount), 0)::text AS total
+    // FROM fin_expenditures WHERE club_id = $1 AND
+    // budget_line_id = ANY($2::uuid[]) GROUP BY budget_line_id
+    const lineSpendMatch = sql.match(
+      /^SELECT\s+budget_line_id,\s+COALESCE\(SUM\(amount\), 0\)::text AS total\s+FROM fin_expenditures\s+WHERE club_id = \$(\d+)\s+AND budget_line_id = ANY\(\$(\d+)::uuid\[\]\)\s+GROUP BY budget_line_id$/,
+    );
+    if (lineSpendMatch) {
+      const clubId = params[Number(lineSpendMatch[1]) - 1];
+      const ids = (params[Number(lineSpendMatch[2]) - 1] ?? []) as string[];
+      const totals = new Map<string, number>();
+      for (const e of this.tables.fin_expenditures) {
+        if (
+          e.club_id !== clubId ||
+          !ids.includes(String(e.budget_line_id))
+        ) {
+          continue;
+        }
+        const key = String(e.budget_line_id);
+        totals.set(key, (totals.get(key) ?? 0) + Number(e.amount ?? 0));
+      }
+      return this.ok(
+        [...totals.entries()].map(([budget_line_id, total]) => ({
+          budget_line_id,
+          total: String(total),
+        })),
+      );
+    }
+
     // Reimbursement history: SELECT * FROM fin_expense_reimbursements
     // WHERE club_id = $1 AND expense_report_id = $2 AND status = 'recorded'
     // ORDER BY ... LIMIT $3 OFFSET $4

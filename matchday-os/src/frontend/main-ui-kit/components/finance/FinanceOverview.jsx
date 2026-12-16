@@ -123,6 +123,10 @@ export function BudgetPerformance({ budgets, lines }) {
           (t, l) => t + (Number(l.spentAmount) || 0),
           0,
         );
+        const budgetSpent = Number(budget.spentAmount) || 0;
+        // Expenditure linked to the budget but not to any line is
+        // reported separately so line totals stay meaningful.
+        const unallocatedSpend = Math.max(budgetSpent - lineSpent, 0);
         const pct =
           (Number(budget.amount) || 0) > 0
             ? Math.min(100, ((Number(budget.spentAmount) || 0) / Number(budget.amount)) * 100)
@@ -143,6 +147,9 @@ export function BudgetPerformance({ budgets, lines }) {
               <Text size="small" color="color.text.subtle">
                 {budgetLines.length} line{budgetLines.length === 1 ? "" : "s"} · planned{" "}
                 {money(linePlanned, budget.currency)} · spent {money(lineSpent, budget.currency)}
+                {unallocatedSpend > 0
+                  ? ` · unallocated ${money(unallocatedSpend, budget.currency)}`
+                  : ""}
               </Text>
             ) : null}
           </Stack>

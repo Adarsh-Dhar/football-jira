@@ -122,11 +122,22 @@ export class FakeSqlClient implements SqlClient {
     // Evidence-source queries select pre-computed `id`/`label`
     // pairs from cross-module tables the fake does not model.
     const evidenceMatch = sql.match(
-      /FROM (squad_players|academy_players|fixt_fixtures|ctr_contracts|ctr_transfers|fin_invoices|fin_budgets|shared_tasks|shared_approvals)\b/,
+      /FROM (squad_players|academy_players|fixt_fixtures|ctr_contracts|ctr_transfers|fin_invoices|fin_budgets|shared_tasks|shared_approvals|coach_sessions|perf_gps_imports|perf_metric_observations|recruit_targets|recruit_scouting_reports|tact_game_plans|tact_lineups)\b/,
     );
     if (evidenceMatch && sql.includes("AS label")) {
-      const rows = this.evidence[evidenceMatch[1]!] ?? [];
-      return { rows: rows.map((r) => ({ ...r })) as TRow[], rowCount: rows.length };
+      // Rows may carry a club_id to simulate records owned by a
+      // different club; the real SQL filters on club_id = $1.
+      const clubId = params[0];
+      const rows = (this.evidence[evidenceMatch[1]!] ?? []).filter(
+        (r) => r.club_id === undefined || r.club_id === clubId,
+      );
+      return {
+        rows: rows.map((r) => {
+          const { club_id: _clubId, ...rest } = r;
+          return { ...rest };
+        }) as TRow[],
+        rowCount: rows.length,
+      };
     }
 
     const result = this.dispatch(sql, params);

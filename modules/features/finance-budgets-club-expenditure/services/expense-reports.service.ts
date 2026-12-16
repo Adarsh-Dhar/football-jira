@@ -4,6 +4,7 @@ import {
   ExpenseReportsRepository,
   toExpenseReports,
 } from "../repositories/expense-reports.repository.ts";
+import { ReimbursementsRepository } from "../repositories/reimbursements.repository.ts";
 import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
 import {
   expenseReportsNotFound,
@@ -34,13 +35,23 @@ export interface CreateExpenseReportsInput {
   submitterId: string;
   title: string;
   total?: number;
+  currency: string;
 }
 
 export interface UpdateExpenseReportsInput {
   submitterId?: string;
   title?: string;
   total?: number;
+  currency?: string;
   status?: string;
+}
+
+const CURRENCY_PATTERN = /^[A-Z]{3}$/;
+
+function assertValidCurrency(currency: string | undefined): void {
+  if (currency !== undefined && !CURRENCY_PATTERN.test(currency)) {
+    throw invalidInput(`Invalid currency code: ${currency}`);
+  }
 }
 
 
@@ -82,6 +93,10 @@ export class ExpenseReportsService {
     input: CreateExpenseReportsInput,
     correlationId?: string,
   ) {
+    if (!input.currency) {
+      throw invalidInput("Expense report currency is required");
+    }
+    assertValidCurrency(input.currency);
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new ExpenseReportsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -90,6 +105,7 @@ export class ExpenseReportsService {
         submitterId: input.submitterId,
         title: input.title,
         total: input.total,
+        currency: input.currency,
       });
 
       await outbox.append(
@@ -112,9 +128,26 @@ export class ExpenseReportsService {
     fields: UpdateExpenseReportsInput,
     correlationId?: string,
   ) {
+    assertValidCurrency(fields.currency);
     const existing = await this.repo.findById(clubId, expense_reportsId);
     if (!existing) {
       throw expenseReportsNotFound(expense_reportsId);
+    }
+
+    // Once reimbursements exist the currency is fixed - changing it
+    // would silently re-denominate recorded payments.
+    if (
+      fields.currency !== undefined &&
+      fields.currency !== existing.currency
+    ) {
+      const recorded = await new ReimbursementsRepository(
+        this.db,
+      ).recordedCount(clubId, expense_reportsId);
+      if (recorded > 0) {
+        throw invalidInput(
+          "Expense report currency cannot be changed after reimbursements have been recorded",
+        );
+      }
     }
 
     if (fields.status !== undefined) {
@@ -133,6 +166,17 @@ export class ExpenseReportsService {
           to: fields.status,
         });
       }
+      // A report cannot move past draft without a currency -
+      // reimbursements would have nothing to denominate in.
+      const effectiveCurrency = fields.currency ?? existing.currency;
+      if (
+        ["submitted", "approved", "reimbursed"].includes(fields.status) &&
+        !effectiveCurrency
+      ) {
+        throw invalidInput(
+          "Expense report currency must be assigned before submission",
+        );
+      }
     }
 
 
@@ -144,6 +188,7 @@ export class ExpenseReportsService {
         submitterId: fields.submitterId,
         title: fields.title,
         total: fields.total,
+        currency: fields.currency,
         status: fields.status,
       });
       if (!row) {
@@ -247,6 +292,11 @@ export class ExpenseReportsService {
         from: existing.status,
         to: targetStatus,
       });
+    }
+    if (["approved", "reimbursed"].includes(targetStatus) && !existing.currency) {
+      throw invalidInput(
+        "Expense report currency must be assigned before approval",
+      );
     }
 
     const updated = await withTransaction(this.db, async (tx) => {

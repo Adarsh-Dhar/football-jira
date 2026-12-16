@@ -15,5 +15,7 @@ import { migration as m13 } from "./013_create_fin_payments.ts";
 import { migration as m14 } from "./014_add_currency_to_fin_invoices.ts";
 import { migration as m15 } from "./015_add_fin_report_data.ts";
 import { migration as m16 } from "./016_create_fin_expense_reimbursements.ts";
+import { migration as m17 } from "./017_add_currency_to_fin_expense_reports.ts";
+import { migration as m18 } from "./018_add_budget_line_to_fin_expenditures.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m12, m13, m14, m15, m16];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m12, m13, m14, m15, m16, m17, m18];

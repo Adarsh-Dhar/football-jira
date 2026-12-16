@@ -126,6 +126,81 @@ const EVIDENCE_SOURCES: EvidenceSource[] = [
           WHERE club_id = $1
           ORDER BY created_at DESC LIMIT 50`,
   },
+  {
+    type: "training_session",
+    sql: `SELECT id::text AS id,
+                 title || ' (' || session_date::text ||
+                 ', ' || status || ')' AS label
+          FROM coach_sessions
+          WHERE club_id = $1
+          ORDER BY session_date DESC
+          LIMIT 30`,
+  },
+  {
+    type: "gps_import",
+    sql: `SELECT id::text AS id,
+                 source || ' ' ||
+                 COALESCE(session_ref, 'session') ||
+                 ' (' || status || ', ' ||
+                 rows_imported::text || ' rows)' AS label
+          FROM perf_gps_imports
+          WHERE club_id = $1
+          ORDER BY created_at DESC
+          LIMIT 30`,
+  },
+  {
+    type: "performance_metric",
+    sql: `SELECT id::text AS id,
+                 metric_key || ' ' ||
+                 metric_value::text ||
+                 COALESCE(' ' || metric_unit, '') ||
+                 ' (' || session_date::text || ')' AS label
+          FROM perf_metric_observations
+          WHERE club_id = $1
+          ORDER BY session_date DESC
+          LIMIT 30`,
+  },
+  {
+    type: "recruit_target",
+    sql: `SELECT id::text AS id,
+                 title || ' (' ||
+                 COALESCE(position, 'unknown') ||
+                 ', ' || status || ')' AS label
+          FROM recruit_targets
+          WHERE club_id = $1
+          ORDER BY created_at DESC
+          LIMIT 30`,
+  },
+  {
+    type: "scouting_report",
+    sql: `SELECT id::text AS id,
+                 title || ' (' || status || ')' AS label
+          FROM recruit_scouting_reports
+          WHERE club_id = $1
+          ORDER BY created_at DESC
+          LIMIT 30`,
+  },
+  {
+    type: "tactical_plan",
+    sql: `SELECT id::text AS id,
+                 title || ' ' ||
+                 COALESCE(formation, '') ||
+                 ' (' || status || ')' AS label
+          FROM tact_game_plans
+          WHERE club_id = $1
+          ORDER BY created_at DESC
+          LIMIT 30`,
+  },
+  {
+    type: "tactical_lineup",
+    sql: `SELECT id::text AS id,
+                 'Game plan ' || game_plan_id::text ||
+                 ' (' || status || ')' AS label
+          FROM tact_lineups
+          WHERE club_id = $1
+          ORDER BY created_at DESC
+          LIMIT 30`,
+  },
 ];
 
 function key(type: string, id: string): string {

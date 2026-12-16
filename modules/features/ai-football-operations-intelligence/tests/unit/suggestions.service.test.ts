@@ -256,6 +256,136 @@ describe("SuggestionsService", () => {
       else process.env.GEMINI_API_KEY = previousKey;
     }
   });
+
+  /**
+   * Run SuggestionsService.generate with a stubbed Gemini response
+   * containing the supplied recommendations.
+   */
+  async function generateWithRefs(
+    db: FakeSqlClient,
+    recommendations: Record<string, unknown>[],
+  ) {
+    const service = new SuggestionsService(db);
+    const previousKey = process.env.GEMINI_API_KEY;
+    const previousFetch = globalThis.fetch;
+    process.env.GEMINI_API_KEY = "test-key";
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: JSON.stringify(recommendations) }],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )) as typeof fetch;
+    try {
+      return await service.generate(CLUB, "user-1", { count: 5 });
+    } finally {
+      globalThis.fetch = previousFetch;
+      if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = previousKey;
+    }
+  }
+
+  it("verifies evidence from training, GPS, performance, recruitment and tactical records", async () => {
+    const db = new FakeSqlClient();
+    db.seedEvidence("coach_sessions", [
+      { id: "ts-1", label: "Tactical session (2026-02-01, completed)" },
+    ]);
+    db.seedEvidence("perf_gps_imports", [
+      { id: "gps-1", label: "polar session-1 (imported, 42 rows)" },
+    ]);
+    db.seedEvidence("perf_metric_observations", [
+      { id: "pm-1", label: "sprint_speed 28.4 km/h (2026-02-01)" },
+    ]);
+    db.seedEvidence("recruit_targets", [
+      { id: "rt-1", label: "First-team striker (ST, open)" },
+    ]);
+    db.seedEvidence("recruit_scouting_reports", [
+      { id: "sr-1", label: "Regional scouting (submitted)" },
+    ]);
+    db.seedEvidence("tact_game_plans", [
+      { id: "gp-1", label: "High press 4-3-3 (active)" },
+    ]);
+    db.seedEvidence("tact_lineups", [
+      { id: "lu-1", label: "Game plan gp-1 (confirmed)" },
+    ]);
+
+    const records = await generateWithRefs(db, [
+      {
+        title: "Conditioning review",
+        category: "performance",
+        explanation: "GPS load is rising.",
+        rationale: "Verified imports show the trend.",
+        supportingRefs: [
+          { type: "training_session", id: "ts-1" },
+          { type: "gps_import", id: "gps-1" },
+          { type: "performance_metric", id: "pm-1" },
+          { type: "recruit_target", id: "rt-1" },
+          { type: "scouting_report", id: "sr-1" },
+          { type: "tactical_plan", id: "gp-1" },
+          { type: "tactical_lineup", id: "lu-1" },
+          { type: "gps_import", id: "ghost", label: "HALLUCINATED" },
+        ],
+      },
+    ]);
+
+    assert.equal(records.length, 1);
+    const refs = records[0]!.supportingRefs!;
+    assert.equal(refs.length, 7);
+    for (const ref of refs) {
+      assert.equal(ref.verified, true);
+    }
+    assert.deepEqual(
+      refs.map((r) => `${r.type}:${r.id}`),
+      [
+        "training_session:ts-1",
+        "gps_import:gps-1",
+        "performance_metric:pm-1",
+        "recruit_target:rt-1",
+        "scouting_report:sr-1",
+        "tactical_plan:gp-1",
+        "tactical_lineup:lu-1",
+      ],
+    );
+    // The fabricated GPS id was dropped by verification.
+    assert.ok(!refs.some((r) => r.id === "ghost"));
+  });
+
+  it("does not verify evidence belonging to another club", async () => {
+    const db = new FakeSqlClient();
+    db.seedEvidence("coach_sessions", [
+      { id: "ts-own", label: "Own session", club_id: CLUB },
+      { id: "ts-other", label: "Other club session", club_id: "club-2" },
+    ]);
+
+    const records = await generateWithRefs(db, [
+      {
+        title: "Training load",
+        category: "performance",
+        explanation: "Review sessions.",
+        rationale: "Cite real sessions.",
+        supportingRefs: [
+          { type: "training_session", id: "ts-own" },
+          { type: "training_session", id: "ts-other" },
+        ],
+      },
+    ]);
+
+    assert.equal(records.length, 1);
+    assert.deepEqual(records[0]!.supportingRefs, [
+      {
+        type: "training_session",
+        id: "ts-own",
+        label: "Own session",
+        verified: true,
+      },
+    ]);
+  });
 });
 
 describe("parseGeneratedRecommendations", () => {

@@ -83,4 +83,33 @@ describe("finance-budgets-club-expenditure schema (real Postgres)", {
       assert.ok(result.rows[0].n >= 1, `${table} read-back failed`);
     }
   });
+
+  it("enforces the expense-report currency check constraint", async () => {
+    await assert.rejects(
+      t.owner.query(
+        `INSERT INTO fin_expense_reports (club_id, submitter_id, title, currency)
+         VALUES ('00000000-0000-4000-8000-000000000001'::uuid,
+                 '00000000-0000-4000-8000-000000000001'::uuid,
+                 'bad currency', 'gbp')`,
+      ),
+      /fin_expense_reports_currency_check/,
+    );
+
+    const ok = await t.owner.query(
+      `INSERT INTO fin_expense_reports (club_id, submitter_id, title, currency)
+       VALUES ('00000000-0000-4000-8000-000000000001'::uuid,
+               '00000000-0000-4000-8000-000000000001'::uuid,
+               'good currency', 'GBP')
+       RETURNING currency`,
+    );
+    assert.equal(ok.rows[0].currency, "GBP");
+  });
+
+  it("exposes budget_line_id on fin_expenditures", async () => {
+    const result = await t.owner.query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_name = 'fin_expenditures' AND column_name = 'budget_line_id'`,
+    );
+    assert.equal(result.rows.length, 1);
+  });
 });

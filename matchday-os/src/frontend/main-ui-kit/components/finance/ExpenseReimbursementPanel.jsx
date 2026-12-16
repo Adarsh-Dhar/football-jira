@@ -116,6 +116,7 @@ export default function ExpenseReimbursementPanel() {
           method: "POST",
           body: {
             amount: value,
+            currency: selected.currency,
             method,
             ...(reference.trim() ? { reference: reference.trim() } : {}),
             ...(paidOn ? { paidOn } : {}),
@@ -159,10 +160,12 @@ export default function ExpenseReimbursementPanel() {
                     <StatusBadge status={report.status} />
                   </Inline>
                   <Text size="small" color="color.text.subtle">
-                    {Number(report.total ?? 0).toLocaleString()} total ·{" "}
+                    {Number(report.total ?? 0).toLocaleString()}{" "}
+                    {report.currency ?? ""} total ·{" "}
                     {Number(report.amountReimbursed ?? 0).toLocaleString()}{" "}
-                    reimbursed · {outstandingOf(report).toLocaleString()}{" "}
-                    outstanding
+                    {report.currency ?? ""} reimbursed ·{" "}
+                    {outstandingOf(report).toLocaleString()}{" "}
+                    {report.currency ?? ""} outstanding
                   </Text>
                 </Stack>
                 <Inline space="space.100" alignBlock="center">
@@ -199,7 +202,7 @@ export default function ExpenseReimbursementPanel() {
                 <Text size="small" color="color.text.subtle">
                   Outstanding:{" "}
                   {Number(history.expenseReport?.outstandingAmount ?? 0).toLocaleString()}{" "}
-                  · Status:{" "}
+                  {history.expenseReport?.currency ?? selected.currency ?? ""} · Status:{" "}
                   {history.expenseReport?.reimbursementStatus ?? selected.status}
                 </Text>
                 {(history.reimbursements?.data ?? []).length === 0 ? (
@@ -239,7 +242,7 @@ export default function ExpenseReimbursementPanel() {
             <ModalBody>
               <Stack space="space.150">
                 <Text size="small" color="color.text.subtle">
-                  Outstanding:{" "}
+                  Currency: {selected?.currency ?? "unassigned"} · Outstanding:{" "}
                   {selected ? outstandingOf(selected).toLocaleString() : ""}
                 </Text>
                 <Field label="Amount">

@@ -113,6 +113,42 @@ export class BudgetLinesRepository {
     };
   }
 
+  /**
+   * Actual spend per budget line, summed from fin_expenditures
+   * rows linked via budget_line_id. Returns a map of
+   * budgetLineId -> total.
+   */
+  async spentTotalsByLine(
+    clubId: string,
+    budgetLineIds: string[],
+  ): Promise<Record<string, number>> {
+    if (budgetLineIds.length === 0) {
+      return {};
+    }
+
+    const result = await this.db.query<{
+      budget_line_id: string;
+      total: string | null;
+    }>(
+      `SELECT
+         budget_line_id,
+         COALESCE(SUM(amount), 0)::text AS total
+       FROM fin_expenditures
+       WHERE club_id = $1
+         AND budget_line_id = ANY($2::uuid[])
+       GROUP BY budget_line_id`,
+      [clubId, budgetLineIds],
+    );
+
+    const totals: Record<string, number> = {};
+
+    for (const row of result.rows) {
+      totals[row.budget_line_id] = Number(row.total ?? 0);
+    }
+
+    return totals;
+  }
+
   async update(
     clubId: string,
     budget_linesId: string,

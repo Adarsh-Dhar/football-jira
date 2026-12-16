@@ -17,6 +17,7 @@ function seedExpenseReport(
     submitter_id: null,
     title: "Match travel",
     total: 100,
+    currency: "GBP",
     status: "approved",
     created_at: "2026-02-01T00:00:00.000Z",
     updated_at: "2026-02-01T00:00:00.000Z",
@@ -120,5 +121,36 @@ describe("ReimbursementsService", () => {
     assert.equal(result.expenseReport.amountReimbursed, 40);
     assert.equal(result.expenseReport.outstandingAmount, 60);
     assert.equal(result.expenseReport.reimbursementStatus, "partially_reimbursed");
+    // The recorded reimbursement always carries the report currency.
+    assert.equal(result.reimbursements.data[0]!.currency, "GBP");
+  });
+
+  it("rejects a reimbursement in a different currency", async () => {
+    const db = new FakeSqlClient();
+    seedExpenseReport(db);
+    const service = new ReimbursementsService(db);
+
+    await assert.rejects(
+      () =>
+        service.record(CLUB, "user-1", "expense_reports-1", {
+          amount: 40,
+          method: "bank_transfer",
+          currency: "EUR",
+        }),
+      (error: unknown) => error instanceof HttpError,
+    );
+    assert.equal(db.tables.fin_expense_reimbursements.length, 0);
+  });
+
+  it("rejects reimbursement when the report has no currency", async () => {
+    const db = new FakeSqlClient();
+    seedExpenseReport(db, { currency: null });
+    const service = new ReimbursementsService(db);
+
+    await assert.rejects(
+      () => service.record(CLUB, "user-1", "expense_reports-1", INPUT),
+      (error: unknown) => error instanceof HttpError,
+    );
+    assert.equal(db.tables.fin_expense_reimbursements.length, 0);
   });
 });

@@ -4,6 +4,7 @@ import {
   ExpendituresRepository,
   toExpenditures,
 } from "../repositories/expenditures.repository.ts";
+import { BudgetLinesRepository } from "../repositories/budget-lines.repository.ts";
 import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
 import {
   expendituresNotFound,
@@ -28,6 +29,7 @@ export interface CreateExpendituresInput {
   incurredOn?: string;
   matchweekRef?: string;
   budgetId?: string;
+  budgetLineId?: string;
 }
 
 export interface UpdateExpendituresInput {
@@ -36,6 +38,7 @@ export interface UpdateExpendituresInput {
   incurredOn?: string;
   matchweekRef?: string;
   budgetId?: string;
+  budgetLineId?: string | null;
 }
 
 
@@ -75,14 +78,33 @@ export class ExpendituresService {
   ) {
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new ExpendituresRepository(tx);
+      const lines = new BudgetLinesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+
+      let budgetId = input.budgetId;
+      let budgetLineId: string | undefined;
+      if (input.budgetLineId) {
+        const line = await lines.findById(clubId, input.budgetLineId);
+        if (!line) {
+          throw invalidInput("Budget line not found for this club");
+        }
+        if (input.budgetId && input.budgetId !== line.budget_id) {
+          throw invalidInput(
+            "Budget line does not belong to the selected budget",
+          );
+        }
+        budgetId = line.budget_id;
+        budgetLineId = line.id;
+      }
+
       const row = await repo.create({
         clubId,
         category: input.category,
         amount: input.amount,
         incurredOn: input.incurredOn,
         matchweekRef: input.matchweekRef,
-        budgetId: input.budgetId,
+        budgetId,
+        budgetLineId,
       });
 
       await outbox.append(
@@ -114,14 +136,49 @@ export class ExpendituresService {
 
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new ExpendituresRepository(tx);
+      const lines = new BudgetLinesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+
+      let budgetId = fields.budgetId;
+      let budgetLineId = fields.budgetLineId;
+
+      if (typeof budgetLineId === "string") {
+        const line = await lines.findById(clubId, budgetLineId);
+        if (!line) {
+          throw invalidInput("Budget line not found for this club");
+        }
+        const effectiveBudget = budgetId ?? existing.budget_id;
+        if (effectiveBudget && effectiveBudget !== line.budget_id) {
+          throw invalidInput(
+            "Budget line does not belong to the selected budget",
+          );
+        }
+        budgetId = line.budget_id;
+        budgetLineId = line.id;
+      } else if (budgetLineId === undefined && budgetId !== undefined) {
+        // Budget is changing but the line assignment is untouched:
+        // the existing line must belong to the new budget.
+        if (existing.budget_line_id) {
+          const line = await lines.findById(
+            clubId,
+            existing.budget_line_id,
+          );
+          if (line && line.budget_id !== budgetId) {
+            throw invalidInput(
+              "Cannot move expenditure to a budget that does not contain its budget line",
+            );
+          }
+        }
+      }
+      // budgetLineId === null explicitly clears the allocation.
 
       const row = await repo.update(clubId, expendituresId, {
         category: fields.category,
         amount: fields.amount,
         incurredOn: fields.incurredOn,
         matchweekRef: fields.matchweekRef,
-        budgetId: fields.budgetId,
+        budgetId,
+        budgetLineId,
       });
       if (!row) {
         throw expendituresNotFound(expendituresId);

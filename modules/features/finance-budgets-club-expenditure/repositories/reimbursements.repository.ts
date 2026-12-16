@@ -127,6 +127,20 @@ export class ReimbursementsRepository {
     };
   }
 
+  /** Count of recorded (non-voided) reimbursements for a report. */
+  async recordedCount(
+    clubId: string,
+    expenseReportId: string,
+  ): Promise<number> {
+    const result = await this.db.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM fin_expense_reimbursements
+       WHERE club_id = $1 AND expense_report_id = $2
+         AND status = 'recorded'`,
+      [clubId, expenseReportId],
+    );
+    return Number(result.rows[0]?.count ?? 0);
+  }
+
   /**
    * Sum of recorded (non-voided) reimbursements for an expense
    * report. Authoritative source for the outstanding balance.

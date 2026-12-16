@@ -4,6 +4,7 @@ export const createSchema = z.strictObject({
   submitterId: z.uuid(),
   title: z.string().trim().min(1).max(200),
   total: z.number().nonnegative().optional(),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/),
 });
 export const updateSchema = createSchema.partial().extend({
   status: z.enum(["draft", "submitted", "approved", "reimbursed"]).optional(),

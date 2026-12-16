@@ -14,6 +14,11 @@ const BUDGET_ENTITY = {
   resource: "budgets",
   labelKey: "name",
 };
+const BUDGET_LINE_ENTITY = {
+  module: "finance-budgets-club-expenditure",
+  resource: "budget-lines",
+  labelKey: "category",
+};
 const SUPPLIER_ENTITY = {
   module: "finance-budgets-club-expenditure",
   resource: "suppliers",
@@ -216,6 +221,12 @@ export default function FinanceWorkspace() {
                   type: "entity",
                   entity: BUDGET_ENTITY,
                 },
+                {
+                  key: "budgetLineId",
+                  label: "Budget line",
+                  type: "entity",
+                  entity: BUDGET_LINE_ENTITY,
+                },
               ],
             },
           },
@@ -225,6 +236,7 @@ export default function FinanceWorkspace() {
             fields: [
               { key: "title", label: "Report" },
               { key: "total", label: "Total" },
+              { key: "currency", label: "Currency" },
             ],
             create: {
               label: "New expense report",
@@ -232,6 +244,7 @@ export default function FinanceWorkspace() {
                 { key: "title", label: "Title", required: true },
                 { key: "submitterId", label: "Submitter ID", required: true },
                 { key: "total", label: "Total", type: "number" },
+                { key: "currency", label: "Currency", required: true, placeholder: "GBP" },
               ],
             },
             actions: [
