@@ -82,6 +82,9 @@ export function eventNameMatches(
   eventName: string,
   pattern: string,
 ): boolean {
+  if (pattern === "*") {
+    return true;
+  }
   if (pattern.endsWith(".*")) {
     return eventName.startsWith(pattern.slice(0, -1));
   }

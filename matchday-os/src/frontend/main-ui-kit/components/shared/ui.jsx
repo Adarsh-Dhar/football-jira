@@ -32,8 +32,9 @@ const softPanelStyles = xcss({
  * useApiList loads a paginated collection endpoint once (and on
  * demand) and returns { items, loading, error, reload }.
  */
-export function useApiList(path, { enabled = true, pageSize = 100 } = {}) {
+export function useApiList(path, { enabled = true, pageSize = 100, page = 1 } = {}) {
   const [items, setItems] = useState([]);
+  const [meta, setMeta] = useState({ total: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [token, setToken] = useState(0);
@@ -44,10 +45,14 @@ export function useApiList(path, { enabled = true, pageSize = 100 } = {}) {
     setLoading(true);
     setError("");
     const separator = path.includes("?") ? "&" : "?";
-    apiRequest(`${path}${separator}limit=${pageSize}&pageSize=${pageSize}`)
+    apiRequest(
+      `${path}${separator}limit=${pageSize}&pageSize=${pageSize}&page=${page}`,
+    )
       .then((payload) => {
         if (cancelled) return;
-        setItems(extractCollection(payload).items);
+        const collection = extractCollection(payload);
+        setItems(collection.items);
+        setMeta(collection.meta || { total: collection.items.length });
       })
       .catch((err) => {
         if (!cancelled) {
@@ -61,10 +66,10 @@ export function useApiList(path, { enabled = true, pageSize = 100 } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [path, enabled, pageSize, token]);
+  }, [path, enabled, pageSize, page, token]);
 
   const reload = useCallback(() => setToken((t) => t + 1), []);
-  return { items, loading, error, reload };
+  return { items, meta, loading, error, reload };
 }
 
 /** Small labelled field used across the dedicated screens. */

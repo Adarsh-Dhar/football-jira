@@ -18,6 +18,7 @@ import { migration as m017 } from "./017_shared_event_outbox.ts";
 import { migration as m018 } from "./018_shared_tasks_overdue_escalation.ts";
 import { migration as m019 } from "./019_shared_document_family.ts";
 import { migration as m020 } from "./020_shared_approval_policies.ts";
+import { migration as m021 } from "./021_shared_notification_delivery.ts";
 
 export const migrations = [
   m001,
@@ -40,4 +41,5 @@ export const migrations = [
   m018,
   m019,
   m020,
+  m021,
 ];

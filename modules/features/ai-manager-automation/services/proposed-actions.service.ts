@@ -5,6 +5,7 @@ import {
   toProposedActions,
 } from "../repositories/proposed-actions.repository.ts";
 import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
+import { executeRunAction } from "./rule-engine.ts";
 import {
   proposedActionsNotFound,
   proposedActionsInvalidTransition,
@@ -264,6 +265,24 @@ export class ProposedActionsService {
       );
       return row;
     });
+
+    // An approved automation action executes its allowlisted handler
+    // now. Failures land on the workflow run rather than throwing,
+    // so the approval itself still stands.
+    if (targetStatus === "approved" && updated.run_id && updated.action_type) {
+      const payload = (updated.payload ?? {}) as {
+        action?: { type?: string; params?: Record<string, unknown> };
+        eventName?: string;
+      };
+      await executeRunAction({
+        db: this.db,
+        clubId,
+        runId: updated.run_id,
+        actionType: payload.action?.type ?? updated.action_type ?? undefined,
+        params: payload.action?.params,
+        refs: { eventName: payload.eventName },
+      });
+    }
 
     return toProposedActions(updated);
   }

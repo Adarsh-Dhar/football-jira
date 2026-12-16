@@ -10,6 +10,7 @@ import {
   generateGeminiText,
   isGeminiConfigured,
 } from "../integrations/gemini.ts";
+import { buildClubContext } from "./club-context.ts";
 import {
   queriesNotFound,
   queriesInvalidTransition,
@@ -88,18 +89,29 @@ export class QueriesService {
     correlationId?: string,
   ) {
     // Answer generation runs outside the DB transaction: it is an
-    // external HTTP call and must not hold row locks.
+    // external HTTP call and must not hold row locks. The prompt is
+    // grounded in club operational context (squad counts, fixtures,
+    // finance totals, workload, injury counts) - never medical,
+    // welfare or personal detail.
     let answer = input.answer;
     let status: string | undefined;
-    if (!answer && input.question && isGeminiConfigured()) {
-      try {
-        answer = await generateGeminiText(input.question);
-        status = "answered";
-      } catch (error) {
-        throw new HttpError(502, "AI provider request failed", {
-          code: "ai_provider_error",
-          cause: error,
-        });
+    if (!answer && input.question) {
+      if (!isGeminiConfigured()) {
+        answer =
+          "The AI provider is not configured on this deployment " +
+          "(GEMINI_API_KEY is missing), so the question was recorded " +
+          "but could not be answered automatically.";
+      } else {
+        try {
+          const context = await buildClubContext(this.db, clubId);
+          answer = await generateGeminiText(input.question, context);
+          status = "answered";
+        } catch (error) {
+          throw new HttpError(502, "AI provider request failed", {
+            code: "ai_provider_error",
+            cause: error,
+          });
+        }
       }
     }
 

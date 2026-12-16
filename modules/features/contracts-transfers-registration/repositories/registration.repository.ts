@@ -6,6 +6,7 @@ export interface RegistrationRow {
   club_id: string;
   title: string;
   player_id: string | null;
+  player_name?: string | null;
   competition: string | null;
   due_on: string | null;
   status: string;
@@ -38,6 +39,7 @@ export function toRegistration(row: RegistrationRow) {
     clubId: row.club_id,
     title: row.title,
     playerId: optIso(row.player_id),
+    playerName: row.player_name ?? undefined,
     competition: optIso(row.competition),
     dueOn: optIso(row.due_on),
     status: row.status,
@@ -84,8 +86,11 @@ export class RegistrationRepository {
     registrationId: string,
   ): Promise<RegistrationRow | null> {
     const result = await this.db.query<RegistrationRow>(
-      `SELECT * FROM ctr_registrations
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM ctr_registrations r
+       LEFT JOIN squad_players p
+         ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, registrationId],
     );
     return result.rows[0] ?? null;
@@ -108,7 +113,10 @@ export class RegistrationRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<RegistrationRow>(
-        `SELECT r.* FROM ctr_registrations r
+        `SELECT r.*, p.full_name AS player_name
+         FROM ctr_registrations r
+         LEFT JOIN squad_players p
+           ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

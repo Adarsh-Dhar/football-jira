@@ -6,6 +6,7 @@ export interface ContractRow {
   club_id: string;
   title: string;
   player_id: string | null;
+  player_name?: string | null;
   starts_on: string | null;
   expires_on: string | null;
   document_key: string | null;
@@ -39,6 +40,7 @@ export function toContract(row: ContractRow) {
     clubId: row.club_id,
     title: row.title,
     playerId: optIso(row.player_id),
+    playerName: row.player_name ?? undefined,
     startsOn: optIso(row.starts_on),
     expiresOn: optIso(row.expires_on),
     documentKey: optIso(row.document_key),
@@ -88,8 +90,11 @@ export class ContractRepository {
     contractId: string,
   ): Promise<ContractRow | null> {
     const result = await this.db.query<ContractRow>(
-      `SELECT * FROM ctr_contracts
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM ctr_contracts r
+       LEFT JOIN squad_players p
+         ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, contractId],
     );
     return result.rows[0] ?? null;
@@ -112,7 +117,10 @@ export class ContractRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ContractRow>(
-        `SELECT r.* FROM ctr_contracts r
+        `SELECT r.*, p.full_name AS player_name
+         FROM ctr_contracts r
+         LEFT JOIN squad_players p
+           ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

@@ -6,6 +6,7 @@ export interface LoanRow {
   club_id: string;
   title: string;
   player_id: string | null;
+  player_name?: string | null;
   other_club: string | null;
   starts_on: string | null;
   ends_on: string | null;
@@ -39,6 +40,7 @@ export function toLoan(row: LoanRow) {
     clubId: row.club_id,
     title: row.title,
     playerId: optIso(row.player_id),
+    playerName: row.player_name ?? undefined,
     otherClub: optIso(row.other_club),
     startsOn: optIso(row.starts_on),
     endsOn: optIso(row.ends_on),
@@ -88,8 +90,11 @@ export class LoanRepository {
     loanId: string,
   ): Promise<LoanRow | null> {
     const result = await this.db.query<LoanRow>(
-      `SELECT * FROM ctr_loans
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM ctr_loans r
+       LEFT JOIN squad_players p
+         ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, loanId],
     );
     return result.rows[0] ?? null;
@@ -112,7 +117,10 @@ export class LoanRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<LoanRow>(
-        `SELECT r.* FROM ctr_loans r
+        `SELECT r.*, p.full_name AS player_name
+         FROM ctr_loans r
+         LEFT JOIN squad_players p
+           ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

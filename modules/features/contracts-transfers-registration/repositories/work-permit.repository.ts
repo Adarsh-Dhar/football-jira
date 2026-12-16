@@ -6,6 +6,7 @@ export interface WorkPermitRow {
   club_id: string;
   title: string;
   player_id: string | null;
+  player_name?: string | null;
   permit_type: string | null;
   expires_on: string | null;
   status: string;
@@ -38,6 +39,7 @@ export function toWorkPermit(row: WorkPermitRow) {
     clubId: row.club_id,
     title: row.title,
     playerId: optIso(row.player_id),
+    playerName: row.player_name ?? undefined,
     permitType: optIso(row.permit_type),
     expiresOn: optIso(row.expires_on),
     status: row.status,
@@ -84,8 +86,11 @@ export class WorkPermitRepository {
     workPermitId: string,
   ): Promise<WorkPermitRow | null> {
     const result = await this.db.query<WorkPermitRow>(
-      `SELECT * FROM ctr_work_permits
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM ctr_work_permits r
+       LEFT JOIN squad_players p
+         ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, workPermitId],
     );
     return result.rows[0] ?? null;
@@ -108,7 +113,10 @@ export class WorkPermitRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<WorkPermitRow>(
-        `SELECT r.* FROM ctr_work_permits r
+        `SELECT r.*, p.full_name AS player_name
+         FROM ctr_work_permits r
+         LEFT JOIN squad_players p
+           ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

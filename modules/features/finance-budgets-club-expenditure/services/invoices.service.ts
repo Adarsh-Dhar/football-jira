@@ -133,6 +133,14 @@ export class InvoicesService {
     }
 
     if (fields.status !== undefined) {
+      // 'paid' and 'partially_paid' are payment-ledger states: they may
+      // only be reached by recording real payments through
+      // POST /invoices/:id/payments, never by a generic status update.
+      if (fields.status === "paid" || fields.status === "partially_paid") {
+        throw invalidInput(
+          `Invoice status '${fields.status}' is managed by the payment ledger; record a payment instead`,
+        );
+      }
       if (!INVOICES_STATUSES.includes(fields.status as never)) {
         throw invalidInput(`Unknown invoices status: ${fields.status}`);
       }

@@ -7,9 +7,10 @@ const RISK = "/modules/security-safety-risk-management";
 
 /**
  * GovernanceWorkspace: policies, declarations, investigations,
- * audits and risk registers. Whistleblowing and safeguarding
- * material stays behind restricted permissions; investigations
- * move only through explicit status transitions.
+ * audits and risk registers. Policy approvals go through the
+ * dedicated approve/reject endpoints so the shared approval is
+ * resolved; whistleblowing and safeguarding material stays behind
+ * restricted permissions.
  */
 export default function GovernanceWorkspace() {
   return (
@@ -26,7 +27,20 @@ export default function GovernanceWorkspace() {
             { key: "effectiveOn", label: "Effective" },
           ],
           actions: [
-            { label: "Activate", status: "active", primary: true, when: ["draft", "approved", "final"] },
+            {
+              label: "Approve",
+              method: "POST",
+              endpoint: "approve",
+              primary: true,
+              when: ["draft"],
+            },
+            {
+              label: "Reject",
+              method: "POST",
+              endpoint: "reject",
+              danger: true,
+              when: ["draft"],
+            },
             { label: "Retire", status: "retired", when: ["active"] },
           ],
         },
@@ -38,7 +52,7 @@ export default function GovernanceWorkspace() {
             { key: "declarationType", label: "Type" },
           ],
           actions: [
-            { label: "Review", status: "under_review", primary: true, when: ["submitted", "disclosed"] },
+            { label: "Review", status: "under_review", primary: true, when: ["submitted"] },
             { label: "Clear", status: "cleared", when: ["under_review"] },
             { label: "Escalate", status: "escalated", when: ["under_review", "submitted"] },
           ],
@@ -51,8 +65,8 @@ export default function GovernanceWorkspace() {
             { key: "openedAt", label: "Opened" },
           ],
           actions: [
-            { label: "Investigate", status: "investigating", primary: true, when: ["reported", "open", "triaged"] },
-            { label: "Close", status: "closed", when: ["investigating", "in_progress"] },
+            { label: "Investigate", status: "in_progress", primary: true, when: ["open"] },
+            { label: "Close", status: "closed", when: ["in_progress", "open"] },
           ],
         },
         {
@@ -64,7 +78,7 @@ export default function GovernanceWorkspace() {
             { key: "scheduledAt", label: "Scheduled" },
           ],
           actions: [
-            { label: "Start", status: "in_progress", primary: true, when: ["planned", "scheduled", "open"] },
+            { label: "Start", status: "in_progress", primary: true, when: ["planned"] },
             { label: "Complete", status: "complete", when: ["in_progress"] },
           ],
         },
@@ -77,8 +91,8 @@ export default function GovernanceWorkspace() {
             { key: ["likelihood", "impact"], label: "L×I" },
           ],
           actions: [
-            { label: "Mitigate", status: "mitigated", primary: true, when: ["open", "reported"] },
-            { label: "Close", status: "closed", when: ["mitigated"] },
+            { label: "Mitigate", status: "mitigated", primary: true, when: ["open"] },
+            { label: "Close", status: "closed", when: ["mitigated", "open"] },
           ],
         },
         {
@@ -89,7 +103,7 @@ export default function GovernanceWorkspace() {
             { key: "reportDate", label: "Date" },
           ],
           actions: [
-            { label: "Approve", status: "approved", primary: true, when: ["draft", "submitted", "pending"] },
+            { label: "Finalise", status: "final", primary: true, when: ["draft"] },
           ],
         },
       ]}

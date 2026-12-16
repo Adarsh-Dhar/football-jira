@@ -7,10 +7,12 @@ const SEASON = "/modules/season-planning-long-term-strategy";
 
 /**
  * IntelligenceWorkspace: AI briefings, suggestions and - most
- * importantly - proposed automation actions. Every proposed action
- * stays pending until a human explicitly approves or rejects it;
- * nothing here executes financial, contractual, medical or
- * disciplinary changes on its own.
+ * importantly - proposed automation actions. Suggestions,
+ * proposed actions, automation rules and season objectives are
+ * decided through their dedicated approve/reject/accept endpoints
+ * so approvals resolve and any permitted execution runs; nothing
+ * here executes financial, contractual, medical or disciplinary
+ * changes on its own.
  */
 export default function IntelligenceWorkspace() {
   return (
@@ -19,14 +21,38 @@ export default function IntelligenceWorkspace() {
       subtitle="AI briefings, recommendations and human-approved automation."
       queues={[
         {
+          title: "Ask AI",
+          subtitle: "Questions are answered with club operational context.",
+          path: `${AI}/queries`,
+          fields: [
+            { key: "question", label: "Question" },
+            { key: "answer", label: "Answer" },
+          ],
+          create: {
+            label: "Ask a question",
+            fields: [
+              { key: "title", label: "Title", required: true },
+              { key: "question", label: "Question", type: "textarea", required: true },
+            ],
+          },
+        },
+        {
           title: "AI briefings",
           path: `${AI}/briefings`,
           fields: [
             { key: "title", label: "Briefing" },
-            { key: "briefingDate", label: "Date" },
+            { key: "periodOn", label: "Period" },
           ],
+          create: {
+            label: "Generate briefing",
+            fields: [
+              { key: "title", label: "Title", required: true },
+              { key: "periodOn", label: "Period", type: "date" },
+            ],
+            body: (values) => ({ ...values, generate: true }),
+          },
           actions: [
-            { label: "Mark ready", status: "ready", primary: true, when: ["requested", "draft", "pending"] },
+            { label: "Mark ready", status: "ready", primary: true, when: ["requested"] },
           ],
         },
         {
@@ -37,8 +63,20 @@ export default function IntelligenceWorkspace() {
             { key: "category", label: "Category" },
           ],
           actions: [
-            { label: "Accept", status: "accepted", primary: true, when: ["proposed", "received", "new"] },
-            { label: "Reject", status: "rejected", when: ["proposed", "received", "new"] },
+            {
+              label: "Accept",
+              method: "POST",
+              endpoint: "accept",
+              primary: true,
+              when: ["proposed"],
+            },
+            {
+              label: "Reject",
+              method: "POST",
+              endpoint: "reject",
+              danger: true,
+              when: ["proposed"],
+            },
           ],
         },
         {
@@ -50,21 +88,68 @@ export default function IntelligenceWorkspace() {
             { key: "actionType", label: "Type" },
           ],
           actions: [
-            { label: "Approve", status: "approved", primary: true, when: ["proposed", "awaiting_approval", "pending"] },
-            { label: "Reject", status: "rejected", when: ["proposed", "awaiting_approval", "pending"] },
+            {
+              label: "Approve",
+              method: "POST",
+              endpoint: "approve",
+              primary: true,
+              when: ["proposed"],
+            },
+            {
+              label: "Reject",
+              method: "POST",
+              endpoint: "reject",
+              danger: true,
+              when: ["proposed"],
+            },
           ],
         },
         {
           title: "Automation rules",
+          subtitle: "Enabled rules evaluate every domain event; sensitive actions wait for approval.",
           path: `${AUTO}/automation-rules`,
           fields: [
-            { key: "name", label: "Rule" },
-            { key: "triggerType", label: "Trigger" },
+            { key: "title", label: "Rule" },
+            { key: "triggerEvent", label: "Trigger" },
           ],
+          create: {
+            label: "New rule",
+            fields: [
+              { key: "title", label: "Title", required: true },
+              {
+                key: "triggerEvent",
+                label: "Trigger event",
+                placeholder: "e.g. fin.invoice.paid or squad.*",
+              },
+              {
+                key: "definition",
+                label: "Definition (JSON)",
+                type: "textarea",
+                placeholder:
+                  '{"conditions":{"status":"paid"},"action":{"type":"send_notification","params":{"title":"Invoice paid"}}}',
+              },
+            ],
+          },
           actions: [
-            { label: "Approve", status: "approved", primary: true, when: ["draft", "proposed", "pending"] },
+            {
+              label: "Approve",
+              method: "POST",
+              endpoint: "approve",
+              primary: true,
+              when: ["draft"],
+            },
             { label: "Enable", status: "enabled", when: ["approved"] },
-            { label: "Disable", status: "disabled", when: ["enabled", "active"] },
+            { label: "Disable", status: "disabled", danger: true, when: ["enabled"] },
+          ],
+        },
+        {
+          title: "Automation runs",
+          subtitle: "Execution history for triggered rules.",
+          path: `${AUTO}/workflow-runs`,
+          fields: [
+            { key: "title", label: "Run" },
+            { key: "attempts", label: "Attempts" },
+            { key: "lastError", label: "Last error" },
           ],
         },
         {
@@ -76,8 +161,14 @@ export default function IntelligenceWorkspace() {
             { key: "targetDate", label: "Target" },
           ],
           actions: [
-            { label: "Approve", status: "approved", primary: true, when: ["proposed", "draft", "pending"] },
-            { label: "Activate", status: "active", when: ["approved"] },
+            {
+              label: "Approve",
+              method: "POST",
+              endpoint: "approve",
+              primary: true,
+              when: ["draft"],
+            },
+            { label: "Mark achieved", status: "achieved", when: ["approved"] },
           ],
         },
       ]}

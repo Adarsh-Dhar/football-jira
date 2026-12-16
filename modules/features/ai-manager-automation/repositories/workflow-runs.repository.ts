@@ -10,6 +10,10 @@ export interface WorkflowRunsRow {
   started_at: string | null;
   finished_at: string | null;
   status: string;
+  dedupe_key?: string | null;
+  attempts?: number;
+  last_error?: string | null;
+  result?: unknown;
   created_at: string | Date;
   updated_at: string | Date;
 }
@@ -39,6 +43,10 @@ export function toWorkflowRuns(row: WorkflowRunsRow) {
     startedAt: iso(row.started_at) ?? undefined,
     finishedAt: iso(row.finished_at) ?? undefined,
     status: row.status,
+    dedupeKey: row.dedupe_key ?? undefined,
+    attempts: row.attempts ?? undefined,
+    lastError: row.last_error ?? undefined,
+    result: row.result ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -56,11 +64,13 @@ export class WorkflowRunsRepository {
     subjectId?: string;
     startedAt?: string;
     finishedAt?: string;
+    dedupeKey?: string;
   }): Promise<WorkflowRunsRow> {
     const result = await this.db.query<WorkflowRunsRow>(
       `INSERT INTO autom_workflow_runs
-         (club_id, title, rule_id, subject_id, started_at, finished_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (club_id, title, rule_id, subject_id, started_at, finished_at,
+          dedupe_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [
         input.clubId,
@@ -69,6 +79,7 @@ export class WorkflowRunsRepository {
         input.subjectId,
         input.startedAt,
         input.finishedAt,
+        input.dedupeKey ?? null,
       ],
     );
 
@@ -137,6 +148,9 @@ export class WorkflowRunsRepository {
       startedAt?: string;
       finishedAt?: string;
       status?: string;
+      result?: unknown;
+      lastError?: string | null;
+      incrementAttempts?: boolean;
     },
   ): Promise<WorkflowRunsRow | null> {
     const sets: string[] = [];
@@ -159,11 +173,21 @@ export class WorkflowRunsRepository {
     if (fields.startedAt !== undefined) {
       push("started_at", fields.startedAt);
     }
-    if (fields.finishedAt !== undefined) {
-      push("finished_at", fields.finishedAt);
+    if (fields.finishedAt !== undefined || fields.status === "completed" || fields.status === "failed") {
+      push("finished_at", fields.finishedAt ?? new Date().toISOString());
     }
     if (fields.status !== undefined) {
       push("status", fields.status);
+    }
+    if (fields.result !== undefined) {
+      params.push(JSON.stringify(fields.result));
+      sets.push(`result = $${params.length}::jsonb`);
+    }
+    if (fields.lastError !== undefined) {
+      push("last_error", fields.lastError);
+    }
+    if (fields.incrementAttempts) {
+      sets.push("attempts = attempts + 1");
     }
 
     if (sets.length === 0) {

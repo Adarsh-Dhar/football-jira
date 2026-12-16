@@ -350,6 +350,32 @@ export class FakeSqlClient implements SqlClient {
       return this.ok(rows.map((r) => ({ ...r })));
     }
 
+    // Budget spend rollup emitted by BudgetsRepository.spentTotals:
+    // SELECT budget_id, COALESCE(SUM(amount), 0)::text AS total
+    // FROM fin_expenditures WHERE club_id = $1 AND budget_id = ANY($2::uuid[])
+    // GROUP BY budget_id
+    const spendMatch = sql.match(
+      /^SELECT budget_id, COALESCE\(SUM\(amount\), 0\)::text AS total FROM fin_expenditures WHERE club_id = \$(\d+) AND budget_id = ANY\(\$(\d+)::uuid\[\]\) GROUP BY budget_id$/,
+    );
+    if (spendMatch) {
+      const clubId = params[Number(spendMatch[1]) - 1];
+      const ids = (params[Number(spendMatch[2]) - 1] ?? []) as string[];
+      const totals = new Map<string, number>();
+      for (const e of this.tables.fin_expenditures) {
+        if (e.club_id !== clubId || !ids.includes(String(e.budget_id))) {
+          continue;
+        }
+        const key = String(e.budget_id);
+        totals.set(key, (totals.get(key) ?? 0) + Number(e.amount ?? 0));
+      }
+      return this.ok(
+        [...totals.entries()].map(([budget_id, total]) => ({
+          budget_id,
+          total: String(total),
+        })),
+      );
+    }
+
     // Simple equality lookups
     const simple = sql.match(
       /^SELECT \* FROM (\w+) WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT \d+)?$/,

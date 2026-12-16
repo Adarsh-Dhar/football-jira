@@ -29,3 +29,18 @@ export type {
 } from "./workflow-runs.service.ts";
 
 export { configureAutomAccess } from "./access.providers.ts";
+
+export {
+  evaluateDomainEvent,
+  executeRunAction,
+  triggerMatches,
+} from "./rule-engine.ts";
+export type { EngineResult, RuleDefinition } from "./rule-engine.ts";
+
+export {
+  AUTOMATION_ACTION_TYPES,
+  AUTO_EXECUTABLE_ACTIONS,
+  getActionHandler,
+  isAutoExecutable,
+  isRegisteredAction,
+} from "./action-handlers.ts";

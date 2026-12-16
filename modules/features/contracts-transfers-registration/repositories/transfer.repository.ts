@@ -6,6 +6,7 @@ export interface TransferRow {
   club_id: string;
   title: string;
   player_id: string | null;
+  player_name?: string | null;
   other_club: string | null;
   direction: string | null;
   window_id: string | null;
@@ -39,6 +40,7 @@ export function toTransfer(row: TransferRow) {
     clubId: row.club_id,
     title: row.title,
     playerId: optIso(row.player_id),
+    playerName: row.player_name ?? undefined,
     otherClub: optIso(row.other_club),
     direction: optIso(row.direction),
     windowId: optIso(row.window_id),
@@ -88,8 +90,11 @@ export class TransferRepository {
     transferId: string,
   ): Promise<TransferRow | null> {
     const result = await this.db.query<TransferRow>(
-      `SELECT * FROM ctr_transfers
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM ctr_transfers r
+       LEFT JOIN squad_players p
+         ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, transferId],
     );
     return result.rows[0] ?? null;
@@ -112,7 +117,10 @@ export class TransferRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<TransferRow>(
-        `SELECT r.* FROM ctr_transfers r
+        `SELECT r.*, p.full_name AS player_name
+         FROM ctr_transfers r
+         LEFT JOIN squad_players p
+           ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

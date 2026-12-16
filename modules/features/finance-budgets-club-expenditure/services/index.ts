@@ -69,6 +69,15 @@ export type {
 } from "./invoices.service.ts";
 
 export {
+  PaymentsService,
+  getPaymentsService,
+} from "./payments.service.ts";
+export type {
+  PaymentsListQuery,
+  RecordPaymentInput,
+} from "./payments.service.ts";
+
+export {
   PurchaseRequestsService,
   getPurchaseRequestsService,
 } from "./purchase-requests.service.ts";

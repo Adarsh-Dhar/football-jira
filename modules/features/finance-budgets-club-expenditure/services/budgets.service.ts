@@ -69,7 +69,20 @@ export class BudgetsService {
       limit,
     });
 
-    return paginatedResult(rows.map(toBudgets), total, page, limit);
+    const spent = await this.repo.spentTotals(
+      clubId,
+      rows.map((row) => row.id),
+    );
+
+    return paginatedResult(
+      rows.map((row) => ({
+        ...toBudgets(row),
+        spentAmount: spent[row.id] ?? 0,
+      })),
+      total,
+      page,
+      limit,
+    );
   }
 
   async get(clubId: string, budgetsId: string) {
@@ -77,7 +90,8 @@ export class BudgetsService {
     if (!row) {
       throw budgetsNotFound(budgetsId);
     }
-    return toBudgets(row);
+    const spent = await this.repo.spentTotals(clubId, [row.id]);
+    return { ...toBudgets(row), spentAmount: spent[row.id] ?? 0 };
   }
 
   async create(

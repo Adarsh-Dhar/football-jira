@@ -37,8 +37,20 @@ export default function PeopleAcademyWorkspace() {
             { key: "endsOn", label: "Ends" },
           ],
           actions: [
-            { label: "Approve", status: "approved", primary: true, when: ["requested", "pending", "submitted"] },
-            { label: "Reject", status: "rejected", when: ["requested", "pending", "submitted"] },
+            {
+              label: "Approve",
+              method: "POST",
+              endpoint: "approve",
+              primary: true,
+              when: ["requested"],
+            },
+            {
+              label: "Reject",
+              method: "POST",
+              endpoint: "reject",
+              danger: true,
+              when: ["requested"],
+            },
           ],
         },
         {

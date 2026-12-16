@@ -37,8 +37,12 @@ export const FIN_EVENT_NAMES = {
     updated: "fin.invoices.updated",
     received: "fin.invoices.received",
     approved: "fin.invoices.approved",
+    partially_paid: "fin.invoices.partially_paid",
     paid: "fin.invoices.paid",
     disputed: "fin.invoices.disputed",
+  },
+  payments: {
+    recorded: "fin.payments.recorded",
   },
   purchaseRequests: {
     created: "fin.purchase_requests.created",

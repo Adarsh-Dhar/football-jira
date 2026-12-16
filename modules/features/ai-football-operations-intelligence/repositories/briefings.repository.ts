@@ -7,6 +7,7 @@ export interface BriefingsRow {
   title: string;
   period_on: string | null;
   storage_key: string | null;
+  content: string | null;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -34,6 +35,7 @@ export function toBriefings(row: BriefingsRow) {
     title: row.title ?? undefined,
     periodOn: row.period_on ?? undefined,
     storageKey: row.storage_key ?? undefined,
+    content: row.content ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -50,17 +52,21 @@ export class BriefingsRepository {
     title: string;
     periodOn?: string;
     storageKey?: string;
+    content?: string;
+    status?: string;
   }): Promise<BriefingsRow> {
     const result = await this.db.query<BriefingsRow>(
       `INSERT INTO aiops_briefings
-         (club_id, title, period_on, storage_key)
-       VALUES ($1, $2, $3, $4)
+         (club_id, title, period_on, storage_key, content, status)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
       [
         input.clubId,
         input.title,
         input.periodOn,
         input.storageKey,
+        input.content,
+        input.status ?? "requested",
       ],
     );
 
@@ -126,6 +132,7 @@ export class BriefingsRepository {
       title?: string;
       periodOn?: string;
       storageKey?: string;
+      content?: string;
       status?: string;
     },
   ): Promise<BriefingsRow | null> {
@@ -145,6 +152,9 @@ export class BriefingsRepository {
     }
     if (fields.storageKey !== undefined) {
       push("storage_key", fields.storageKey);
+    }
+    if (fields.content !== undefined) {
+      push("content", fields.content);
     }
     if (fields.status !== undefined) {
       push("status", fields.status);

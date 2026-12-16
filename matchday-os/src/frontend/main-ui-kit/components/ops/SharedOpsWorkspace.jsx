@@ -600,10 +600,9 @@ const NOTIFICATION_CHANNELS = ["in_app", "email", "push"];
  * NotificationPreferences renders the per-type/per-channel
  * preference matrix backed by GET/PUT /shared/notifications/
  * preferences. Absent rows mean the service default (enabled for
- * in_app). Email and push delivery is not yet connected to a
- * provider - preferences are persisted now so delivery can honour
- * them once a provider is configured; nothing is marked delivered
- * until then.
+ * in_app). Email and push delivery runs through the shared
+ * delivery queue once the user registers a contact address and the
+ * backend provider (EMAIL_/PUSH_WEBHOOK_URL) is configured.
  */
 function NotificationPreferences() {
   const prefsPath = `${NOTIFICATIONS}/preferences`;
@@ -650,8 +649,8 @@ function NotificationPreferences() {
         </Text>
         <Text size="small" color="color.text.subtle">
           Choose which notification types reach you on each channel.
-          In-app delivery is active; email and push preferences are
-          stored for when external delivery is connected.
+          Email and push deliver through the configured backend
+          providers to the contacts saved below.
         </Text>
         {error ? (
           <SectionMessage appearance="error">{error}</SectionMessage>
@@ -680,6 +679,153 @@ function NotificationPreferences() {
         ))}
       </Stack>
     </Box>
+  );
+}
+
+/**
+ * NotificationDelivery manages the external-channel plumbing:
+ * the user's email/push contact addresses and the delivery queue
+ * history (pending, sent, failed, dead) for email and push.
+ */
+function NotificationDelivery() {
+  const contacts = useApiList(`${NOTIFICATIONS}/contacts`);
+  const deliveries = useApiList(`${NOTIFICATIONS}/deliveries?limit=25`);
+  const [addresses, setAddresses] = useState({ email: "", push: "" });
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  const [busy, setBusy] = useState("");
+
+  // Pre-fill inputs once contacts load.
+  React.useEffect(() => {
+    if (contacts.items.length === 0) return;
+    setAddresses((current) => {
+      const next = { ...current };
+      for (const c of contacts.items) {
+        if (c.channel === "email" || c.channel === "push") {
+          next[c.channel] = c.address;
+        }
+      }
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contacts.items]);
+
+  async function saveContact(channel) {
+    const address = (addresses[channel] || "").trim();
+    if (!address) {
+      setError(`Enter a ${channel === "email" ? "email address" : "push token"} first.`);
+      return;
+    }
+    setBusy(channel);
+    setError("");
+    setSaved("");
+    try {
+      await apiRequest(`${NOTIFICATIONS}/contacts`, {
+        method: "PUT",
+        body: { channel, address },
+      });
+      setSaved(`${channel === "email" ? "Email" : "Push"} contact saved.`);
+      contacts.reload();
+    } catch (err) {
+      setError(normaliseError(err));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <Stack space="space.200">
+      <Box xcss={softPanelStyles}>
+        <Stack space="space.150">
+          <Text size="small" weight="semibold">
+            Delivery contacts
+          </Text>
+          <Text size="small" color="color.text.subtle">
+            External notifications are delivered to these addresses.
+            Delivery requires the backend email/push provider to be
+            configured.
+          </Text>
+          {error ? (
+            <SectionMessage appearance="error">{error}</SectionMessage>
+          ) : null}
+          {saved ? (
+            <SectionMessage appearance="success">{saved}</SectionMessage>
+          ) : null}
+          <Field label="Email address">
+            <Textfield
+              type="email"
+              placeholder="you@club.com"
+              value={addresses.email}
+              onChange={(e) =>
+                setAddresses((v) => ({ ...v, email: e.target.value }))
+              }
+            />
+          </Field>
+          <Inline space="space.100">
+            <Button
+              appearance="primary"
+              isDisabled={busy === "email"}
+              onClick={() => void saveContact("email")}
+            >
+              {busy === "email" ? "Saving…" : "Save email"}
+            </Button>
+          </Inline>
+          <Field label="Push token / device address">
+            <Textfield
+              placeholder="Device or push token"
+              value={addresses.push}
+              onChange={(e) =>
+                setAddresses((v) => ({ ...v, push: e.target.value }))
+              }
+            />
+          </Field>
+          <Inline space="space.100">
+            <Button
+              appearance="primary"
+              isDisabled={busy === "push"}
+              onClick={() => void saveContact("push")}
+            >
+              {busy === "push" ? "Saving…" : "Save push"}
+            </Button>
+          </Inline>
+        </Stack>
+      </Box>
+
+      <Box xcss={softPanelStyles}>
+        <Stack space="space.150">
+          <Text size="small" weight="semibold">
+            Delivery history
+          </Text>
+          <LoadingOrError loading={deliveries.loading} error={deliveries.error} />
+          {deliveries.items.length === 0 && !deliveries.loading ? (
+            <Text size="small" color="color.text.subtle">
+              No external deliveries yet.
+            </Text>
+          ) : null}
+          {deliveries.items.map((d) => (
+            <Inline
+              key={d.id}
+              space="space.100"
+              alignBlock="center"
+              shouldWrap
+            >
+              <StatusBadge status={d.status} />
+              <Text size="small">{d.channel}</Text>
+              <Text size="small" color="color.text.subtle">
+                {safeText(d.destination || "no destination", 40)}
+                {d.attempts ? ` · ${d.attempts} attempt${d.attempts === 1 ? "" : "s"}` : ""}
+                {d.sentAt ? ` · sent ${formatDate(d.sentAt)}` : ""}
+              </Text>
+              {d.lastError ? (
+                <Text size="small" color="color.text.danger">
+                  {safeText(d.lastError, 80)}
+                </Text>
+              ) : null}
+            </Inline>
+          ))}
+        </Stack>
+      </Box>
+    </Stack>
   );
 }
 
@@ -737,6 +883,7 @@ function NotificationsPanel() {
         ))}
       </Stack>
       <NotificationPreferences />
+      <NotificationDelivery />
     </Panel>
   );
 }
@@ -868,6 +1015,12 @@ function DocumentsPanel() {
                 onChange={(e) => setUpload({ ...upload, data: e.target.value })}
               />
             </Field>
+            {upload.data ? (
+              <Text size="small" color="color.text.subtle">
+                {(new Blob([upload.data]).size / 1024).toFixed(1)} KiB of
+                content pasted.
+              </Text>
+            ) : null}
             <Text size="small" color="color.text.subtle">
               Allowed types: PDF, images, Office docs, text/CSV/JSON, audio and video up to 8 MiB.
               UI Kit has no native file picker - paste the file bytes or text. Storage keys and

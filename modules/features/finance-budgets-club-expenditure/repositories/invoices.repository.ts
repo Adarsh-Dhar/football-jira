@@ -7,6 +7,7 @@ export interface InvoicesRow {
   supplier_id: string | null;
   invoice_ref: string;
   amount: number;
+  amount_paid?: number | null;
   due_on: string | null;
   status: string;
   created_at: string | Date;
@@ -35,6 +36,12 @@ export function toInvoices(row: InvoicesRow) {
     supplierId: row.supplier_id ?? undefined,
     invoiceRef: row.invoice_ref ?? undefined,
     amount: row.amount == null ? undefined : Number(row.amount),
+    amountPaid:
+      row.amount_paid == null ? undefined : Number(row.amount_paid),
+    outstandingAmount:
+      row.amount == null
+        ? undefined
+        : Math.max(Number(row.amount) - Number(row.amount_paid ?? 0), 0),
     dueOn: row.due_on ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
@@ -130,6 +137,7 @@ export class InvoicesRepository {
       supplierId?: string;
       invoiceRef?: string;
       amount?: number;
+      amountPaid?: number;
       dueOn?: string;
       status?: string;
     },
@@ -150,6 +158,9 @@ export class InvoicesRepository {
     }
     if (fields.amount !== undefined) {
       push("amount", fields.amount);
+    }
+    if (fields.amountPaid !== undefined) {
+      push("amount_paid", fields.amountPaid);
     }
     if (fields.dueOn !== undefined) {
       push("due_on", fields.dueOn);

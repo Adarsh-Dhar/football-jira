@@ -30,3 +30,14 @@ export {
   registerSharedOpsConsumers,
   registerSharedCalendarConsumers,
 } from "./event-consumers.ts";
+export {
+  NotificationDeliveryService,
+  resolveDeliveryProvider,
+} from "./delivery.ts";
+export type {
+  DeliveryChannel,
+  DeliveryStatus,
+  NotificationContact,
+  NotificationDelivery,
+  DeliveryProvider,
+} from "./delivery.ts";

@@ -58,6 +58,7 @@ export const FINANCIAL_REPORTS_STATUS_TRANSITIONS: Record<
 export const INVOICES_STATUSES = [
   "received",
   "approved",
+  "partially_paid",
   "paid",
   "disputed",
 ] as const;
@@ -67,10 +68,11 @@ export const INVOICES_STATUS_TRANSITIONS: Record<
   InvoicesStatus,
   readonly string[]
 > = {
-  "received": ["approved", "paid", "disputed"],
-  "approved": ["received", "paid", "disputed"],
-  "paid": ["received", "approved", "disputed"],
-  "disputed": ["received", "approved", "paid"],
+  "received": ["approved", "paid", "partially_paid", "disputed"],
+  "approved": ["received", "paid", "partially_paid", "disputed"],
+  "partially_paid": ["received", "approved", "paid", "disputed"],
+  "paid": ["received", "approved", "partially_paid", "disputed"],
+  "disputed": ["received", "approved", "paid", "partially_paid"],
 };
 
 // PurchaseRequests

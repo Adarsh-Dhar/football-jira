@@ -69,6 +69,16 @@ export type {
 } from "./invoices.repository.ts";
 
 export {
+  PaymentsRepository,
+  toPayments,
+} from "./payments.repository.ts";
+export type {
+  PaymentsRow,
+  Payments,
+  PaymentsListOptions,
+} from "./payments.repository.ts";
+
+export {
   PurchaseRequestsRepository,
   toPurchaseRequests,
 } from "./purchase-requests.repository.ts";

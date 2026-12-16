@@ -7,7 +7,9 @@ const CTR = "/modules/contracts-transfers-registration";
  * ContractsWorkspace: the contract lifecycle queues - active
  * contracts, pending renewals, loans, transfers, registrations and
  * work permits - with approve/reject transitions where the backend
- * supports them. Full CRUD stays on the records tab.
+ * supports them. Approvals go through each resource's dedicated
+ * endpoint so shared approvals resolve and decision records are
+ * written; full CRUD stays on the records tab.
  */
 export default function ContractsWorkspace() {
   return (
@@ -20,11 +22,17 @@ export default function ContractsWorkspace() {
           path: `${CTR}/contracts`,
           fields: [
             { key: "title", label: "Contract" },
-            { key: ["playerName", "player_id"], label: "Player" },
+            { key: ["playerName", "playerId"], label: "Player" },
             { key: "expiresOn", label: "Expires" },
           ],
           actions: [
-            { label: "Approve", status: "approved", primary: true, when: ["draft", "submitted", "pending"] },
+            {
+              label: "Approve",
+              method: "POST",
+              endpoint: "approve",
+              primary: true,
+              when: ["draft"],
+            },
             { label: "Activate", status: "active", when: ["approved"] },
           ],
         },
@@ -33,23 +41,46 @@ export default function ContractsWorkspace() {
           path: `${CTR}/renewals`,
           fields: [
             { key: "title", label: "Renewal" },
-            { key: "targetDate", label: "Target" },
+            { key: "dueOn", label: "Due" },
           ],
           actions: [
-            { label: "Approve", status: "approved", primary: true, when: ["open", "pending", "draft"] },
+            { label: "Agree", status: "agreed", primary: true, when: ["open"] },
+            { label: "Decline", status: "declined", danger: true, when: ["open"] },
           ],
         },
         {
-          title: "Loans & transfers",
+          title: "Loans",
           path: `${CTR}/loans`,
           fields: [
             { key: "title", label: "Loan" },
-            { key: ["otherClub", "other_club"], label: "Club" },
+            { key: ["playerName", "playerId"], label: "Player" },
+            { key: "otherClub", label: "Club" },
             { key: "endsOn", label: "Ends" },
           ],
           actions: [
-            { label: "Approve", status: "approved", primary: true, when: ["proposed", "pending", "negotiating", "draft"] },
-            { label: "Activate", status: "active", when: ["approved"] },
+            { label: "Activate", status: "active", primary: true, when: ["proposed"] },
+            { label: "End", status: "ended", when: ["proposed", "active"] },
+          ],
+        },
+        {
+          title: "Transfers",
+          path: `${CTR}/transfers`,
+          fields: [
+            { key: "title", label: "Transfer" },
+            { key: ["playerName", "playerId"], label: "Player" },
+            { key: "otherClub", label: "Club" },
+            { key: "direction", label: "Direction" },
+          ],
+          actions: [
+            {
+              label: "Approve",
+              method: "POST",
+              endpoint: "approve",
+              primary: true,
+              when: ["negotiating"],
+            },
+            { label: "Complete", status: "completed", when: ["approved"] },
+            { label: "Cancel", status: "cancelled", danger: true, when: ["negotiating", "approved"] },
           ],
         },
         {
@@ -57,12 +88,20 @@ export default function ContractsWorkspace() {
           path: `${CTR}/registrations`,
           fields: [
             { key: "title", label: "Registration" },
+            { key: ["playerName", "playerId"], label: "Player" },
             { key: "competition", label: "Competition" },
             { key: "dueOn", label: "Due" },
           ],
           actions: [
-            { label: "Submit", status: "submitted", when: ["draft", "pending"] },
-            { label: "Register", status: "registered", primary: true, when: ["submitted"] },
+            {
+              label: "Submit",
+              method: "POST",
+              endpoint: "submit",
+              primary: true,
+              when: ["pending"],
+            },
+            { label: "Register", status: "registered", when: ["submitted"] },
+            { label: "Reject", status: "rejected", danger: true, when: ["submitted", "pending"] },
           ],
         },
         {
@@ -70,12 +109,13 @@ export default function ContractsWorkspace() {
           path: `${CTR}/work-permits`,
           fields: [
             { key: "title", label: "Permit" },
+            { key: ["playerName", "playerId"], label: "Player" },
             { key: "permitType", label: "Type" },
             { key: "expiresOn", label: "Expires" },
           ],
           actions: [
-            { label: "Approve", status: "granted", primary: true, when: ["pending"] },
-            { label: "Refuse", status: "refused", when: ["pending"] },
+            { label: "Grant", status: "granted", primary: true, when: ["pending"] },
+            { label: "Refuse", status: "refused", danger: true, when: ["pending"] },
           ],
         },
       ]}

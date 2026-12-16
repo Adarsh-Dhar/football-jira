@@ -15,6 +15,7 @@ export * from "./expense-reports.events.ts";
 export * from "./financial-reports.events.ts";
 export * from "./fine-fund-ledger.events.ts";
 export * from "./invoices.events.ts";
+export * from "./payments.events.ts";
 export * from "./purchase-requests.events.ts";
 export * from "./suppliers.events.ts";
 

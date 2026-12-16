@@ -12,6 +12,12 @@ import {
 import { invalidInput } from "../errors/index.ts";
 import { createBriefingsEvent, briefingsEventNames } from "../events/index.ts";
 import {
+  generateGeminiText,
+  isGeminiConfigured,
+} from "../integrations/gemini.ts";
+import { buildClubContext } from "./club-context.ts";
+import { HttpError } from "../errors/app-error.ts";
+import {
   BRIEFINGS_STATUSES,
   BRIEFINGS_STATUS_TRANSITIONS,
   domainEventMeta,
@@ -30,12 +36,16 @@ export interface CreateBriefingsInput {
   title: string;
   periodOn?: string;
   storageKey?: string;
+  content?: string;
+  /** Generate briefing content from club context via the AI provider. */
+  generate?: boolean;
 }
 
 export interface UpdateBriefingsInput {
   title?: string;
   periodOn?: string;
   storageKey?: string;
+  content?: string;
   status?: string;
 }
 
@@ -78,6 +88,36 @@ export class BriefingsService {
     input: CreateBriefingsInput,
     correlationId?: string,
   ) {
+    // Generation runs outside the DB transaction: external HTTP call.
+    let content = input.content;
+    let status: string | undefined;
+    if (input.generate && !content) {
+      if (!isGeminiConfigured()) {
+        content =
+          "The AI provider is not configured on this deployment " +
+          "(GEMINI_API_KEY is missing), so this briefing could not be " +
+          "generated automatically.";
+      } else {
+        try {
+          const context = await buildClubContext(this.db, clubId);
+          content = await generateGeminiText(
+            `Write a football operations briefing titled "${input.title}" ` +
+              `for the club's management. Cover the most important ` +
+              `operational items: upcoming fixtures and workload, ` +
+              `finance position, squad availability and any risks ` +
+              `visible in the context. Use headings and bullet points.`,
+            context,
+          );
+          status = "ready";
+        } catch (error) {
+          throw new HttpError(502, "AI provider request failed", {
+            code: "ai_provider_error",
+            cause: error,
+          });
+        }
+      }
+    }
+
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new BriefingsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -86,6 +126,8 @@ export class BriefingsService {
         title: input.title,
         periodOn: input.periodOn,
         storageKey: input.storageKey,
+        content,
+        status,
       });
 
       await outbox.append(
@@ -140,6 +182,7 @@ export class BriefingsService {
         title: fields.title,
         periodOn: fields.periodOn,
         storageKey: fields.storageKey,
+        content: fields.content,
         status: fields.status,
       });
       if (!row) {

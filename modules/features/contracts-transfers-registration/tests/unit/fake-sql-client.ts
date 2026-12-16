@@ -383,6 +383,36 @@ export class FakeSqlClient implements SqlClient {
       return this.ok(rows.map((r) => ({ ...r })));
     }
 
+    // Joined player-name selects emitted after the playerName
+    // enrichment: SELECT r.*, p.full_name AS player_name
+    // FROM ctr_<t> r LEFT JOIN squad_players p ON ...
+    // WHERE <conds> [ORDER BY ... LIMIT $n OFFSET $m]
+    const joinListMatch = sql.match(
+      /^SELECT r\.\*, p\.full_name AS player_name FROM (\w+) r LEFT JOIN squad_players p ON .+? WHERE (.+?) ORDER BY .+ LIMIT \$(\d+) OFFSET \$(\d+)$/,
+    );
+    if (joinListMatch) {
+      const table = joinListMatch[1] as TableName;
+      const where = joinListMatch[2]!;
+      const limit = Number(params[Number(joinListMatch[3]) - 1]);
+      const offset = Number(params[Number(joinListMatch[4]) - 1]);
+      let rows = this.filterRows(table, where, params);
+      rows = this.applyOrder(sql, rows);
+      rows = rows.slice(offset, offset + limit);
+      return this.ok(rows.map((r) => ({ ...r, player_name: null })));
+    }
+
+    const joinSimpleMatch = sql.match(
+      /^SELECT r\.\*, p\.full_name AS player_name FROM (\w+) r LEFT JOIN squad_players p ON .+? WHERE (.+)$/,
+    );
+    if (joinSimpleMatch) {
+      const table = joinSimpleMatch[1] as TableName;
+      const rows = this.filterRows(table, joinSimpleMatch[2]!, params);
+      const ordered = this.applyOrder(sql, rows);
+      return this.ok(
+        ordered.map((r) => ({ ...r, player_name: null })),
+      );
+    }
+
     // Simple equality lookups
     const simple = sql.match(
       /^SELECT \* FROM (\w+) WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT \d+)?$/,

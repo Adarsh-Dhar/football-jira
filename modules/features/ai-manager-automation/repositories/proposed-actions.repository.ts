@@ -9,6 +9,7 @@ export interface ProposedActionsRow {
   action_type: string | null;
   decided_by_id: string | null;
   status: string;
+  payload?: unknown;
   created_at: string | Date;
   updated_at: string | Date;
 }
@@ -37,6 +38,7 @@ export function toProposedActions(row: ProposedActionsRow) {
     actionType: row.action_type ?? undefined,
     decidedById: row.decided_by_id ?? undefined,
     status: row.status,
+    payload: row.payload ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -53,11 +55,12 @@ export class ProposedActionsRepository {
     runId?: string;
     actionType?: string;
     decidedById?: string;
+    payload?: unknown;
   }): Promise<ProposedActionsRow> {
     const result = await this.db.query<ProposedActionsRow>(
       `INSERT INTO autom_proposed_actions
-         (club_id, title, run_id, action_type, decided_by_id)
-       VALUES ($1, $2, $3, $4, $5)
+         (club_id, title, run_id, action_type, decided_by_id, payload)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
        RETURNING *`,
       [
         input.clubId,
@@ -65,6 +68,7 @@ export class ProposedActionsRepository {
         input.runId,
         input.actionType,
         input.decidedById,
+        input.payload === undefined ? null : JSON.stringify(input.payload),
       ],
     );
 

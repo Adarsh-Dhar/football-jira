@@ -29,6 +29,7 @@ import {
   type TaskStatus,
 } from "./services.ts";
 import { SharedApprovalService } from "./approvals.ts";
+import { NotificationDeliveryService } from "./delivery.ts";
 import { hasPermission } from "../permissions/matcher.ts";
 
 export interface SharedOpsDeps {
@@ -423,6 +424,81 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
         enabled: body.enabled,
       });
       res.json({ data: pref });
+    }),
+  );
+
+  // --- Notification delivery (email / push) -------------------
+  //
+  // Contacts are the per-user destination addresses for external
+  // channels; deliveries are the queue + history. Processing also
+  // runs on the shared relay tick; the manual endpoint exists for
+  // operators and tests.
+  router.get(
+    "/notifications/contacts",
+    deps.requirePermission("shared.notifications.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new NotificationDeliveryService(db);
+      const userId = actorId(req);
+      if (!userId) {
+        res.status(401).json({ error: "Authenticated user required" });
+        return;
+      }
+      res.json({ data: await svc.listContacts(clubId(req), userId) });
+    }),
+  );
+
+  router.put(
+    "/notifications/contacts",
+    deps.requirePermission("shared.notifications.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new NotificationDeliveryService(db);
+      const userId = actorId(req);
+      if (!userId) {
+        res.status(401).json({ error: "Authenticated user required" });
+        return;
+      }
+      const body = req.body as { channel?: string; address?: string };
+      try {
+        const contact = await svc.setContact(clubId(req), userId, {
+          channel: String(body.channel ?? ""),
+          address: String(body.address ?? ""),
+        });
+        res.json({ data: contact });
+      } catch (error) {
+        res
+          .status(400)
+          .json({ error: error instanceof Error ? error.message : "Invalid contact" });
+      }
+    }),
+  );
+
+  router.get(
+    "/notifications/deliveries",
+    deps.requirePermission("shared.notifications.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new NotificationDeliveryService(db);
+      res.json({
+        data: await svc.listDeliveries(clubId(req), {
+          status: req.query.status as string | undefined,
+          limit: req.query.limit
+            ? Number(req.query.limit)
+            : undefined,
+        }),
+      });
+    }),
+  );
+
+  router.post(
+    "/notifications/deliveries/process",
+    deps.requirePermission("shared.notifications.read"),
+    wrap(async (req, res) => {
+      const db = await deps.dbFactory();
+      const svc = new NotificationDeliveryService(db);
+      const result = await svc.processPending(clubId(req));
+      res.json({ data: result });
     }),
   );
 

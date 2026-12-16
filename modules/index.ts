@@ -619,8 +619,17 @@ const sharedEventRelayTimer =
               "./features/academy-youth-development/database/index.ts"
             );
             const db = await getDatabaseClient();
+            const runtime = createSharedEventRuntime(db);
+            // Event-triggered automation rule engine: evaluates
+            // every relayed domain event against enabled rules.
+            const { automationConsumerRegistration } = await import(
+              "./features/ai-manager-automation/events/consumer.ts"
+            );
+            runtime.registry.register(
+              automationConsumerRegistration(db as never),
+            );
             sharedRelayRuntime = {
-              relay: createSharedEventRuntime(db).relay,
+              relay: runtime.relay,
               db,
             };
           }
@@ -635,6 +644,13 @@ const sharedEventRelayTimer =
               );
               await new SharedTaskService(sharedRelayRuntime!.db)
                 .escalateOverdue(clubId);
+              // External notification delivery (email/push): send
+              // due deliveries, retry failures, dead-letter.
+              const { NotificationDeliveryService } = await import(
+                "./shared/operations/delivery.ts"
+              );
+              await new NotificationDeliveryService(sharedRelayRuntime!.db)
+                .processPending(clubId);
             });
           }
         } catch (error) {

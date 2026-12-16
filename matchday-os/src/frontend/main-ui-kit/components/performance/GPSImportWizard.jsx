@@ -160,6 +160,14 @@ export default function GPSImportWizard({ onCommitted }) {
             placeholder={GPS_CSV_HEADER}
           />
         </Field>
+        {csvText.trim() ? (
+          <Text size="small" color="color.text.subtle">
+            {csvText.trim().split(/\r?\n/).filter(Boolean).length} line(s),{" "}
+            {(new Blob([csvText]).size / 1024).toFixed(1)} KiB pasted.
+            UI Kit has no native file picker - paste the exported CSV
+            text here (most GPS systems offer "copy" or "export CSV").
+          </Text>
+        ) : null}
 
         <Inline space="space.150">
           <Button

@@ -29,6 +29,7 @@ interface GeminiGenerateContentResponse {
  */
 export async function generateGeminiText(
   prompt: string,
+  context = "",
 ): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -40,11 +41,20 @@ export async function generateGeminiText(
     `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}` +
     `:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+  const fullPrompt = context
+    ? `You are the analytics engine for a football club's operations ` +
+      `platform. Answer using the club context below where relevant. ` +
+      `The context contains operational aggregates only - never ` +
+      `invent medical, welfare or personal details, and never claim ` +
+      `access to data that is not shown.\n\n` +
+      `CLUB CONTEXT:\n${context}\n\nQUESTION: ${prompt}`
+    : prompt;
+
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
+      contents: [{ parts: [{ text: fullPrompt }] }],
     }),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });

@@ -5,5 +5,6 @@ import { migration as m3 } from "./004_create_autom_audit_logs.ts";
 import { migration as m4 } from "./005_create_autom_event_outbox.ts";
 
 import { migration as m6 } from "./006_extend_autom_event_outbox.ts";
+import { migration as m7 } from "./007_extend_autom_execution.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m6];
+export const migrations = [m0, m1, m2, m3, m4, m6, m7];
