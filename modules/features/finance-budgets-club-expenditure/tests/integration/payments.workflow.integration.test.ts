@@ -225,6 +225,38 @@ describe("finance payments workflow (real Postgres)", {
     );
   });
 
+  it("enforces payment currency at the database level", async () => {
+    // fin_payments.currency is NOT NULL with a three-letter check,
+    // and a composite foreign key ties (club_id, invoice_id,
+    // currency) to the invoice - Postgres itself rejects payments
+    // that are missing a currency or denominated differently from
+    // their invoice (INVOICE_A is GBP).
+    await assert.rejects(
+      t.owner.query(
+        `INSERT INTO fin_payments
+           (club_id, invoice_id, amount, currency, paid_on, method)
+         VALUES ($1, $2, 10, 'USD', '2026-01-01', 'cash')`,
+        [CLUB_A, INVOICE_A],
+      ),
+    );
+    await assert.rejects(
+      t.owner.query(
+        `INSERT INTO fin_payments
+           (club_id, invoice_id, amount, paid_on, method)
+         VALUES ($1, $2, 10, '2026-01-01', 'cash')`,
+        [CLUB_A, INVOICE_A],
+      ),
+    );
+    await assert.rejects(
+      t.owner.query(
+        `INSERT INTO fin_payments
+           (club_id, invoice_id, amount, currency, paid_on, method)
+         VALUES ($1, $2, 10, 'gbp', '2026-01-01', 'cash')`,
+        [CLUB_A, INVOICE_A],
+      ),
+    );
+  });
+
   it("enforces club isolation on payments", async () => {
     await runWithClubContext(CLUB_B, async () => {
       const db = await app.factory();

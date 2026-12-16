@@ -202,36 +202,33 @@ export class InvoicesService {
         if (!/^[A-Z]{3}$/.test(fields.currency)) {
           throw invalidInput(`Invalid currency code: ${fields.currency}`);
         }
-        const nextCurrency = fields.currency;
-        if (paidSoFar > 0 && nextCurrency !== invoiceCurrency) {
+        if (paidSoFar > 0 && fields.currency !== invoiceCurrency) {
           throw invalidInput(
             `Invoice currency cannot change after payments have been recorded`,
             { invoicesId, currency: fields.currency },
           );
         }
-        if (paidSoFar === 0) {
-          const recorded = await payments.recordedCurrencies(
-            clubId,
-            invoicesId,
-          );
-          const foreign = recorded.filter((c) => c !== nextCurrency);
-          if (foreign.length > 0) {
-            throw invalidInput(
-              `Recorded payments use currency ${foreign.join(", ")}; reconcile them before changing the invoice currency`,
-              { invoicesId, currency: fields.currency, recorded },
-            );
-          }
-        }
-      } else if (invoiceCurrency) {
+      }
+      // Recorded payment currencies are always compared against the
+      // effective invoice currency - the supplied one when present,
+      // otherwise the stored one - even when the request re-supplies
+      // the existing currency. Legacy mixed-currency history must be
+      // reconciled before ANY invoice update, not only currency
+      // changes.
+      const effectiveCurrency =
+        fields.currency !== undefined ? fields.currency : invoiceCurrency;
+      if (effectiveCurrency) {
         const recorded = await payments.recordedCurrencies(
           clubId,
           invoicesId,
         );
-        const foreign = recorded.filter((c) => c !== invoiceCurrency);
+        const foreign = recorded.filter((c) => c !== effectiveCurrency);
         if (foreign.length > 0) {
           throw invalidInput(
-            `Recorded payments use currency ${foreign.join(", ")}; reconcile them before updating this invoice`,
-            { invoicesId, recorded },
+            fields.currency !== undefined && fields.currency !== invoiceCurrency
+              ? `Recorded payments use currency ${foreign.join(", ")}; reconcile them before changing the invoice currency`
+              : `Recorded payments use currency ${foreign.join(", ")}; reconcile them before updating this invoice`,
+            { invoicesId, currency: effectiveCurrency, recorded },
           );
         }
       }

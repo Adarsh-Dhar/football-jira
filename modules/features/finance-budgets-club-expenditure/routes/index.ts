@@ -10,6 +10,7 @@ import expenseReportsRoutes from "./expense-reports.routes.ts";
 import reimbursementsRoutes from "./reimbursements.routes.ts";
 import fineFundLedgerRoutes from "./fine-fund-ledger.routes.ts";
 import financialReportsRoutes from "./financial-reports.routes.ts";
+import financialOverviewRoutes from "./financial-overview.routes.ts";
 
 const router = Router();
 router.use("/budgets", budgetsRoutes);
@@ -23,5 +24,6 @@ router.use("/expense-reports", expenseReportsRoutes);
 router.use("/expense-reports", reimbursementsRoutes);
 router.use("/fine-fund-ledger", fineFundLedgerRoutes);
 router.use("/financial-reports", financialReportsRoutes);
+router.use("/overview", financialOverviewRoutes);
 
 export default router;

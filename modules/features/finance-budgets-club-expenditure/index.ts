@@ -56,6 +56,7 @@ export {
   ExpendituresService,
   ExpenseReportsService,
   FinancialReportsService,
+  FinancialOverviewService,
   FineFundLedgerService,
   InvoicesService,
   PurchaseRequestsService,

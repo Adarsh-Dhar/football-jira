@@ -155,4 +155,98 @@ describe("InvoicesService", () => {
       db.outboxEvents().some((e) => e.event_type === "fin.invoices.approved"),
     );
   });
+
+  it("blocks any update while legacy payments use a foreign currency", async () => {
+    const db = new FakeSqlClient();
+    seedInvoices(db, { status: "approved", currency: "GBP" });
+    db.seed("fin_payments", [
+      {
+        id: "pay-1",
+        club_id: CLUB,
+        invoice_id: "invoices-1",
+        amount: 100,
+        currency: "USD",
+        status: "recorded",
+        paid_on: "2026-02-01",
+        method: "bank_transfer",
+        created_at: "2026-02-01T00:00:00.000Z",
+        updated_at: "2026-02-01T00:00:00.000Z",
+      },
+    ]);
+    const service = new InvoicesService(db);
+
+    // Even re-supplying the existing currency must not skip the
+    // recorded-payment currency check.
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", "invoices-1", {
+          currency: "GBP",
+          invoiceRef: "still-blocked",
+        }),
+      /reconcile them before updating this invoice/,
+    );
+
+    // And a plain update without a currency field is blocked too.
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", "invoices-1", {
+          invoiceRef: "still-blocked",
+        }),
+      /reconcile them before updating this invoice/,
+    );
+  });
+
+  it("rejects an invoice currency change once payments exist", async () => {
+    const db = new FakeSqlClient();
+    seedInvoices(db, { status: "approved", currency: "GBP" });
+    db.seed("fin_payments", [
+      {
+        id: "pay-1",
+        club_id: CLUB,
+        invoice_id: "invoices-1",
+        amount: 100,
+        currency: "GBP",
+        status: "recorded",
+        paid_on: "2026-02-01",
+        method: "bank_transfer",
+        created_at: "2026-02-01T00:00:00.000Z",
+        updated_at: "2026-02-01T00:00:00.000Z",
+      },
+    ]);
+    const service = new InvoicesService(db);
+
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", "invoices-1", { currency: "EUR" }),
+      /cannot change after payments/,
+    );
+  });
+
+  it("allows updates when recorded payments match the invoice currency", async () => {
+    const db = new FakeSqlClient();
+    seedInvoices(db, { status: "approved", currency: "GBP" });
+    db.seed("fin_payments", [
+      {
+        id: "pay-1",
+        club_id: CLUB,
+        invoice_id: "invoices-1",
+        amount: 100,
+        currency: "GBP",
+        status: "recorded",
+        paid_on: "2026-02-01",
+        method: "bank_transfer",
+        created_at: "2026-02-01T00:00:00.000Z",
+        updated_at: "2026-02-01T00:00:00.000Z",
+      },
+    ]);
+    const service = new InvoicesService(db);
+
+    const record = await service.update(CLUB, "user-1", "invoices-1", {
+      currency: "GBP",
+      invoiceRef: "updated-ref",
+    });
+
+    assert.equal(record.invoiceRef, "updated-ref");
+    assert.equal(record.currency, "GBP");
+  });
 });

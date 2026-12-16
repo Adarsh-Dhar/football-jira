@@ -99,6 +99,10 @@ export type {
 } from "./suppliers.repository.ts";
 
 export {
+  FinancialOverviewRepository,
+} from "./financial-overview.repository.ts";
+
+export {
   EventOutboxWriter,
   PostgresEventOutboxRepository,
 } from "./event-outbox.repository.ts";

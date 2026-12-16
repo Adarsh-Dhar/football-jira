@@ -6,7 +6,7 @@ export interface PaymentsRow {
   club_id: string;
   invoice_id: string;
   amount: number;
-  currency: string | null;
+  currency: string;
   paid_on: string | Date;
   method: string;
   reference: string | null;
@@ -58,7 +58,7 @@ export class PaymentsRepository {
     clubId: string;
     invoiceId: string;
     amount: number;
-    currency?: string;
+    currency: string;
     paidOn: string;
     method: string;
     reference?: string;
@@ -74,7 +74,7 @@ export class PaymentsRepository {
         input.clubId,
         input.invoiceId,
         input.amount,
-        input.currency ?? null,
+        input.currency,
         input.paidOn,
         input.method,
         input.reference ?? null,

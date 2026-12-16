@@ -106,4 +106,15 @@ export type {
   UpdateSuppliersInput,
 } from "./suppliers.service.ts";
 
+export {
+  FinancialOverviewService,
+  getFinancialOverviewService,
+} from "./financial-overview.service.ts";
+export type {
+  FinancialOverview,
+  FinancialOverviewBudget,
+  FinancialOverviewCurrency,
+  FinancialOverviewLine,
+} from "./financial-overview.service.ts";
+
 export { configureFinAccess } from "./access.providers.ts";
