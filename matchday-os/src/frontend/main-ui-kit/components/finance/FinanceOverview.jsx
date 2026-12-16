@@ -5,21 +5,35 @@ import { LoadingOrError, Panel, safeText, useApiList } from "../shared/ui";
 
 const FIN = "/modules/finance-budgets-club-expenditure";
 
+// Shown when an amount cannot be tied to a currency (e.g. a purchase
+// request with no linked budget). Never summed with real currencies.
+const UNALLOCATED = "Unallocated";
+
 function money(value, currency) {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return "—";
-  return `${currency || ""} ${amount.toLocaleString(undefined, { maximumFractionDigits: 0 })}`.trim();
-}
-
-function sum(rows, key) {
-  return rows.reduce((total, row) => total + (Number(row[key]) || 0), 0);
+  const formatted = amount.toLocaleString(undefined, {
+    maximumFractionDigits: 0,
+  });
+  return currency ? `${currency} ${formatted}` : formatted;
 }
 
 /**
- * FinanceOverview is the budget-versus-actual dashboard panel: total
- * allocated, spent and remaining across budgets, open invoice
- * exposure, pending purchase commitments and expense-report totals.
- * All figures are computed client-side from the real list endpoints.
+ * Accumulate `amount` into `map` under `currency`. Amounts in
+ * different currencies are never combined - each currency gets its
+ * own bucket so totals stay denominationally honest.
+ */
+function addAmount(map, currency, amount) {
+  const key = currency || UNALLOCATED;
+  map.set(key, (map.get(key) ?? 0) + (Number(amount) || 0));
+}
+
+/**
+ * FinanceOverview is the budget-versus-actual dashboard panel:
+ * per-currency budget position, open invoice exposure, pending
+ * purchase commitments and expense-report totals. All figures are
+ * computed client-side from the real list endpoints and grouped by
+ * currency - a GBP figure is never added to an INR one.
  */
 export default function FinanceOverview() {
   const budgets = useApiList(`${FIN}/budgets`, { pageSize: 100 });
@@ -34,63 +48,127 @@ export default function FinanceOverview() {
     budgets.error || lines.error || invoices.error || purchases.error || expenses.error;
 
   const budgetRows = budgets.items;
-  const allocated = sum(budgetRows, "amount");
-  const spent = sum(budgetRows, "spentAmount");
-  const remaining = allocated - spent;
+  const budgetById = new Map(budgetRows.map((b) => [b.id, b]));
+
+  // Budget position grouped by the budget's own currency.
+  const budgetGroups = new Map();
+  for (const b of budgetRows) {
+    const key = b.currency || UNALLOCATED;
+    const g = budgetGroups.get(key) ?? { allocated: 0, spent: 0 };
+    g.allocated += Number(b.amount) || 0;
+    g.spent += Number(b.spentAmount) || 0;
+    budgetGroups.set(key, g);
+  }
+
+  // Open invoice exposure grouped by invoice currency.
   const openInvoices = invoices.items.filter((i) =>
     ["received", "submitted", "pending", "approved"].includes(i.status),
   );
-  const invoiceExposure = sum(openInvoices, "outstandingAmount") || sum(openInvoices, "amount");
+  const invoiceExposure = new Map();
+  for (const i of openInvoices) {
+    const amount = Number(i.outstandingAmount) || Number(i.amount) || 0;
+    addAmount(invoiceExposure, i.currency, amount);
+  }
+
+  // Pending purchase commitments: a purchase request carries no
+  // currency of its own, so it inherits the currency of its linked
+  // budget; unlinked requests are reported as unallocated.
   const pendingPurchases = purchases.items.filter((p) =>
     ["submitted", "pending", "approved"].includes(p.status),
   );
-  const purchaseCommitments = sum(pendingPurchases, "amount");
-  const expenseTotal = sum(expenses.items, "total");
+  const purchaseCommitments = new Map();
+  for (const p of pendingPurchases) {
+    const budget = p.budgetId ? budgetById.get(p.budgetId) : undefined;
+    addAmount(purchaseCommitments, budget?.currency, p.amount);
+  }
 
-  const utilisation = allocated > 0 ? Math.min(100, (spent / allocated) * 100) : 0;
+  // Expense-report totals grouped by report currency.
+  const expenseTotals = new Map();
+  for (const e of expenses.items) {
+    addAmount(expenseTotals, e.currency, e.total);
+  }
+
+  // Every currency that appears anywhere gets a row so nothing is
+  // hidden inside a mixed bucket.
+  const currencies = new Set([
+    ...budgetGroups.keys(),
+    ...invoiceExposure.keys(),
+    ...purchaseCommitments.keys(),
+    ...expenseTotals.keys(),
+  ]);
 
   return (
     <Panel
       title="Finance overview"
-      subtitle="Budget position, invoice exposure and pending commitments."
+      subtitle="Budget position, invoice exposure and pending commitments, per currency."
     >
       <LoadingOrError loading={loading} error={error} />
       {error ? <SectionMessage appearance="warning">{error}</SectionMessage> : null}
       {!loading ? (
         <Stack space="space.150">
-          <Stack space="space.050">
-            <Inline spread="space-between" alignBlock="center">
-              <Text size="small" weight="semibold">Budget utilisation</Text>
-              <Text size="small">{utilisation.toFixed(0)}%</Text>
-            </Inline>
-            <ProgressBar progress={utilisation} />
-          </Stack>
-          <Inline shouldWrap space="space.200">
-            <Stack space="space.050">
-              <Text size="small" color="color.text.subtle">Allocated</Text>
-              <Text weight="semibold">{money(allocated)}</Text>
-            </Stack>
-            <Stack space="space.050">
-              <Text size="small" color="color.text.subtle">Spent</Text>
-              <Text weight="semibold">{money(spent)}</Text>
-            </Stack>
-            <Stack space="space.050">
-              <Text size="small" color="color.text.subtle">Remaining</Text>
-              <Text weight="semibold">{money(remaining)}</Text>
-            </Stack>
-            <Stack space="space.050">
-              <Text size="small" color="color.text.subtle">Open invoices</Text>
-              <Text weight="semibold">{money(invoiceExposure)}</Text>
-            </Stack>
-            <Stack space="space.050">
-              <Text size="small" color="color.text.subtle">Pending purchases</Text>
-              <Text weight="semibold">{money(purchaseCommitments)}</Text>
-            </Stack>
-            <Stack space="space.050">
-              <Text size="small" color="color.text.subtle">Expense reports</Text>
-              <Text weight="semibold">{money(expenseTotal)}</Text>
-            </Stack>
-          </Inline>
+          {currencies.size === 0 ? (
+            <Text size="small" color="color.text.subtle">
+              No financial activity yet.
+            </Text>
+          ) : (
+            [...currencies].sort().map((currency) => {
+              const budgetsForCurrency = budgetGroups.get(currency) ?? {
+                allocated: 0,
+                spent: 0,
+              };
+              const allocated = budgetsForCurrency.allocated;
+              const spent = budgetsForCurrency.spent;
+              const remaining = allocated - spent;
+              const utilisation =
+                allocated > 0 ? Math.min(100, (spent / allocated) * 100) : 0;
+              // The unallocated bucket has no currency code, so its
+              // amounts render as bare numbers.
+              const ccy = currency === UNALLOCATED ? undefined : currency;
+              return (
+                <Stack key={currency} space="space.050">
+                  <Inline spread="space-between" alignBlock="center">
+                    <Text size="small" weight="semibold">
+                      {currency === UNALLOCATED ? UNALLOCATED : `${currency} position`}
+                    </Text>
+                    <Text size="small">{utilisation.toFixed(0)}% utilised</Text>
+                  </Inline>
+                  <ProgressBar progress={utilisation} />
+                  <Inline shouldWrap space="space.200">
+                    <Stack space="space.050">
+                      <Text size="small" color="color.text.subtle">Allocated</Text>
+                      <Text weight="semibold">{money(allocated, ccy)}</Text>
+                    </Stack>
+                    <Stack space="space.050">
+                      <Text size="small" color="color.text.subtle">Spent</Text>
+                      <Text weight="semibold">{money(spent, ccy)}</Text>
+                    </Stack>
+                    <Stack space="space.050">
+                      <Text size="small" color="color.text.subtle">Remaining</Text>
+                      <Text weight="semibold">{money(remaining, ccy)}</Text>
+                    </Stack>
+                    <Stack space="space.050">
+                      <Text size="small" color="color.text.subtle">Open invoices</Text>
+                      <Text weight="semibold">
+                        {money(invoiceExposure.get(currency) ?? 0, ccy)}
+                      </Text>
+                    </Stack>
+                    <Stack space="space.050">
+                      <Text size="small" color="color.text.subtle">Pending purchases</Text>
+                      <Text weight="semibold">
+                        {money(purchaseCommitments.get(currency) ?? 0, ccy)}
+                      </Text>
+                    </Stack>
+                    <Stack space="space.050">
+                      <Text size="small" color="color.text.subtle">Expense reports</Text>
+                      <Text weight="semibold">
+                        {money(expenseTotals.get(currency) ?? 0, ccy)}
+                      </Text>
+                    </Stack>
+                  </Inline>
+                </Stack>
+              );
+            })
+          )}
           <BudgetPerformance budgets={budgetRows} lines={lines.items} />
         </Stack>
       ) : null}

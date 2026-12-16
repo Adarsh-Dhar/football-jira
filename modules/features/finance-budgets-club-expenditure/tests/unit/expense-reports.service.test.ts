@@ -198,4 +198,118 @@ describe("ExpenseReportsService", () => {
       (error: unknown) => error instanceof HttpError,
     );
   });
+
+  it("locks the report row before checking reimbursements", async () => {
+    const db = new FakeSqlClient();
+    seedExpenseReports(db, { status: "approved", currency: "GBP", total: 100 });
+    const service = new ExpenseReportsService(db);
+
+    await service.update(CLUB, "user-1", "expense_reports-1", {
+      title: "renamed",
+    });
+
+    const lockIndex = db.statements.findIndex(
+      (s) =>
+        s.text.includes("fin_expense_reports") &&
+        /FOR UPDATE/i.test(s.text),
+    );
+    assert.notEqual(lockIndex, -1, "expected a SELECT ... FOR UPDATE");
+    // Every reimbursement read must happen after the row lock so a
+    // concurrent payment cannot slip between check and write.
+    const reimbIndex = db.statements.findIndex((s) =>
+      s.text.includes("fin_expense_reimbursements"),
+    );
+    if (reimbIndex !== -1) {
+      assert.ok(reimbIndex > lockIndex);
+    }
+    // The update itself must run inside the same transaction.
+    assert.ok(db.statements.some((s) => s.text === "BEGIN"));
+    assert.ok(db.statements.some((s) => s.text === "COMMIT"));
+  });
+
+  it("rejects reducing the total below the reimbursed amount", async () => {
+    const db = new FakeSqlClient();
+    seedExpenseReports(db, {
+      status: "approved",
+      currency: "GBP",
+      total: 100,
+    });
+    db.seed("fin_expense_reimbursements", [
+      {
+        id: "reimb-1",
+        club_id: CLUB,
+        expense_report_id: "expense_reports-1",
+        amount: 60,
+        currency: "GBP",
+        paid_on: "2026-02-02",
+        method: "bank_transfer",
+        reference: null,
+        recorded_by: null,
+        status: "recorded",
+        created_at: "2026-02-02T00:00:00.000Z",
+        updated_at: "2026-02-02T00:00:00.000Z",
+      },
+    ]);
+    const service = new ExpenseReportsService(db);
+
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", "expense_reports-1", {
+          total: 50,
+        }),
+      (error: unknown) => error instanceof HttpError,
+    );
+    // The stored total is untouched.
+    assert.equal(
+      db.tables.fin_expense_reports[0]!.total,
+      100,
+    );
+  });
+
+  it("allows reducing the total to exactly the reimbursed amount", async () => {
+    const db = new FakeSqlClient();
+    seedExpenseReports(db, {
+      status: "approved",
+      currency: "GBP",
+      total: 100,
+    });
+    db.seed("fin_expense_reimbursements", [
+      {
+        id: "reimb-1",
+        club_id: CLUB,
+        expense_report_id: "expense_reports-1",
+        amount: 60,
+        currency: "GBP",
+        paid_on: "2026-02-02",
+        method: "bank_transfer",
+        reference: null,
+        recorded_by: null,
+        status: "recorded",
+        created_at: "2026-02-02T00:00:00.000Z",
+        updated_at: "2026-02-02T00:00:00.000Z",
+      },
+    ]);
+    const service = new ExpenseReportsService(db);
+
+    const record = await service.update(
+      CLUB,
+      "user-1",
+      "expense_reports-1",
+      { total: 60 },
+    );
+
+    assert.equal(record.total, 60);
+  });
+
+  it("rejects updates for unknown ids inside the transaction", async () => {
+    const db = new FakeSqlClient();
+    const service = new ExpenseReportsService(db);
+
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", "missing", { title: "x" }),
+      (error: unknown) =>
+        error instanceof HttpError && error.status === 404,
+    );
+  });
 });

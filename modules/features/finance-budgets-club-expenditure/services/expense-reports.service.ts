@@ -129,60 +129,88 @@ export class ExpenseReportsService {
     correlationId?: string,
   ) {
     assertValidCurrency(fields.currency);
-    const existing = await this.repo.findById(clubId, expense_reportsId);
-    if (!existing) {
-      throw expenseReportsNotFound(expense_reportsId);
-    }
-
-    // Once reimbursements exist the currency is fixed - changing it
-    // would silently re-denominate recorded payments.
-    if (
-      fields.currency !== undefined &&
-      fields.currency !== existing.currency
-    ) {
-      const recorded = await new ReimbursementsRepository(
-        this.db,
-      ).recordedCount(clubId, expense_reportsId);
-      if (recorded > 0) {
-        throw invalidInput(
-          "Expense report currency cannot be changed after reimbursements have been recorded",
-        );
-      }
-    }
-
-    if (fields.status !== undefined) {
-      if (!EXPENSE_REPORTS_STATUSES.includes(fields.status as never)) {
-        throw invalidInput(`Unknown expense-reports status: ${fields.status}`);
-      }
-      if (
-        !isValidTransition(
-          EXPENSE_REPORTS_STATUS_TRANSITIONS,
-          existing.status,
-          fields.status,
-        )
-      ) {
-        throw expenseReportsInvalidTransition({
-          from: existing.status,
-          to: fields.status,
-        });
-      }
-      // A report cannot move past draft without a currency -
-      // reimbursements would have nothing to denominate in.
-      const effectiveCurrency = fields.currency ?? existing.currency;
-      if (
-        ["submitted", "approved", "reimbursed"].includes(fields.status) &&
-        !effectiveCurrency
-      ) {
-        throw invalidInput(
-          "Expense report currency must be assigned before submission",
-        );
-      }
-    }
-
 
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new ExpenseReportsRepository(tx);
+      const reimbursements = new ReimbursementsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+
+      // Lock the report row for the whole read-check-write. The
+      // reimbursement ledger takes the same row lock, so a payment
+      // can never commit between these guard checks and the update.
+      const existing = await repo.findByIdForUpdate(
+        clubId,
+        expense_reportsId,
+      );
+      if (!existing) {
+        throw expenseReportsNotFound(expense_reportsId);
+      }
+
+      // Once reimbursements exist the currency is fixed - changing it
+      // would silently re-denominate recorded payments.
+      if (
+        fields.currency !== undefined &&
+        fields.currency !== existing.currency
+      ) {
+        const recorded = await reimbursements.recordedCount(
+          clubId,
+          expense_reportsId,
+        );
+        if (recorded > 0) {
+          throw invalidInput(
+            "Expense report currency cannot be changed after reimbursements have been recorded",
+          );
+        }
+      }
+
+      // The report total can never drop below what has already been
+      // reimbursed - that would leave recorded payments exceeding
+      // the claim they settle.
+      if (fields.total !== undefined) {
+        const paidTotal = await reimbursements.recordedTotal(
+          clubId,
+          expense_reportsId,
+        );
+        if (Number(fields.total) < paidTotal) {
+          throw invalidInput(
+            "Expense report total cannot be reduced below the amount already reimbursed",
+            {
+              expense_reportsId,
+              total: fields.total,
+              reimbursed: paidTotal,
+            },
+          );
+        }
+      }
+
+      if (fields.status !== undefined) {
+        if (!EXPENSE_REPORTS_STATUSES.includes(fields.status as never)) {
+          throw invalidInput(`Unknown expense-reports status: ${fields.status}`);
+        }
+        if (
+          !isValidTransition(
+            EXPENSE_REPORTS_STATUS_TRANSITIONS,
+            existing.status,
+            fields.status,
+          )
+        ) {
+          throw expenseReportsInvalidTransition({
+            from: existing.status,
+            to: fields.status,
+          });
+        }
+        // A report cannot move past draft without a currency -
+        // reimbursements would have nothing to denominate in.
+        const effectiveCurrency = fields.currency ?? existing.currency;
+        if (
+          ["submitted", "approved", "reimbursed"].includes(fields.status) &&
+          !effectiveCurrency
+        ) {
+          throw invalidInput(
+            "Expense report currency must be assigned before submission",
+          );
+        }
+      }
 
       const row = await repo.update(clubId, expense_reportsId, {
         submitterId: fields.submitterId,
