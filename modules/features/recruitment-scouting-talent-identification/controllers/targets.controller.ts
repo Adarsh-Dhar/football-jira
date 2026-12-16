@@ -64,4 +64,17 @@ export const controller = {
         );
         res.json({ data: record });
   },
+
+  async linkPlayer(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getTargetsService();
+        const record = await service.linkPlayer(
+          clubId,
+          actorId,
+          req.params.id as string,
+          (req.body as { squadPlayerId: string }).squadPlayerId,
+          req.requestId,
+        );
+        res.json({ data: record });
+  },
 };

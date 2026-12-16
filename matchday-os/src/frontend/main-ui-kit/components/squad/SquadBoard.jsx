@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import {
   Box,
+  Button,
   Inline,
   Select,
   Stack,
@@ -8,7 +9,7 @@ import {
   Textfield,
 } from "@forge/react";
 
-import { toQueryString } from "../../api";
+import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
 import {
   LoadingOrError,
@@ -20,6 +21,7 @@ import {
 
 const PLAYERS_PATH = "/modules/squad-player-coordination/players";
 const AVAILABILITY_PATH = "/modules/squad-player-coordination/availability";
+const MEMBERSHIPS_PATH = "/modules/squad-player-coordination/memberships";
 
 /** Position groups for the depth chart, in display order. */
 const POSITION_GROUPS = [
@@ -83,8 +85,76 @@ function positionRank(player) {
 export default function SquadBoard({ onOpenPlayer }) {
   const players = useApiList(PLAYERS_PATH, { pageSize: 200 });
   const availability = useApiList(AVAILABILITY_PATH, { pageSize: 200 });
+  const memberships = useApiList(
+    `${MEMBERSHIPS_PATH}?status=active`,
+    { pageSize: 200 },
+  );
   const [search, setSearch] = useState("");
   const [availabilityFilter, setAvailabilityFilter] = useState("all");
+  const [saving, setSaving] = useState(false);
+
+  // Latest active membership per player. A player can belong to
+  // several squads; the depth chart is not squad-scoped, so the
+  // first active membership supplies the manager-defined depth rank.
+  const membershipByPlayer = useMemo(() => {
+    const map = new Map();
+    for (const m of memberships.items) {
+      const pid = m.playerId || m.player_id;
+      if (!pid || map.has(pid)) continue;
+      map.set(pid, {
+        id: m.id,
+        squadId: m.squadId || m.squad_id,
+        depthOrder: Number(m.depthOrder ?? m.depth_order ?? 0) || 0,
+      });
+    }
+    return map;
+  }, [memberships.items]);
+
+  // Manager-defined depth rank. depthOrder 0 means "unordered", so
+  // unordered players sort after explicitly ranked ones.
+  function depthRank(player) {
+    const order = membershipByPlayer.get(player.id)?.depthOrder ?? 0;
+    return order > 0 ? order : Number.MAX_SAFE_INTEGER;
+  }
+
+  // Persist a new ordering for one position group: every member
+  // with a membership gets depthOrder = position in the group.
+  async function persistGroupOrder(orderedPlayers) {
+    setSaving(true);
+    try {
+      const updates = orderedPlayers
+        .map((p, index) => ({ p, m: membershipByPlayer.get(p.id), index }))
+        .filter(({ m }) => m?.id);
+      await Promise.all(
+        updates
+          .filter(({ m, index }) => m.depthOrder !== index + 1)
+          .map(({ m, index }) =>
+            apiRequest(`${MEMBERSHIPS_PATH}/${m.id}`, {
+              method: "PATCH",
+              body: { depthOrder: index + 1 },
+            }),
+          ),
+      );
+      memberships.reload();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Move a player one step up/down inside their rendered group and
+  // persist the resulting depth order for the whole group.
+  function movePlayer(groupKey, playerId, direction) {
+    const list = groups.byGroup.get(groupKey) || [];
+    const index = list.findIndex((p) => p.id === playerId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= list.length) return;
+    const reordered = [...list];
+    [reordered[index], reordered[target]] = [
+      reordered[target],
+      reordered[index],
+    ];
+    persistGroupOrder(reordered);
+  }
 
   // Latest availability signal per player.
   const availabilityByPlayer = useMemo(() => {
@@ -127,13 +197,15 @@ export default function SquadBoard({ onOpenPlayer }) {
       if (!byGroup.has(key)) byGroup.set(key, []);
       byGroup.get(key).push(p);
     }
-    // Positional depth order: canonical position rank first, then
-    // squad number, then name - so the chart reads as a real depth
-    // chart (first-choice CB, second-choice CB, ...) rather than a
+    // Depth order: the manager-defined membership depthOrder ranks
+    // players first (lower = closer to first choice), then the
+    // canonical position rank, squad number and name as fallback -
+    // so the chart reads as a real depth chart rather than a
     // squad-number sort across mixed positions.
     for (const list of byGroup.values()) {
       list.sort(
         (a, b) =>
+          depthRank(a) - depthRank(b) ||
           positionRank(a) - positionRank(b) ||
           String(a.squadNumber ?? 999).localeCompare(String(b.squadNumber ?? 999), undefined, { numeric: true }) ||
           safeText(a.fullName).localeCompare(safeText(b.fullName)),
@@ -152,7 +224,7 @@ export default function SquadBoard({ onOpenPlayer }) {
       }
     }
     return { byGroup, depthByPlayer };
-  }, [filtered]);
+  }, [filtered, membershipByPlayer]);
 
   const orderedGroups = [
     ...POSITION_GROUPS.map((g) => ({ key: g.key, label: g.label })),
@@ -196,9 +268,11 @@ export default function SquadBoard({ onOpenPlayer }) {
         return (
           <Panel key={group.key} title={group.label} subtitle={`${list.length} player(s)`}>
             <Inline shouldWrap space="space.150" alignBlock="start">
-              {list.map((player) => {
+              {list.map((player, index) => {
                 const signal = availabilityByPlayer.get(player.id);
                 const depth = groups.depthByPlayer.get(player.id) ?? 0;
+                const membership = membershipByPlayer.get(player.id);
+                const canMove = Boolean(membership?.id) && !saving;
                 return (
                   <Box
                     key={player.id}
@@ -226,6 +300,30 @@ export default function SquadBoard({ onOpenPlayer }) {
                         )}
                         <StatusBadge status={player.status} />
                       </Inline>
+                      {canMove ? (
+                        <Inline space="space.050" alignBlock="center">
+                          <Button
+                            appearance="subtle"
+                            isDisabled={index === 0}
+                            onClick={(e) => {
+                              e.stopPropagation?.();
+                              movePlayer(group.key, player.id, -1);
+                            }}
+                          >
+                            Move up
+                          </Button>
+                          <Button
+                            appearance="subtle"
+                            isDisabled={index === list.length - 1}
+                            onClick={(e) => {
+                              e.stopPropagation?.();
+                              movePlayer(group.key, player.id, 1);
+                            }}
+                          >
+                            Move down
+                          </Button>
+                        </Inline>
+                      ) : null}
                     </Stack>
                   </Box>
                 );

@@ -5,6 +5,7 @@ import {
   toSessionPlan,
 } from "../repositories/session-plan.repository.ts";
 import { SessionRepository } from "../repositories/session.repository.ts";
+import { DrillRepository } from "../repositories/drill.repository.ts";
 import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
 import {
   sessionPlanNotFound,
@@ -28,25 +29,39 @@ export interface SessionPlanListQuery {
   pageSize?: number;
 }
 
+/**
+ * One ordered drill block inside a session plan. Mirrors
+ * sessionPlanDrillSchema in schemas/session-plans.schemas.ts.
+ */
+export interface SessionPlanDrill {
+  drillId: string;
+  order: number;
+  durationMinutes?: number;
+  groupId?: string;
+  coachingNotes?: string;
+}
+
 export interface CreateSessionPlanInput {
   sessionId: string;
   objectives?: string;
-  drills?: Record<string, unknown>;
+  drills?: SessionPlanDrill[];
 }
 
 export interface UpdateSessionPlanInput {
   sessionId?: string;
   objectives?: string | null;
-  drills?: Record<string, unknown> | null;
+  drills?: SessionPlanDrill[] | null;
 }
 
 export class SessionPlanService {
   private readonly plans: SessionPlanRepository;
   private readonly sessions: SessionRepository;
+  private readonly drills: DrillRepository;
 
   constructor(private readonly db: SqlClient) {
     this.plans = new SessionPlanRepository(db);
     this.sessions = new SessionRepository(db);
+    this.drills = new DrillRepository(db);
   }
 
   async list(clubId: string, query: SessionPlanListQuery) {
@@ -92,6 +107,33 @@ export class SessionPlanService {
     return session;
   }
 
+  /**
+   * Every drillId in a plan must reference an active drill in the
+   * club's own library. Unknown or retired drills are rejected so a
+   * plan can never point at drills the club does not have.
+   */
+  private async assertValidDrills(
+    clubId: string,
+    drills: SessionPlanDrill[] | null | undefined,
+  ) {
+    if (!drills || drills.length === 0) {
+      return;
+    }
+    const invalid: string[] = [];
+    for (const entry of drills) {
+      const drill = await this.drills.findById(clubId, entry.drillId);
+      if (!drill || drill.status !== "active") {
+        invalid.push(entry.drillId);
+      }
+    }
+    if (invalid.length > 0) {
+      throw invalidInput(
+        "Session plan references unknown or retired drills",
+        { drillIds: invalid },
+      );
+    }
+  }
+
   async create(
     clubId: string,
     actorId: string | undefined,
@@ -99,6 +141,7 @@ export class SessionPlanService {
     correlationId?: string,
   ) {
     await this.assertEditableSession(clubId, input.sessionId);
+    await this.assertValidDrills(clubId, input.drills);
 
     const plan = await this.plans.create({
       clubId,
@@ -140,6 +183,7 @@ export class SessionPlanService {
     if (targetSessionId !== existing.session_id) {
       await this.assertEditableSession(clubId, targetSessionId);
     }
+    await this.assertValidDrills(clubId, fields.drills);
 
     const updated = await this.plans.update(clubId, planId, {
       sessionId: fields.sessionId,

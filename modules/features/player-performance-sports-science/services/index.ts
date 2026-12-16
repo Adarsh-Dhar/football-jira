@@ -3,9 +3,15 @@ export {
   getGpsImportService,
 } from "./gps-import.service.ts";
 export type {
-  GpsImportListQuery,
+  CommitImportInput,
   CreateGpsImportInput,
+  GpsImportListQuery,
+  ImportRowIssue,
+  ImportValidationReport,
+  MetricListQuery,
+  MetricRowInput,
   UpdateGpsImportInput,
+  ValidateImportInput,
 } from "./gps-import.service.ts";
 
 export {

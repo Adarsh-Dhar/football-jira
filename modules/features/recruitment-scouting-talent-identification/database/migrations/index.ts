@@ -12,5 +12,6 @@ import { migration as m10 } from "./011_create_recruit_audit_logs.ts";
 import { migration as m11 } from "./012_create_recruit_event_outbox.ts";
 
 import { migration as m13 } from "./013_extend_recruit_event_outbox.ts";
+import { migration as m14 } from "./014_link_recruit_targets_to_squad_players.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m13];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m13, m14];

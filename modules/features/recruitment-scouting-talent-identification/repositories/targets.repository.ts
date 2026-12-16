@@ -8,6 +8,7 @@ export interface TargetsRow {
   position: string | null;
   current_club: string | null;
   provider_ref: string | null;
+  squad_player_id: string | null;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -36,6 +37,7 @@ export function toTargets(row: TargetsRow) {
     position: row.position ?? undefined,
     currentClub: row.current_club ?? undefined,
     providerRef: row.provider_ref ?? undefined,
+    squadPlayerId: row.squad_player_id ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -131,6 +133,7 @@ export class TargetsRepository {
       position?: string;
       currentClub?: string;
       providerRef?: string;
+      squadPlayerId?: string | null;
       status?: string;
     },
   ): Promise<TargetsRow | null> {
@@ -153,6 +156,9 @@ export class TargetsRepository {
     }
     if (fields.providerRef !== undefined) {
       push("provider_ref", fields.providerRef);
+    }
+    if (fields.squadPlayerId !== undefined) {
+      push("squad_player_id", fields.squadPlayerId);
     }
     if (fields.status !== undefined) {
       push("status", fields.status);

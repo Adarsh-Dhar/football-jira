@@ -1,13 +1,16 @@
 import React from "react";
-import DepartmentPage from "../components/domain/DepartmentPage";
 
-/** Media & Communications: content pipeline, campaigns, requests and press. */
+import DepartmentWorkspacePage from "../components/domain/DepartmentWorkspacePage";
+import MediaWorkspace from "../components/media/MediaWorkspace";
+
+/** Media: dedicated operational workspace primary; generic records secondary. */
 export default function MediaPage(props) {
   return (
-    <DepartmentPage
+    <DepartmentWorkspacePage
       pageId="media"
-      title="Media & Communications"
-      description="Content pipeline, campaigns, media requests and press activity."
+      title="Media"
+      description="Content calendar, media requests, publications and campaigns."
+      workspace={MediaWorkspace}
       {...props}
     />
   );

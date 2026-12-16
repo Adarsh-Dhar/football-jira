@@ -97,6 +97,59 @@ describe("SquadMembershipService", () => {
     assert.equal(rejoined.status, "active");
   });
 
+  it("persists and updates a non-negative integer depth order", async () => {
+    const db = new FakeSqlClient();
+    const service = new SquadMembershipService(db);
+    const { squad, player } = await seedClub(db);
+
+    const membership = await service.create(CLUB, "user-1", {
+      squadId: squad.id,
+      playerId: player.id,
+      depthOrder: 2,
+    });
+    assert.equal(membership.depthOrder, 2);
+
+    const updated = await service.update(
+      CLUB,
+      "user-1",
+      membership.id,
+      { depthOrder: 1 },
+    );
+    assert.equal(updated.depthOrder, 1);
+  });
+
+  it("rejects a negative or non-integer depth order", async () => {
+    const db = new FakeSqlClient();
+    const service = new SquadMembershipService(db);
+    const { squad, player } = await seedClub(db);
+
+    await assert.rejects(
+      () =>
+        service.create(CLUB, "user-1", {
+          squadId: squad.id,
+          playerId: player.id,
+          depthOrder: -1,
+        }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code === SQUAD_ERROR_CODES.VALIDATION_ERROR,
+    );
+
+    const membership = await service.create(CLUB, "user-1", {
+      squadId: squad.id,
+      playerId: player.id,
+    });
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", membership.id, {
+          depthOrder: 1.5,
+        }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code === SQUAD_ERROR_CODES.VALIDATION_ERROR,
+    );
+  });
+
   it("rejects membership for a non-active player", async () => {
     const db = new FakeSqlClient();
     const service = new SquadMembershipService(db);

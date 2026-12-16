@@ -1,13 +1,16 @@
 import React from "react";
-import DepartmentPage from "../components/domain/DepartmentPage";
 
-/** Governance: policies, calendar, board reports and organisation structure. */
+import DepartmentWorkspacePage from "../components/domain/DepartmentWorkspacePage";
+import GovernanceWorkspace from "../components/governance/GovernanceWorkspace";
+
+/** Governance: dedicated operational workspace primary; generic records secondary. */
 export default function GovernancePage(props) {
   return (
-    <DepartmentPage
+    <DepartmentWorkspacePage
       pageId="governance"
       title="Governance"
-      description="Policies, governance calendar, board reports and organisation structure."
+      description="Policies, declarations, compliance, investigations and risk."
+      workspace={GovernanceWorkspace}
       {...props}
     />
   );

@@ -1,13 +1,16 @@
 import React from "react";
-import DepartmentPage from "../components/domain/DepartmentPage";
 
-/** Finance: budgets, expenditure, invoices, purchase requests and reports. */
+import DepartmentWorkspacePage from "../components/domain/DepartmentWorkspacePage";
+import FinanceWorkspace from "../components/finance/FinanceWorkspace";
+
+/** Finance: dedicated operational workspace primary; generic records secondary. */
 export default function FinancePage(props) {
   return (
-    <DepartmentPage
+    <DepartmentWorkspacePage
       pageId="finance"
       title="Finance"
-      description="Budgets, expenditure, invoices and purchase approvals."
+      description="Bbudgets, purchase requests, suppliers, invoices and expense approvals."
+      workspace={FinanceWorkspace}
       {...props}
     />
   );

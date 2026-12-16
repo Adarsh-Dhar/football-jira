@@ -34,6 +34,8 @@ export {
 } from "./attendance.service.ts";
 export type {
   AttendanceListQuery,
+  BulkAttendanceInput,
+  BulkAttendanceRecordInput,
   CreateAttendanceInput,
   UpdateAttendanceInput,
 } from "./attendance.service.ts";

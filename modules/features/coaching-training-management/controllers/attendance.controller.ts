@@ -6,6 +6,7 @@ import {
 } from "../services/index.ts";
 import type {
   AttendanceListQuery,
+  BulkAttendanceInput,
   CreateAttendanceInput,
   UpdateAttendanceInput,
 } from "../services/index.ts";
@@ -41,6 +42,18 @@ export const controller = {
       req.requestId,
     );
     res.status(201).json({ data: record });
+  },
+
+  async createBulk(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getAttendanceService();
+    const result = await service.createBulk(
+      clubId,
+      actorId,
+      req.body as BulkAttendanceInput,
+      req.requestId,
+    );
+    res.status(201).json(result);
   },
 
   async get(req: Request, res: Response) {

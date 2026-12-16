@@ -78,7 +78,7 @@ type TableName = (typeof TABLE_NAMES)[number];
 const INSERT_DEFAULTS: Record<TableName, Row> = {
   squad_players: { status: "active", squad_number: null, position: null, date_of_birth: null, nationality: null },
   squad_squads: { squad_type: null, status: "active" },
-  squad_memberships: { joined_on: null, status: "active" },
+  squad_memberships: { joined_on: null, depth_order: 0, status: "active" },
   squad_availability: { effective_from: null, status: "current" },
   squad_selections: { selection_type: null, status: "proposed" },
   squad_onboarding_tasks: { status: "open" },
@@ -225,7 +225,7 @@ export class FakeSqlClient implements SqlClient {
         else if (/^CURRENT_DATE$/i.test(expr)) value = now().slice(0, 10);
       }
       const coalesce = expr.match(
-        /COALESCE\(\$(\d+)(?:::\w+)?\s*,\s*(?:'([^']*)'|(CURRENT_DATE|now\(\)))\)/i,
+        /COALESCE\(\$(\d+)(?:::\w+)?\s*,\s*(?:'([^']*)'|(CURRENT_DATE|now\(\))|(\d+))/i,
       );
       if (coalesce) {
         const paramValue = params[Number(coalesce[1]) - 1];
@@ -235,6 +235,8 @@ export class FakeSqlClient implements SqlClient {
           value = now().slice(0, 10);
         } else if (coalesce[3] && /now\(\)/i.test(coalesce[3])) {
           value = now();
+        } else if (coalesce[4] !== undefined) {
+          value = Number(coalesce[4]);
         } else {
           value = coalesce[2] ?? null;
         }

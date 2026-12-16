@@ -1,13 +1,16 @@
 import React from "react";
-import DepartmentPage from "../components/domain/DepartmentPage";
 
-/** People & Academy: staff lifecycle, academy squads, coaches and youth fixtures. */
+import DepartmentWorkspacePage from "../components/domain/DepartmentWorkspacePage";
+import PeopleAcademyWorkspace from "../components/people/PeopleAcademyWorkspace";
+
+/** PeopleAcademy: dedicated operational workspace primary; generic records secondary. */
 export default function PeopleAcademyPage(props) {
   return (
-    <DepartmentPage
+    <DepartmentWorkspacePage
       pageId="people-academy"
       title="People & Academy"
-      description="Academy squads, age-group teams, coaches and youth fixtures."
+      description="Staff lifecycle, leave, onboarding, academy progression and development plans."
+      workspace={PeopleAcademyWorkspace}
       {...props}
     />
   );

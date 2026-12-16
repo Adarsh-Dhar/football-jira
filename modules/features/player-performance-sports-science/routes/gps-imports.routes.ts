@@ -4,7 +4,16 @@ import {
   auditAccess, auditMutation, authenticate, idempotency, requireClubContext,
   requirePermission, validateBody, validateParams, validateQuery,
 } from "../middleware/index.ts";
-import { createSchema, idParamsSchema, listQuerySchema, updateSchema } from "../schemas/gps-imports.schemas.ts";
+import {
+  commitImportSchema,
+  createSchema,
+  idParamsSchema,
+  listQuerySchema,
+  metricsQuerySchema,
+  updateSchema,
+  upsertMappingSchema,
+  validateImportSchema,
+} from "../schemas/gps-imports.schemas.ts";
 import { controller } from "../controllers/gps-imports.controller.ts";
 
 const router = Router();
@@ -12,6 +21,18 @@ router.use(authenticate(), requireClubContext());
 
 router.get("/", requirePermission(Permission.GpsImportsRead), validateQuery(listQuerySchema), auditAccess({ action: "gps-imports.list", resourceType: "gps-imports" }), controller.list);
 router.post("/", requirePermission(Permission.GpsImportsManage), idempotency(), validateBody(createSchema), auditMutation({ action: "gps-imports.create", resourceType: "gps-imports" }), controller.create);
+
+// Metric import pipeline: validate a batch, commit it with
+// athlete mappings, then read back normalized observations.
+// These MUST be registered before /:id so "metrics" and
+// "athlete-mappings" are not captured as an id parameter.
+router.post("/validate", requirePermission(Permission.GpsImportsManage), validateBody(validateImportSchema), auditAccess({ action: "gps-imports.validate", resourceType: "gps-imports" }), controller.validate);
+router.post("/commit", requirePermission(Permission.GpsImportsManage), idempotency(), validateBody(commitImportSchema), auditMutation({ action: "gps-imports.commit", resourceType: "gps-imports" }), controller.commit);
+router.get("/metrics", requirePermission(Permission.GpsImportsRead), validateQuery(metricsQuerySchema), auditAccess({ action: "gps-imports.metrics", resourceType: "gps-imports" }), controller.metrics);
+router.get("/metrics/aggregate", requirePermission(Permission.GpsImportsRead), auditAccess({ action: "gps-imports.metrics.aggregate", resourceType: "gps-imports" }), controller.aggregateMetric);
+router.get("/athlete-mappings", requirePermission(Permission.GpsImportsRead), auditAccess({ action: "gps-imports.mappings.list", resourceType: "gps-imports" }), controller.mappings);
+router.post("/athlete-mappings", requirePermission(Permission.GpsImportsManage), idempotency(), validateBody(upsertMappingSchema), auditMutation({ action: "gps-imports.mappings.upsert", resourceType: "gps-imports" }), controller.upsertMapping);
+
 router.get("/:id", requirePermission(Permission.GpsImportsRead), validateParams(idParamsSchema), auditAccess({ action: "gps-imports.get", resourceType: "gps-imports" }), controller.get);
 router.patch("/:id", requirePermission(Permission.GpsImportsManage), validateParams(idParamsSchema), validateBody(updateSchema), auditMutation({ action: "gps-imports.update", resourceType: "gps-imports" }), controller.update);
 

@@ -161,4 +161,89 @@ describe("SessionPlanService", () => {
           COACH_ERROR_CODES.SESSION_PLAN_INVALID_STATUS,
     );
   });
+
+  it("persists an ordered drill list referencing club drills", async () => {
+    const db = new FakeSqlClient();
+    seedSession(db);
+    db.seed("coach_drills", [
+      {
+        id: "drill-1",
+        club_id: CLUB,
+        name: "Rondo",
+        category: "possession",
+        description: null,
+        status: "active",
+        created_at: "2026-02-01T00:00:00.000Z",
+        updated_at: "2026-02-01T00:00:00.000Z",
+      },
+      {
+        id: "drill-2",
+        club_id: CLUB,
+        name: "Finishing",
+        category: "attack",
+        description: null,
+        status: "active",
+        created_at: "2026-02-01T00:00:00.000Z",
+        updated_at: "2026-02-01T00:00:00.000Z",
+      },
+    ]);
+    const service = new SessionPlanService(db);
+
+    const plan = await service.create(CLUB, "user-1", {
+      sessionId: "sess-1",
+      drills: [
+        { drillId: "drill-1", order: 1, durationMinutes: 15 },
+        {
+          drillId: "drill-2",
+          order: 2,
+          durationMinutes: 20,
+          groupId: "11111111-1111-1111-1111-111111111111",
+          coachingNotes: "both feet",
+        },
+      ],
+    });
+
+    assert.equal(plan.status, "draft");
+    const stored = db.tables.coach_session_plans[0]!;
+    const drills = JSON.parse(String(stored.drills));
+    assert.equal(drills.length, 2);
+    assert.equal(drills[0].drillId, "drill-1");
+    assert.equal(drills[1].order, 2);
+  });
+
+  it("rejects drills that are not in the club library", async () => {
+    const db = new FakeSqlClient();
+    seedSession(db);
+    db.seed("coach_drills", [
+      {
+        id: "drill-1",
+        club_id: CLUB,
+        name: "Rondo",
+        category: null,
+        description: null,
+        status: "retired",
+        created_at: "2026-02-01T00:00:00.000Z",
+        updated_at: "2026-02-01T00:00:00.000Z",
+      },
+    ]);
+    const service = new SessionPlanService(db);
+
+    await assert.rejects(
+      () =>
+        service.create(CLUB, "user-1", {
+          sessionId: "sess-1",
+          drills: [
+            { drillId: "drill-1", order: 1 },
+            {
+              drillId: "99999999-9999-9999-9999-999999999999",
+              order: 2,
+            },
+          ],
+        }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code === COACH_ERROR_CODES.VALIDATION_ERROR,
+    );
+    assert.equal(db.tables.coach_session_plans.length, 0);
+  });
 });

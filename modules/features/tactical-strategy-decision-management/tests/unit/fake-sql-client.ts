@@ -14,6 +14,7 @@ import type {
 type Row = Record<string, unknown>;
 
 interface Tables {
+  squad_players: Row[];
   tact_game_plans: Row[];
   tact_formations: Row[];
   tact_set_pieces: Row[];
@@ -39,6 +40,7 @@ function now(): string {
 }
 
 const TABLE_NAMES = [
+  "squad_players",
   "tact_game_plans",
   "tact_formations",
   "tact_set_pieces",
@@ -57,6 +59,7 @@ type TableName = (typeof TABLE_NAMES)[number];
 
 /** Column defaults applied on INSERT when the statement omits them. */
 const INSERT_DEFAULTS: Record<TableName, Row> = {
+  squad_players: { status: "active" },
   tact_game_plans: {
     status: "draft",
     fixture_id: null,
@@ -105,6 +108,7 @@ function tableFor(sql: string): TableName | null {
 
 export class FakeSqlClient implements SqlClient {
   readonly tables: Tables = {
+    squad_players: [],
     tact_game_plans: [],
     tact_formations: [],
     tact_set_pieces: [],

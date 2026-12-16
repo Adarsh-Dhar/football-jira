@@ -1,14 +1,73 @@
-import React from "react";
-import DepartmentPage from "../components/domain/DepartmentPage";
+import React, { useState } from "react";
+import {
+  Box,
+  Button,
+  Heading,
+  Inline,
+  Stack,
+  Text,
+  xcss,
+} from "@forge/react";
 
-/** Recruitment & Scouting: assignments, reports, shortlists, trials and approvals. */
+import DepartmentPage from "../components/domain/DepartmentPage";
+import RecruitmentWorkspace from "../components/recruitment/RecruitmentWorkspace";
+
+const panelStyles = xcss({
+  backgroundColor: "elevation.surface.raised",
+  borderColor: "color.border",
+  borderStyle: "solid",
+  borderWidth: "border.width",
+  borderRadius: "border.radius",
+  padding: "space.200",
+});
+
+const TABS = [
+  { id: "pipeline", label: "Recruitment pipeline" },
+  { id: "records", label: "All records" },
+];
+
+/**
+ * Recruitment & Scouting: the primary screen is the pipeline and
+ * candidate workflow; the generic records view remains as a
+ * secondary tab.
+ */
 export default function RecruitmentPage(props) {
+  const [tab, setTab] = useState("pipeline");
+
   return (
-    <DepartmentPage
-      pageId="recruitment"
-      title="Recruitment & Scouting"
-      description="Scouting assignments, reports, shortlists and trial pipeline."
-      {...props}
-    />
+    <Stack space="space.300">
+      <Box xcss={panelStyles}>
+        <Stack space="space.050">
+          <Heading as="h2">Recruitment &amp; Scouting</Heading>
+          <Text color="color.text.subtle">
+            Talent pipeline, scouting reports, trials, due diligence,
+            medicals and sign-off approvals.
+          </Text>
+        </Stack>
+      </Box>
+
+      <Inline space="space.100">
+        {TABS.map((t) => (
+          <Button
+            key={t.id}
+            appearance={tab === t.id ? "primary" : "subtle"}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </Button>
+        ))}
+      </Inline>
+
+      {tab === "pipeline" ? (
+        <RecruitmentWorkspace />
+      ) : (
+        <DepartmentPage
+          pageId="recruitment"
+          title="Recruitment & Scouting"
+          description="Scouting assignments, reports, shortlists and trial pipeline."
+          {...props}
+        />
+      )}
+    </Stack>
   );
 }

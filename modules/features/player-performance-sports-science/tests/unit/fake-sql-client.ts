@@ -15,6 +15,9 @@ type Row = Record<string, unknown>;
 
 interface Tables {
   perf_gps_imports: Row[];
+  perf_athlete_mappings: Row[];
+  perf_metric_observations: Row[];
+  squad_players: Row[];
   perf_training_loads: Row[];
   perf_workload_alerts: Row[];
   perf_fitness_tests: Row[];
@@ -41,6 +44,9 @@ function now(): string {
 
 const TABLE_NAMES = [
   "perf_gps_imports",
+  "perf_athlete_mappings",
+  "perf_metric_observations",
+  "squad_players",
   "perf_training_loads",
   "perf_workload_alerts",
   "perf_fitness_tests",
@@ -63,7 +69,14 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
     status: "pending",
     session_ref: null,
     imported_at: null,
+    rows_total: 0,
+    rows_imported: 0,
+    rows_skipped: 0,
+    import_errors: null,
   },
+  perf_athlete_mappings: {},
+  perf_metric_observations: {},
+  squad_players: { status: "active" },
   perf_training_loads: {
     load_value: null,
     load_unit: null,
@@ -121,6 +134,9 @@ function tableFor(sql: string): TableName | null {
 export class FakeSqlClient implements SqlClient {
   readonly tables: Tables = {
     perf_gps_imports: [],
+    perf_athlete_mappings: [],
+    perf_metric_observations: [],
+    squad_players: [],
     perf_training_loads: [],
     perf_workload_alerts: [],
     perf_fitness_tests: [],
@@ -165,11 +181,136 @@ export class FakeSqlClient implements SqlClient {
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return this.ok();
     if (sql === "SELECT 1") return this.ok([{ "?column?": 1 }]);
 
+    // Athlete-mapping upsert: INSERT ... ON CONFLICT DO UPDATE.
+    if (
+      sql.startsWith("INSERT INTO perf_athlete_mappings") &&
+      sql.includes("ON CONFLICT")
+    ) {
+      return this.upsertAthleteMapping(params);
+    }
+    // Multi-row metric observation insert.
+    if (sql.startsWith("INSERT INTO perf_metric_observations")) {
+      return this.insertMetricObservations(sql, params);
+    }
+    // Aggregate metric query.
+    if (sql.includes("SUM(metric_value)")) {
+      return this.aggregateMetric(sql, params);
+    }
+    // Observation existence probe (natural-key duplicate check).
+    if (
+      sql.startsWith("SELECT id FROM perf_metric_observations") &&
+      sql.includes("COALESCE(external_session_id")
+    ) {
+      return this.observationExists(sql, params);
+    }
+    // Single-column existence probes (squad_players, mappings).
+    if (/^SELECT \w+ FROM (squad_players|perf_athlete_mappings) WHERE/.test(sql)) {
+      return this.probeSelect(sql, params);
+    }
+
     if (sql.startsWith("INSERT INTO ")) return this.insert(sql, params);
     if (sql.startsWith("UPDATE ")) return this.update(sql, params);
     if (sql.startsWith("SELECT ")) return this.select(sql, params);
 
     throw new Error(`FakeSqlClient: unhandled query: ${sql}`);
+  }
+
+  // ------------------------------------------- metric pipeline ----
+
+  private upsertAthleteMapping(params: unknown[]) {
+    const [clubId, externalAthleteId, playerId, source] = params;
+    const rows = this.tables.perf_athlete_mappings;
+    const existing = rows.find(
+      (r) =>
+        r.club_id === clubId && r.external_athlete_id === externalAthleteId,
+    );
+    if (existing) {
+      existing.player_id = playerId;
+      existing.source = source ?? null;
+      existing.updated_at = now();
+      return this.ok([{ ...existing }]);
+    }
+    const row: Row = {
+      id: nextId("mapping"),
+      club_id: clubId,
+      external_athlete_id: externalAthleteId,
+      player_id: playerId,
+      source: source ?? null,
+      created_at: now(),
+      updated_at: now(),
+    };
+    rows.push(row);
+    return this.ok([{ ...row }]);
+  }
+
+  private insertMetricObservations(sql: string, params: unknown[]) {
+    const colMatch = sql.match(/INSERT INTO perf_metric_observations \(([^)]+)\)/);
+    if (!colMatch) {
+      throw new Error(`FakeSqlClient: bad metric INSERT: ${sql}`);
+    }
+    const columns = colMatch[1]!.split(",").map((c) => c.trim());
+    const rowCount = params.length / columns.length;
+    const inserted: Row[] = [];
+    for (let r = 0; r < rowCount; r += 1) {
+      const row: Row = {
+        id: nextId("metric"),
+        created_at: now(),
+      };
+      columns.forEach((col, c) => {
+        row[col] = params[r * columns.length + c] ?? null;
+      });
+      this.tables.perf_metric_observations.push(row);
+      inserted.push({ ...row });
+    }
+    return this.ok(inserted, inserted.length);
+  }
+
+  private observationExists(sql: string, params: unknown[]) {
+    // WHERE club_id=$1 AND player_id=$2 AND metric_key=$3
+    //   AND session_date=$4::date
+    //   AND COALESCE(external_session_id,'')=COALESCE($5,'')
+    const where = sql
+      .split("WHERE ")[1]!
+      .replace(/\s+LIMIT\s+\d+\s*$/i, "");
+    const rows = this.filterRows("perf_metric_observations", where, params);
+    return this.ok(rows.slice(0, 1).map((r) => ({ id: r.id })));
+  }
+
+  private probeSelect(sql: string, params: unknown[]) {
+    const match = sql.match(
+      /^SELECT (\w+) FROM (\w+)(?: \w+)? WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT .+)?$/,
+    );
+    if (!match) {
+      throw new Error(`FakeSqlClient: bad probe SELECT: ${sql}`);
+    }
+    const [, col, table, where] = match;
+    const rows = this.filterRows(table as TableName, where!, params);
+    return this.ok(rows.slice(0, 1).map((r) => ({ [col!]: r[col!] })));
+  }
+
+  private aggregateMetric(sql: string, params: unknown[]) {
+    // Params: clubId, metricKey, [playerId], [from], [to]
+    const [clubId, metricKey, playerId, from, to] = params;
+    const rows = this.tables.perf_metric_observations.filter((r) => {
+      if (r.club_id !== clubId || r.metric_key !== metricKey) return false;
+      if (playerId && r.player_id !== playerId) return false;
+      if (from && String(r.session_date) < String(from)) return false;
+      if (to && String(r.session_date) > String(to)) return false;
+      return true;
+    });
+    const total = rows.reduce((sum, r) => sum + Number(r.metric_value ?? 0), 0);
+    const sessions = new Set(rows.map((r) => r.external_session_id)).size;
+    const latest = rows
+      .map((r) => String(r.session_date ?? ""))
+      .sort()
+      .pop() ?? null;
+    return this.ok([
+      {
+        total: total.toFixed(4),
+        sessions: String(sessions),
+        latest: latest ? latest.slice(0, 10) : null,
+      },
+    ]);
   }
 
   // ---------------------------------------------------------- insert --
@@ -364,6 +505,16 @@ export class FakeSqlClient implements SqlClient {
       const left = String(row[m[1]!] ?? "");
       const right = String(params[Number(m[3]) - 1] ?? "");
       return m[2] === ">=" ? left >= right : left <= right;
+    }
+
+    // COALESCE(col, '') = COALESCE($n, '')
+    m = cond.match(
+      /^COALESCE\((?:\w+\.)?(\w+),\s*''\)\s*=\s*COALESCE\(\$(\d+),\s*''\)$/i,
+    );
+    if (m) {
+      const left = String(row[m[1]!] ?? "");
+      const right = String(params[Number(m[2]) - 1] ?? "");
+      return left === right;
     }
 
     // col = 'literal'

@@ -37,11 +37,24 @@ export interface CreateSquadMembershipInput {
   squadId: string;
   playerId: string;
   joinedOn?: string;
+  depthOrder?: number;
 }
 
 export interface UpdateSquadMembershipInput {
   joinedOn?: string;
+  depthOrder?: number;
   status?: string;
+}
+
+function assertValidDepthOrder(depthOrder: number | undefined): void {
+  if (
+    depthOrder !== undefined &&
+    (!Number.isInteger(depthOrder) || depthOrder < 0)
+  ) {
+    throw invalidInput(
+      `depthOrder must be a non-negative integer, got: ${depthOrder}`,
+    );
+  }
 }
 
 export class SquadMembershipService {
@@ -129,11 +142,14 @@ export class SquadMembershipService {
       });
     }
 
+    assertValidDepthOrder(input.depthOrder);
+
     const membership = await this.memberships.create({
       clubId,
       squadId: input.squadId,
       playerId: input.playerId,
       joinedOn: input.joinedOn ?? todayIso(),
+      depthOrder: input.depthOrder,
     });
 
     await new EventOutboxWriter(this.db).append(
@@ -168,6 +184,8 @@ export class SquadMembershipService {
       throw membershipNotFound(membershipId);
     }
 
+    assertValidDepthOrder(fields.depthOrder);
+
     if (fields.status !== undefined) {
       if (
         !MEMBERSHIP_STATUSES.includes(fields.status as never)
@@ -196,6 +214,7 @@ export class SquadMembershipService {
       membershipId,
       {
         joinedOn: fields.joinedOn,
+        depthOrder: fields.depthOrder,
         status: fields.status,
       },
     );

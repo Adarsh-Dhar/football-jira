@@ -98,3 +98,75 @@ describe("TargetsService", () => {
     );
   });
 });
+
+describe("TargetsService.linkPlayer", () => {
+  const PLAYER = "player-1";
+
+  function seedSignedTarget(db: FakeSqlClient) {
+    return seedTargets(db, { status: "signed" });
+  }
+
+  function seedPlayer(db: FakeSqlClient, overrides = {}) {
+    db.seed("squad_players", [
+      { id: PLAYER, club_id: CLUB, status: "active", ...overrides },
+    ]);
+  }
+
+  it("links a signed target to a squad player in the same club", async () => {
+    const db = new FakeSqlClient();
+    seedSignedTarget(db);
+    seedPlayer(db);
+    const service = new TargetsService(db);
+
+    const record = await service.linkPlayer(CLUB, "user-1", "targets-1", PLAYER);
+
+    assert.equal(record.squadPlayerId, PLAYER);
+    assert.equal(db.tables.recruit_targets[0]!.squad_player_id, PLAYER);
+    assert.ok(
+      db.outboxEvents().some((e) => e.event_type === "recruit.targets.updated"),
+    );
+  });
+
+  it("rejects linking a target that is not signed", async () => {
+    const db = new FakeSqlClient();
+    seedTargets(db, { status: "shortlisted" });
+    seedPlayer(db);
+    const service = new TargetsService(db);
+
+    await assert.rejects(
+      () => service.linkPlayer(CLUB, "user-1", "targets-1", PLAYER),
+      (error: unknown) =>
+        error instanceof HttpError && error.status === 400,
+    );
+  });
+
+  it("rejects a squad player outside the club", async () => {
+    const db = new FakeSqlClient();
+    seedSignedTarget(db);
+    const service = new TargetsService(db);
+
+    await assert.rejects(
+      () => service.linkPlayer(CLUB, "user-1", "targets-1", PLAYER),
+      (error: unknown) =>
+        error instanceof HttpError && error.status === 400,
+    );
+  });
+
+  it("rejects a squad player already linked to another target", async () => {
+    const db = new FakeSqlClient();
+    seedSignedTarget(db);
+    seedTargets(db, {
+      id: "targets-2",
+      status: "signed",
+      squad_player_id: PLAYER,
+    });
+    seedPlayer(db);
+    const service = new TargetsService(db);
+
+    await assert.rejects(
+      () => service.linkPlayer(CLUB, "user-1", "targets-1", PLAYER),
+      (error: unknown) =>
+        error instanceof HttpError && error.status === 400,
+    );
+  });
+});

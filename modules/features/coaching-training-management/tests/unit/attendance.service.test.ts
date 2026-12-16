@@ -152,4 +152,75 @@ describe("AttendanceService", () => {
       (error: unknown) => error instanceof HttpError,
     );
   });
+
+  it("records bulk attendance with explicit statuses", async () => {
+    const db = new FakeSqlClient();
+    seedSession(db);
+    const service = new AttendanceService(db);
+
+    const result = await service.createBulk(CLUB, "user-1", {
+      sessionId: "sess-1",
+      records: [
+        { playerId: "player-1", status: "present" },
+        { playerId: "player-2", status: "late" },
+        { playerId: "player-3", status: "excused", note: "injury" },
+      ],
+    });
+
+    assert.equal(result.meta.created, 3);
+    assert.equal(result.data.length, 3);
+    assert.equal(db.tables.coach_attendance.length, 3);
+    assert.ok(
+      db
+        .outboxEvents()
+        .filter((e) => e.event_type === "coach.attendance.recorded")
+        .length >= 3,
+    );
+  });
+
+  it("rolls back the whole bulk batch when one record is invalid", async () => {
+    const db = new FakeSqlClient();
+    seedSession(db);
+    // player-2 already has attendance -> the batch must fail and
+    // leave zero new rows behind (transactional all-or-nothing).
+    seedAttendance(db, { player_id: "player-2" });
+    const service = new AttendanceService(db);
+
+    await assert.rejects(
+      () =>
+        service.createBulk(CLUB, "user-1", {
+          sessionId: "sess-1",
+          records: [
+            { playerId: "player-1", status: "present" },
+            { playerId: "player-2", status: "present" },
+          ],
+        }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code === COACH_ERROR_CODES.ATTENDANCE_DUPLICATE,
+    );
+
+    // Only the pre-seeded row remains; player-1's insert rolled back.
+    assert.equal(db.tables.coach_attendance.length, 1);
+    assert.equal(db.tables.coach_attendance[0]!.player_id, "player-2");
+  });
+
+  it("rejects bulk batches containing duplicate players", async () => {
+    const db = new FakeSqlClient();
+    seedSession(db);
+    const service = new AttendanceService(db);
+
+    await assert.rejects(
+      () =>
+        service.createBulk(CLUB, "user-1", {
+          sessionId: "sess-1",
+          records: [
+            { playerId: "player-1" },
+            { playerId: "player-1" },
+          ],
+        }),
+      (error: unknown) => error instanceof HttpError,
+    );
+    assert.equal(db.tables.coach_attendance.length, 0);
+  });
 });

@@ -185,6 +185,88 @@ export class TargetsService {
     return toTargets(updated);
   }
 
+  /**
+   * Link a signed recruit target to a real squad player. This is
+   * the recruitment -> squad conversion point: once linked, the
+   * target's squad_player_id feeds the Player 360 recruitment
+   * history section. Guards: target must be 'signed', the squad
+   * player must belong to the same club, and a squad player can
+   * only be linked to one target.
+   */
+  async linkPlayer(
+    clubId: string,
+    actorId: string | undefined,
+    targetId: string,
+    squadPlayerId: string,
+    correlationId?: string,
+  ) {
+    const existing = await this.repo.findById(clubId, targetId);
+    if (!existing) {
+      throw targetsNotFound(targetId);
+    }
+    if (existing.status !== "signed") {
+      throw invalidInput(
+        "Only a signed recruit target can be linked to a squad player",
+      );
+    }
+
+    const playerCheck = await this.db.query<{ id: string }>(
+      `SELECT * FROM squad_players
+       WHERE club_id = $1 AND id = $2`,
+      [clubId, squadPlayerId],
+    );
+    if (!playerCheck.rows[0]) {
+      throw invalidInput(
+        "The squad player does not belong to this club",
+      );
+    }
+
+    const duplicate = await this.db.query<{ id: string }>(
+      `SELECT * FROM recruit_targets
+       WHERE club_id = $1 AND squad_player_id = $2 AND id <> $3`,
+      [clubId, squadPlayerId, targetId],
+    );
+    if (duplicate.rows[0]) {
+      throw invalidInput(
+        "This squad player is already linked to another recruit target",
+      );
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new TargetsRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, targetId, {
+        squadPlayerId,
+      });
+      if (!row) {
+        throw targetsNotFound(targetId);
+      }
+
+      await outbox.append(
+        createTargetsEvent(
+          "updated",
+          {
+            targetsId: targetId,
+            changes: ["squadPlayerId"],
+            squadPlayerId,
+          },
+          domainEventMeta(
+            clubId,
+            actorId,
+            "targets",
+            targetId,
+            correlationId,
+          ),
+        ),
+      );
+
+      return row;
+    });
+
+    return toTargets(updated);
+  }
+
 }
 
 export async function getTargetsService(): Promise<TargetsService> {

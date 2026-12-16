@@ -20,8 +20,14 @@ function isMissingSchemaObject(error: unknown): boolean {
 interface ProfileSection {
   /** Response key the rows are grouped under. */
   key: string;
-  /** Table queried; every section is scoped by club_id + player_id. */
+  /** Table queried; every section is scoped by club_id. */
   table: string;
+  /**
+   * Column that references the squad player. Defaults to
+   * `player_id`; modules that link through their own column (e.g.
+   * recruit_targets.squad_player_id) set it explicitly.
+   */
+  playerColumn?: string;
   /**
    * Permission required to see this section at all. This is the
    * ORIGINATING module's own read permission for the resource -
@@ -466,6 +472,25 @@ const PROFILE_SECTIONS: readonly ProfileSection[] = [
     fields: ["id", "session_id", "status", "recorded_at", "updated_at"],
     limit: 20,
   },
+  // Recruitment - linked through recruit_targets.squad_player_id,
+  // populated when a signed target is converted into this player.
+  {
+    key: "recruitmentHistory",
+    table: "recruit_targets",
+    playerColumn: "squad_player_id",
+    permission: "recruit.restricted.targets.read",
+    fields: [
+      "id",
+      "title",
+      "position",
+      "current_club",
+      "provider_ref",
+      "status",
+      "created_at",
+      "updated_at",
+    ],
+    limit: 10,
+  },
 ];
 
 export class PlayerProfileService {
@@ -477,9 +502,10 @@ export class PlayerProfileService {
     spec: ProfileSection,
   ): Promise<Record<string, unknown>[]> {
     try {
+      const playerColumn = spec.playerColumn ?? "player_id";
       const result = await this.db.query<Record<string, unknown>>(
         `SELECT ${spec.fields.join(", ")} FROM ${spec.table}
-         WHERE club_id = $1 AND player_id = $2
+         WHERE club_id = $1 AND ${playerColumn} = $2
          ORDER BY created_at DESC
          LIMIT $3`,
         [clubId, playerId, spec.limit],

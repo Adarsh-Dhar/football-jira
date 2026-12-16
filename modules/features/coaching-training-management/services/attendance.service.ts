@@ -1,4 +1,7 @@
-import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
+import {
+  getDatabaseClient,
+  withTransaction,
+} from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import {
   AttendanceRepository,
@@ -38,6 +41,17 @@ export interface CreateAttendanceInput {
 export interface UpdateAttendanceInput {
   note?: string | null;
   status?: string;
+}
+
+export interface BulkAttendanceRecordInput {
+  playerId: string;
+  status?: string;
+  note?: string;
+}
+
+export interface BulkAttendanceInput {
+  sessionId: string;
+  records: BulkAttendanceRecordInput[];
 }
 
 export class AttendanceService {
@@ -125,6 +139,86 @@ export class AttendanceService {
     );
 
     return toAttendance(record);
+  }
+
+  /**
+   * Record attendance for a whole squad in one call. Every row is
+   * written inside a single transaction: if any player record is
+   * invalid (unknown session, cancelled session, duplicate or bad
+   * status) the entire batch rolls back and nothing is saved.
+   */
+  async createBulk(
+    clubId: string,
+    actorId: string | undefined,
+    input: BulkAttendanceInput,
+    correlationId?: string,
+  ) {
+    return withTransaction(this.db, async (tx) => {
+      const sessionRepo = new SessionRepository(tx);
+      const attendanceRepo = new AttendanceRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const session = await sessionRepo.findById(clubId, input.sessionId);
+      if (!session) {
+        throw attendanceSessionNotFound(input.sessionId);
+      }
+      if (session.status === "cancelled") {
+        throw attendanceSessionCancelled({
+          sessionId: input.sessionId,
+        });
+      }
+
+      const seen = new Set<string>();
+      const created = [];
+      for (const record of input.records) {
+        if (record.status && !ATTENDANCE_STATUSES.includes(record.status as never)) {
+          throw invalidInput(`Unknown attendance status: ${record.status}`);
+        }
+        if (seen.has(record.playerId)) {
+          throw invalidInput(
+            `Duplicate player in bulk attendance: ${record.playerId}`,
+          );
+        }
+        seen.add(record.playerId);
+
+        const duplicate = await attendanceRepo.findBySessionAndPlayer(
+          clubId,
+          input.sessionId,
+          record.playerId,
+        );
+        if (duplicate) {
+          throw attendanceDuplicate({
+            sessionId: input.sessionId,
+            playerId: record.playerId,
+          });
+        }
+
+        const row = await attendanceRepo.create({
+          clubId,
+          sessionId: input.sessionId,
+          playerId: record.playerId,
+          note: record.note,
+          status: record.status,
+        });
+        created.push(toAttendance(row));
+
+        await outbox.append(
+          createAttendanceEvent(
+            "recorded",
+            toAttendance(row),
+            domainEventMeta(
+              clubId,
+              actorId,
+              "attendance",
+              row.id,
+              correlationId,
+            ),
+          ),
+        );
+      }
+
+      return { data: created, meta: { created: created.length } };
+    });
   }
 
   async update(

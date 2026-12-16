@@ -1,13 +1,16 @@
 import React from "react";
-import DepartmentPage from "../components/domain/DepartmentPage";
 
-/** Contracts & Registration: contracts, renewals, transfers, loans, permits. */
+import DepartmentWorkspacePage from "../components/domain/DepartmentWorkspacePage";
+import ContractsWorkspace from "../components/contracts/ContractsWorkspace";
+
+/** Contracts: dedicated operational workspace primary; generic records secondary. */
 export default function ContractsPage(props) {
   return (
-    <DepartmentPage
+    <DepartmentWorkspacePage
       pageId="contracts"
-      title="Contracts & Registration"
-      description="Player contracts, competition registrations, loans, transfers and work permits."
+      title="Contracts"
+      description="Contracts, renewals, loans, transfers, registrations, work permits and obligations."
+      workspace={ContractsWorkspace}
       {...props}
     />
   );

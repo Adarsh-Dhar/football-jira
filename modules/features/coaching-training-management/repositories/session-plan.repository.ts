@@ -50,7 +50,7 @@ export class SessionPlanRepository {
     clubId: string;
     sessionId: string;
     objectives?: string;
-    drills?: Record<string, unknown>;
+    drills?: unknown;
   }): Promise<SessionPlanRow> {
     const result = await this.db.query<SessionPlanRow>(
       `INSERT INTO coach_session_plans
@@ -147,7 +147,7 @@ export class SessionPlanRepository {
     fields: {
       sessionId?: string;
       objectives?: string | null;
-      drills?: Record<string, unknown> | null;
+      drills?: unknown;
       status?: string;
     },
   ): Promise<SessionPlanRow | null> {

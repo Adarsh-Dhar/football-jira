@@ -4,6 +4,7 @@ export const createSchema = z.strictObject({
   squadId: z.uuid(),
   playerId: z.uuid(),
   joinedOn: z.iso.date().optional(),
+  depthOrder: z.number().int().nonnegative().optional(),
 });
 export const updateSchema = createSchema.partial();
 export const listQuerySchema = z.object({

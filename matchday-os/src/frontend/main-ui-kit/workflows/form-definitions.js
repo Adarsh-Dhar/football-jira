@@ -123,6 +123,12 @@ const INJURY = {
   labelTemplate: "{playerName} · {occurredOn}",
   idKey: "injuryId",
 };
+const REHAB_PLAN = {
+  module: "injury-management-rehabilitation",
+  resource: "rehab-plans",
+  labelKey: "title",
+  idKey: "rehabPlanId",
+};
 const SUSPENSION = {
   module: "suspension-player-eligibility-management",
   resource: "suspensions",
@@ -527,6 +533,102 @@ export const FORM_DEFINITIONS = {
       };
     },
   },
+  "assessment-create": {
+    title: "New assessment",
+    endpoint: { module: "injury-management-rehabilitation", resource: "assessments" },
+    fields: [
+      entityField("injuryId", "Injury", INJURY, { required: true }),
+      moment("scheduledAt", "Scheduled at", { required: true }),
+      entityField("clinicianId", "Clinician", STAFF),
+    ],
+    build(values) {
+      if (!values.scheduledAt) throw new Error("A scheduled date and time is required.");
+      return {
+        injuryId: values.injuryId,
+        scheduledAt: new Date(values.scheduledAt).toISOString(),
+        ...(values.clinicianId ? { clinicianId: values.clinicianId } : {}),
+      };
+    },
+  },
+  "treatment-plan-create": {
+    title: "New treatment plan",
+    endpoint: { module: "injury-management-rehabilitation", resource: "treatment-plans" },
+    fields: [
+      entityField("injuryId", "Injury", INJURY, { required: true }),
+      text("planRef", "Plan reference"),
+      entityField("ownerId", "Owner", STAFF),
+    ],
+    build(values) {
+      return {
+        injuryId: values.injuryId,
+        ...(opt(values, "planRef") ? { planRef: values.planRef.trim() } : {}),
+        ...(values.ownerId ? { ownerId: values.ownerId } : {}),
+      };
+    },
+  },
+  "rehab-plan-create": {
+    title: "New rehabilitation plan",
+    endpoint: { module: "injury-management-rehabilitation", resource: "rehab-plans" },
+    fields: [
+      entityField("injuryId", "Injury", INJURY, { required: true }),
+      text("title", "Plan title", { required: true }),
+      entityField("ownerId", "Owner", STAFF),
+    ],
+    build(values) {
+      return {
+        injuryId: values.injuryId,
+        title: values.title.trim(),
+        ...(values.ownerId ? { ownerId: values.ownerId } : {}),
+      };
+    },
+  },
+  "rehab-session-create": {
+    title: "New rehabilitation session",
+    endpoint: { module: "injury-management-rehabilitation", resource: "rehab-sessions" },
+    fields: [
+      entityField("rehabPlanId", "Rehabilitation plan", REHAB_PLAN, { required: true }),
+      moment("scheduledAt", "Scheduled at", { required: true }),
+    ],
+    build(values) {
+      if (!values.scheduledAt) throw new Error("A scheduled date and time is required.");
+      return {
+        rehabPlanId: values.rehabPlanId,
+        scheduledAt: new Date(values.scheduledAt).toISOString(),
+      };
+    },
+  },
+  "milestone-create": {
+    title: "New milestone",
+    endpoint: { module: "injury-management-rehabilitation", resource: "milestones" },
+    fields: [
+      entityField("injuryId", "Injury", INJURY, { required: true }),
+      text("title", "Milestone", { required: true }),
+      day("targetOn", "Target date"),
+    ],
+    build(values) {
+      return {
+        injuryId: values.injuryId,
+        title: values.title.trim(),
+        ...(opt(values, "targetOn") ? { targetOn: values.targetOn } : {}),
+      };
+    },
+  },
+  "return-to-training-create": {
+    title: "New return-to-training stage",
+    endpoint: { module: "injury-management-rehabilitation", resource: "return-to-training" },
+    fields: [
+      entityField("injuryId", "Injury", INJURY, { required: true }),
+      text("stage", "Stage", { required: true, placeholder: "e.g. light running, team training" }),
+      day("plannedOn", "Planned on"),
+    ],
+    build(values) {
+      return {
+        injuryId: values.injuryId,
+        stage: values.stage.trim(),
+        ...(opt(values, "plannedOn") ? { plannedOn: values.plannedOn } : {}),
+      };
+    },
+  },
   "medical-appointment-create": {
     title: "New medical appointment",
     endpoint: { module: "medical-performance-coordination", resource: "appointments" },
@@ -696,10 +798,15 @@ export const FORM_DEFINITIONS = {
     fields: [
       entityField("sessionId", "Session", SESSION, { required: true }),
       area("objectives", "Objectives"),
-      jsonField("drills", "Drills (JSON object)", { placeholder: '{"warmup": {...}}' }),
+      jsonField("drills", "Drills (JSON array)", {
+        placeholder: '[{"drillId":"…","order":1,"durationMinutes":15,"groupId":"…","coachingNotes":"…"}]',
+      }),
     ],
     build(values) {
       const drills = parseJson(values.drills, "Drills");
+      if (drills !== undefined && !Array.isArray(drills)) {
+        throw new Error("Drills must be a JSON array of drill entries.");
+      }
       return {
         sessionId: values.sessionId,
         ...(opt(values, "objectives") ? { objectives: values.objectives.trim() } : {}),
@@ -729,12 +836,20 @@ export const FORM_DEFINITIONS = {
     fields: [
       entityField("sessionId", "Session", SESSION, { required: true }),
       entityField("playerId", "Player", PLAYER, { required: true }),
+      selectField("status", "Status", [
+        { label: "Expected", value: "expected" },
+        { label: "Present", value: "present" },
+        { label: "Absent", value: "absent" },
+        { label: "Late", value: "late" },
+        { label: "Excused", value: "excused" },
+      ]),
       area("note", "Note"),
     ],
     build(values) {
       return {
         sessionId: values.sessionId,
         playerId: values.playerId,
+        ...(opt(values, "status") ? { status: values.status } : {}),
         ...(opt(values, "note") ? { note: values.note.trim() } : {}),
       };
     },

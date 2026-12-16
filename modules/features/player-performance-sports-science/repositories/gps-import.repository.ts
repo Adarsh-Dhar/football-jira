@@ -7,6 +7,10 @@ export interface GpsImportRow {
   source: string;
   session_ref: string | null;
   imported_at: string | Date | null;
+  rows_total: number;
+  rows_imported: number;
+  rows_skipped: number;
+  import_errors: unknown;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -34,6 +38,10 @@ export function toGpsImport(row: GpsImportRow) {
     source: row.source,
     sessionRef: row.session_ref ?? undefined,
     importedAt: iso(row.imported_at) ?? undefined,
+    rowsTotal: row.rows_total ?? 0,
+    rowsImported: row.rows_imported ?? 0,
+    rowsSkipped: row.rows_skipped ?? 0,
+    importErrors: row.import_errors ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -126,6 +134,10 @@ export class GpsImportRepository {
       source?: string;
       sessionRef?: string | null;
       importedAt?: string | null;
+      rowsTotal?: number;
+      rowsImported?: number;
+      rowsSkipped?: number;
+      importErrors?: unknown;
       status?: string;
     },
   ): Promise<GpsImportRow | null> {
@@ -148,6 +160,19 @@ export class GpsImportRepository {
     }
     if (fields.status !== undefined) {
       push("status", fields.status);
+    }
+    if (fields.rowsTotal !== undefined) {
+      push("rows_total", fields.rowsTotal);
+    }
+    if (fields.rowsImported !== undefined) {
+      push("rows_imported", fields.rowsImported);
+    }
+    if (fields.rowsSkipped !== undefined) {
+      push("rows_skipped", fields.rowsSkipped);
+    }
+    if (fields.importErrors !== undefined) {
+      params.push(JSON.stringify(fields.importErrors ?? []));
+      sets.push(`import_errors = $${params.length}::jsonb`);
     }
 
     if (sets.length === 0) {

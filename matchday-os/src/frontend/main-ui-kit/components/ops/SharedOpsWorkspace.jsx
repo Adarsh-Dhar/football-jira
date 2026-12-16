@@ -24,6 +24,7 @@ import {
   isOverdue,
   memberLabel,
   toIso,
+  validateUploadMeta,
 } from "./shared-ops-utils";
 import {
   Field,
@@ -582,6 +583,106 @@ function CalendarPanel() {
   );
 }
 
+const NOTIFICATION_TYPES = [
+  "task.overdue",
+  "match",
+  "medical",
+  "contract",
+  "academy",
+  "hr",
+  "incident",
+  "training",
+];
+
+const NOTIFICATION_CHANNELS = ["in_app", "email", "push"];
+
+/**
+ * NotificationPreferences renders the per-type/per-channel
+ * preference matrix backed by GET/PUT /shared/notifications/
+ * preferences. Absent rows mean the service default (enabled for
+ * in_app). Email and push delivery is not yet connected to a
+ * provider - preferences are persisted now so delivery can honour
+ * them once a provider is configured; nothing is marked delivered
+ * until then.
+ */
+function NotificationPreferences() {
+  const prefsPath = `${NOTIFICATIONS}/preferences`;
+  const prefs = useApiList(prefsPath, { pageSize: 200 });
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState("");
+
+  // Stored overrides keyed by "type|channel"; missing = default on.
+  const overrides = useMemo(() => {
+    const map = new Map();
+    for (const p of prefs.items) {
+      map.set(`${p.type}|${p.channel || "in_app"}`, p.enabled !== false);
+    }
+    return map;
+  }, [prefs.items]);
+
+  function isEnabled(type, channel) {
+    const key = `${type}|${channel}`;
+    return overrides.has(key) ? overrides.get(key) : true;
+  }
+
+  async function toggle(type, channel) {
+    const next = !isEnabled(type, channel);
+    setSaving(`${type}|${channel}`);
+    setError("");
+    try {
+      await apiRequest(prefsPath, {
+        method: "PUT",
+        body: { type, channel, enabled: next },
+      });
+      prefs.reload();
+    } catch (err) {
+      setError(normaliseError(err));
+    } finally {
+      setSaving("");
+    }
+  }
+
+  return (
+    <Box xcss={softPanelStyles}>
+      <Stack space="space.150">
+        <Text size="small" weight="semibold">
+          Notification preferences
+        </Text>
+        <Text size="small" color="color.text.subtle">
+          Choose which notification types reach you on each channel.
+          In-app delivery is active; email and push preferences are
+          stored for when external delivery is connected.
+        </Text>
+        {error ? (
+          <SectionMessage appearance="error">{error}</SectionMessage>
+        ) : null}
+        <LoadingOrError loading={prefs.loading} error={prefs.error} />
+        {NOTIFICATION_TYPES.map((type) => (
+          <Inline
+            key={type}
+            space="space.200"
+            alignBlock="center"
+            shouldWrap
+          >
+            <Text size="small" style={{ minWidth: 120 }}>
+              {safeText(type, 30)}
+            </Text>
+            {NOTIFICATION_CHANNELS.map((channel) => (
+              <Checkbox
+                key={channel}
+                isChecked={isEnabled(type, channel)}
+                isDisabled={saving === `${type}|${channel}`}
+                onChange={() => void toggle(type, channel)}
+                label={channel === "in_app" ? "In app" : channel}
+              />
+            ))}
+          </Inline>
+        ))}
+      </Stack>
+    </Box>
+  );
+}
+
 function NotificationsPanel() {
   const inbox = useApiList(`${NOTIFICATIONS}?limit=50`);
   const [error, setError] = useState("");
@@ -635,6 +736,7 @@ function NotificationsPanel() {
           </Box>
         ))}
       </Stack>
+      <NotificationPreferences />
     </Panel>
   );
 }
@@ -654,6 +756,7 @@ function DocumentsPanel() {
     contentType: "", data: "", plainText: true,
   });
   const [expandedId, setExpandedId] = useState(null);
+  const [uploadStage, setUploadStage] = useState("");
 
   async function submitUpload() {
     setError("");
@@ -661,18 +764,31 @@ function DocumentsPanel() {
       setError("Document title is required");
       return;
     }
-    const { body, error: buildError } = buildUploadBody(upload);
-    if (buildError) {
-      setError(buildError);
+    const built = buildUploadBody(upload);
+    if (built.error) {
+      setError(built.error);
       return;
     }
+    const meta = validateUploadMeta({
+      fileName: built.body.fileName,
+      contentType: built.body.contentType,
+      dataBase64Len: built.body.dataBase64.length,
+    });
+    if (meta.error) {
+      setError(meta.error);
+      return;
+    }
+    setUploadStage("Validating metadata and uploading file…");
     try {
-      await apiRequest(`${DOCUMENTS}/upload`, { method: "POST", body });
+      await apiRequest(`${DOCUMENTS}/upload`, { method: "POST", body: built.body });
+      setUploadStage("Upload confirmed — refreshing register.");
       setShowUpload(false);
       setUpload({ title: "", fileName: "", category: "", classification: "internal", contentType: "", data: "", plainText: true });
       docs.reload();
+      setUploadStage("");
     } catch (err) {
       setError(normaliseError(err));
+      setUploadStage("");
     }
   }
 
@@ -752,8 +868,18 @@ function DocumentsPanel() {
                 onChange={(e) => setUpload({ ...upload, data: e.target.value })}
               />
             </Field>
+            <Text size="small" color="color.text.subtle">
+              Allowed types: PDF, images, Office docs, text/CSV/JSON, audio and video up to 8 MiB.
+              UI Kit has no native file picker - paste the file bytes or text. Storage keys and
+              long-lived URLs are never exposed; downloads use short-lived signed URLs.
+            </Text>
+            {uploadStage ? (
+              <Text size="small" weight="semibold">{uploadStage}</Text>
+            ) : null}
             <Inline space="space.100">
-              <Button appearance="primary" onClick={submitUpload}>Upload</Button>
+              <Button appearance="primary" onClick={submitUpload} isDisabled={Boolean(uploadStage)}>
+                {uploadStage ? "Uploading…" : "Upload"}
+              </Button>
             </Inline>
           </Stack>
         </Box>
@@ -826,34 +952,47 @@ function DocumentDetail({ doc, onDownload, onChanged, setError }) {
   const versions = useApiList(`${DOCUMENTS}/${encodeURIComponent(doc.id)}/versions`);
   const [mode, setMode] = useState(""); // "" | "version" | "edit"
   const [versionForm, setVersionForm] = useState({ fileName: "", data: "", plainText: true });
+  const [versionStage, setVersionStage] = useState("");
   const [editForm, setEditForm] = useState({
     title: doc.title, category: doc.category || "", classification: doc.classification,
   });
 
   async function uploadVersion() {
     setError("");
-    const { body, error: buildError } = buildUploadBody({
+    const built = buildUploadBody({
       ...versionForm,
       title: doc.title,
       category: doc.category || "",
       classification: doc.classification,
       contentType: "",
     });
-    if (buildError) {
-      setError(buildError);
+    if (built.error) {
+      setError(built.error);
       return;
     }
+    const meta = validateUploadMeta({
+      fileName: built.body.fileName,
+      contentType: built.body.contentType,
+      dataBase64Len: built.body.dataBase64.length,
+    });
+    if (meta.error) {
+      setError(meta.error);
+      return;
+    }
+    setVersionStage("Uploading new version…");
     try {
       await apiRequest(`${DOCUMENTS}/${encodeURIComponent(doc.id)}/versions/upload`, {
         method: "POST",
-        body: { fileName: body.fileName, contentType: body.contentType, dataBase64: body.dataBase64 },
+        body: { fileName: built.body.fileName, contentType: built.body.contentType, dataBase64: built.body.dataBase64 },
       });
       setMode("");
       setVersionForm({ fileName: "", data: "", plainText: true });
+      setVersionStage("");
       versions.reload();
       onChanged();
     } catch (err) {
       setError(normaliseError(err));
+      setVersionStage("");
     }
   }
 
@@ -909,8 +1048,13 @@ function DocumentDetail({ doc, onDownload, onChanged, setError }) {
                 onChange={(e) => setVersionForm({ ...versionForm, data: e.target.value })}
               />
             </Field>
+            {versionStage ? (
+              <Text size="small" weight="semibold">{versionStage}</Text>
+            ) : null}
             <Inline space="space.100">
-              <Button appearance="primary" onClick={uploadVersion}>Upload version</Button>
+              <Button appearance="primary" onClick={uploadVersion} isDisabled={Boolean(versionStage)}>
+                {versionStage ? "Uploading…" : "Upload version"}
+              </Button>
             </Inline>
           </Stack>
         </Box>
@@ -1183,21 +1327,206 @@ function ApprovalsPanel({ roles }) {
   );
 }
 
+const AUDIT_PAGE_SIZE = 50;
+
 function AuditPanel() {
-  const audit = useApiList(`${AUDIT}?limit=100`);
+  const [filters, setFilters] = useState({
+    action: "",
+    actorId: "",
+    resourceType: "",
+    resourceId: "",
+    from: "",
+    to: "",
+  });
+  const [applied, setApplied] = useState(filters);
+  const [cursors, setCursors] = useState([null]); // stack; index = page
+  const [pageIndex, setPageIndex] = useState(0);
+  const [rows, setRows] = useState([]);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  function auditQuery(cursor) {
+    const params = new URLSearchParams();
+    params.set("limit", String(AUDIT_PAGE_SIZE));
+    for (const [key, value] of Object.entries(applied)) {
+      if (value.trim()) params.set(key, value.trim());
+    }
+    if (cursor) params.set("cursor", cursor);
+    return `${AUDIT}?${params.toString()}`;
+  }
+
+  async function load(cursor, newCursors, newIndex) {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await apiRequest(auditQuery(cursor));
+      const payload = res?.data !== undefined ? res : res;
+      const items = Array.isArray(payload?.data)
+        ? payload.data
+        : extractCollection(payload).items;
+      setRows(items);
+      const metaCursor = payload?.meta?.nextCursor ?? null;
+      setNextCursor(metaCursor);
+      setCursors(newCursors);
+      setPageIndex(newIndex);
+    } catch (err) {
+      setError(normaliseError(err));
+      setRows([]);
+      setNextCursor(null);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Initial load + reload whenever applied filters change.
+  React.useEffect(() => {
+    setCursors([null]);
+    setPageIndex(0);
+    void load(null, [null], 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(applied)]);
+
+  function applyFilters() {
+    setApplied({ ...filters });
+  }
+
+  function nextPage() {
+    if (!nextCursor) return;
+    const newCursors = [...cursors.slice(0, pageIndex + 1), nextCursor];
+    void load(nextCursor, newCursors, pageIndex + 1);
+  }
+
+  function prevPage() {
+    if (pageIndex === 0) return;
+    const prevCursor = cursors[pageIndex - 1] ?? null;
+    void load(prevCursor, cursors, pageIndex - 1);
+  }
 
   return (
-    <Panel title="Audit trail" subtitle="Shared audit events across all modules. Confidential payloads are redacted server-side.">
-      <LoadingOrError loading={audit.loading} error={audit.error} />
-      <Stack space="space.100">
-        {audit.items.slice(0, 30).map((e, i) => (
-          <Box key={e.id || i} xcss={softPanelStyles}>
-            <Text size="small" weight="semibold">{safeText(e.action, 80)}</Text>
-            <Text size="small" color="color.text.subtle">
-              {e.resource_type} {e.resource_id ? `· ${safeText(e.resource_id, 12)}` : ""} · {formatDate(e.created_at || e.createdAt)}
-            </Text>
+    <Panel
+      title="Audit trail"
+      subtitle="Shared audit events across all modules. Confidential payloads are redacted server-side."
+    >
+      <Stack space="space.150">
+        <Inline shouldWrap space="space.150" alignBlock="end">
+          <Box style={{ minWidth: 140 }}>
+            <Field label="Action">
+              <Textfield
+                value={filters.action}
+                placeholder="e.g. documents.upload"
+                onChange={(e) =>
+                  setFilters((f) => ({ ...f, action: e.target.value }))
+                }
+              />
+            </Field>
           </Box>
-        ))}
+          <Box style={{ minWidth: 140 }}>
+            <Field label="Actor ID">
+              <Textfield
+                value={filters.actorId}
+                onChange={(e) =>
+                  setFilters((f) => ({ ...f, actorId: e.target.value }))
+                }
+              />
+            </Field>
+          </Box>
+          <Box style={{ minWidth: 140 }}>
+            <Field label="Resource type">
+              <Textfield
+                value={filters.resourceType}
+                placeholder="e.g. documents"
+                onChange={(e) =>
+                  setFilters((f) => ({ ...f, resourceType: e.target.value }))
+                }
+              />
+            </Field>
+          </Box>
+          <Box style={{ minWidth: 140 }}>
+            <Field label="Resource ID">
+              <Textfield
+                value={filters.resourceId}
+                onChange={(e) =>
+                  setFilters((f) => ({ ...f, resourceId: e.target.value }))
+                }
+              />
+            </Field>
+          </Box>
+          <Box style={{ minWidth: 130 }}>
+            <Field label="From">
+              <Textfield
+                type="date"
+                value={filters.from}
+                onChange={(e) =>
+                  setFilters((f) => ({ ...f, from: e.target.value }))
+                }
+              />
+            </Field>
+          </Box>
+          <Box style={{ minWidth: 130 }}>
+            <Field label="To">
+              <Textfield
+                type="date"
+                value={filters.to}
+                onChange={(e) =>
+                  setFilters((f) => ({ ...f, to: e.target.value }))
+                }
+              />
+            </Field>
+          </Box>
+          <Button appearance="primary" onClick={applyFilters}>
+            Apply
+          </Button>
+        </Inline>
+
+        {error ? (
+          <SectionMessage appearance="error">{error}</SectionMessage>
+        ) : null}
+        {loading ? <LoadingOrError loading /> : null}
+
+        {!loading && rows.length === 0 && !error ? (
+          <Text color="color.text.subtle" size="small">
+            No audit events match these filters.
+          </Text>
+        ) : null}
+
+        <Stack space="space.100">
+          {rows.map((e, i) => (
+            <Box key={e.id || i} xcss={softPanelStyles}>
+              <Text size="small" weight="semibold">
+                {safeText(e.action, 80)}
+              </Text>
+              <Text size="small" color="color.text.subtle">
+                {e.resource_type}{" "}
+                {e.resource_id ? `· ${safeText(e.resource_id, 12)}` : ""}
+                {e.actor_user_id
+                  ? ` · actor ${safeText(e.actor_user_id, 12)}`
+                  : ""}{" "}
+                · {formatDate(e.created_at || e.createdAt)}
+              </Text>
+            </Box>
+          ))}
+        </Stack>
+
+        <Inline space="space.100" alignBlock="center">
+          <Button
+            appearance="subtle"
+            isDisabled={pageIndex === 0 || loading}
+            onClick={prevPage}
+          >
+            ← Previous
+          </Button>
+          <Text size="small" color="color.text.subtle">
+            Page {pageIndex + 1}
+          </Text>
+          <Button
+            appearance="subtle"
+            isDisabled={!nextCursor || loading}
+            onClick={nextPage}
+          >
+            Next →
+          </Button>
+        </Inline>
       </Stack>
     </Panel>
   );

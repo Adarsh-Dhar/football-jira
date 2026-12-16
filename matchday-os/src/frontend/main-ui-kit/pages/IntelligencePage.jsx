@@ -1,13 +1,16 @@
 import React from "react";
-import DepartmentPage from "../components/domain/DepartmentPage";
 
-/** Intelligence & Automation: AI briefings, agents, rules and oversight. */
+import DepartmentWorkspacePage from "../components/domain/DepartmentWorkspacePage";
+import IntelligenceWorkspace from "../components/intelligence/IntelligenceWorkspace";
+
+/** Intelligence: dedicated operational workspace primary; generic records secondary. */
 export default function IntelligencePage(props) {
   return (
-    <DepartmentPage
+    <DepartmentWorkspacePage
       pageId="intelligence"
-      title="Intelligence & Automation"
-      description="AI operations briefings, agents, automation rules and eligibility oversight."
+      title="Intelligence"
+      description="AI briefings, recommendations, automation rules and approvals."
+      workspace={IntelligenceWorkspace}
       {...props}
     />
   );

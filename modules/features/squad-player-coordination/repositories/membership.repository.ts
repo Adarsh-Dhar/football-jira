@@ -7,6 +7,7 @@ export interface SquadMembershipRow {
   squad_id: string;
   player_id: string;
   joined_on: string | Date | null;
+  depth_order: number;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -41,6 +42,7 @@ export function toSquadMembership(row: SquadMembershipRow) {
     squadId: row.squad_id,
     playerId: row.player_id,
     joinedOn: isoDate(row.joined_on) ?? undefined,
+    depthOrder: row.depth_order ?? 0,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -57,19 +59,21 @@ export class SquadMembershipRepository {
     squadId: string;
     playerId: string;
     joinedOn?: string;
+    depthOrder?: number;
     status?: string;
   }): Promise<SquadMembershipRow> {
     const result = await this.db.query<SquadMembershipRow>(
       `INSERT INTO squad_memberships
-         (club_id, squad_id, player_id, joined_on, status)
+         (club_id, squad_id, player_id, joined_on, depth_order, status)
        VALUES ($1, $2, $3, COALESCE($4::date, CURRENT_DATE),
-               COALESCE($5, 'active'))
+               COALESCE($5::int, 0), COALESCE($6, 'active'))
        RETURNING *`,
       [
         input.clubId,
         input.squadId,
         input.playerId,
         input.joinedOn ?? null,
+        input.depthOrder ?? null,
         input.status ?? null,
       ],
     );
@@ -171,6 +175,7 @@ export class SquadMembershipRepository {
     membershipId: string,
     fields: {
       joinedOn?: string | null;
+      depthOrder?: number;
       status?: string;
     },
   ): Promise<SquadMembershipRow | null> {
@@ -185,6 +190,9 @@ export class SquadMembershipRepository {
     if (fields.joinedOn !== undefined) {
       push("joined_on", fields.joinedOn);
       sets[sets.length - 1] = sets[sets.length - 1]! + "::date";
+    }
+    if (fields.depthOrder !== undefined) {
+      push("depth_order", fields.depthOrder);
     }
     if (fields.status !== undefined) {
       push("status", fields.status);

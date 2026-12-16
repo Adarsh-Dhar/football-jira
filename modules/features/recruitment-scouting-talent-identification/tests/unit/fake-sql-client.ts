@@ -14,6 +14,7 @@ import type {
 type Row = Record<string, unknown>;
 
 interface Tables {
+  squad_players: Row[];
   recruit_approvals: Row[];
   recruit_due_diligence: Row[];
   recruit_medical_requests: Row[];
@@ -39,6 +40,7 @@ function now(): string {
 }
 
 const TABLE_NAMES = [
+  "squad_players",
   "recruit_approvals",
   "recruit_due_diligence",
   "recruit_medical_requests",
@@ -57,6 +59,7 @@ type TableName = (typeof TABLE_NAMES)[number];
 
 /** Column defaults applied on INSERT when the statement omits them. */
 const INSERT_DEFAULTS: Record<TableName, Row> = {
+  squad_players: { status: "active" },
   recruit_approvals: {
     status: "pending",
   },
@@ -83,6 +86,7 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
   },
   recruit_targets: {
     status: "discovered",
+    squad_player_id: null,
   },
   recruit_trials: {
     status: "planned",
@@ -110,6 +114,7 @@ function tableFor(sql: string): TableName | null {
 
 export class FakeSqlClient implements SqlClient {
   readonly tables: Tables = {
+    squad_players: [],
     recruit_approvals: [],
     recruit_due_diligence: [],
     recruit_medical_requests: [],
@@ -358,6 +363,12 @@ export class FakeSqlClient implements SqlClient {
     m = cond.match(/^(?:\w+\.)?(\w+) = \$(\d+)$/i);
     if (m) {
       return row[m[1]!] === params[Number(m[2]) - 1];
+    }
+
+    // col <> $n
+    m = cond.match(/^(?:\w+\.)?(\w+) <> \$(\d+)$/i);
+    if (m) {
+      return row[m[1]!] !== params[Number(m[2]) - 1];
     }
 
     throw new Error(`FakeSqlClient: unsupported condition: ${cond}`);

@@ -1,14 +1,73 @@
-import React from "react";
-import DepartmentPage from "../components/domain/DepartmentPage";
+import React, { useState } from "react";
+import {
+  Box,
+  Button,
+  Heading,
+  Inline,
+  Stack,
+  Text,
+  xcss,
+} from "@forge/react";
 
-/** Tactical: game plans, formations, lineups, set pieces, roles and decisions. */
+import DepartmentPage from "../components/domain/DepartmentPage";
+import TacticalWorkspace from "../components/tactical/TacticalWorkspace";
+
+const panelStyles = xcss({
+  backgroundColor: "elevation.surface.raised",
+  borderColor: "color.border",
+  borderStyle: "solid",
+  borderWidth: "border.width",
+  borderRadius: "border.radius",
+  padding: "space.200",
+});
+
+const TABS = [
+  { id: "workspace", label: "Tactical board" },
+  { id: "records", label: "All records" },
+];
+
+/**
+ * Tactical: the primary screen is the interactive tactical board
+ * (formation, pitch lineup, bench, captain, roles, approval); the
+ * generic records view remains as a secondary tab.
+ */
 export default function TacticalPage(props) {
+  const [tab, setTab] = useState("workspace");
+
   return (
-    <DepartmentPage
-      pageId="tactical"
-      title="Tactical"
-      description="Game plans, formations, lineups, set pieces and tactical decisions."
-      {...props}
-    />
+    <Stack space="space.300">
+      <Box xcss={panelStyles}>
+        <Stack space="space.050">
+          <Heading as="h2">Tactical</Heading>
+          <Text color="color.text.subtle">
+            Game plans, formations, interactive lineups, set pieces and
+            tactical decisions.
+          </Text>
+        </Stack>
+      </Box>
+
+      <Inline space="space.100">
+        {TABS.map((t) => (
+          <Button
+            key={t.id}
+            appearance={tab === t.id ? "primary" : "subtle"}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </Button>
+        ))}
+      </Inline>
+
+      {tab === "workspace" ? (
+        <TacticalWorkspace />
+      ) : (
+        <DepartmentPage
+          pageId="tactical"
+          title="Tactical"
+          description="Game plans, formations, lineups, set pieces and tactical decisions."
+          {...props}
+        />
+      )}
+    </Stack>
   );
 }

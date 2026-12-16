@@ -431,6 +431,22 @@ const SECTIONS = [
       status: r.status,
     }),
   },
+  {
+    key: "recruitmentHistory",
+    title: "Recruitment history",
+    subtitle: "Recruitment targets linked to this player.",
+    empty: "No linked recruitment targets.",
+    render: (r) => ({
+      primary: safeText(r.title, 60),
+      secondary: [
+        safeText(r.position, 30),
+        safeText(r.current_club, 30),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      status: r.status,
+    }),
+  },
 ];
 
 /**

@@ -111,6 +111,12 @@ export class FakeSqlClient implements SqlClient {
   /** Every statement executed, for assertions. */
   readonly statements: { text: string; params: unknown[] }[] = [];
 
+  /**
+   * Snapshot taken on BEGIN and restored on ROLLBACK so tests can
+   * verify transactional all-or-nothing behaviour.
+   */
+  private txSnapshot: Partial<Record<keyof Tables, Row[]>> | null = null;
+
   seed(table: keyof Tables, rows: Row[]): void {
     this.tables[table].push(...rows);
   }
@@ -135,7 +141,29 @@ export class FakeSqlClient implements SqlClient {
   }
 
   private dispatch(sql: string, params: unknown[]) {
-    if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return this.ok();
+    if (sql === "BEGIN") {
+      this.txSnapshot = {};
+      for (const key of Object.keys(this.tables) as (keyof Tables)[]) {
+        this.txSnapshot[key] = this.tables[key].map((r) => ({ ...r }));
+      }
+      return this.ok();
+    }
+    if (sql === "COMMIT") {
+      this.txSnapshot = null;
+      return this.ok();
+    }
+    if (sql === "ROLLBACK") {
+      if (this.txSnapshot) {
+        for (const key of Object.keys(this.tables) as (keyof Tables)[]) {
+          const snapshot = this.txSnapshot[key];
+          if (snapshot) {
+            this.tables[key] = snapshot;
+          }
+        }
+        this.txSnapshot = null;
+      }
+      return this.ok();
+    }
     if (sql === "SELECT 1") return this.ok([{ "?column?": 1 }]);
 
     if (sql.startsWith("INSERT INTO ")) return this.insert(sql, params);

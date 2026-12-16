@@ -927,20 +927,90 @@ export function createSharedOperationsRouter(deps: SharedOpsDeps): Router {
   );
 
   // --- Audit (read-only; writes happen inside services) --------
+  //
+  // Filterable, cursor-paginated audit feed. Filters: action,
+  // actorId, resourceType, resourceId, from, to (ISO dates on
+  // created_at) and cursor/limit for keyset pagination. The
+  // response keeps `data` as the row array for existing clients
+  // and adds `meta.nextCursor` when another page exists.
   router.get(
     "/audit",
     deps.requirePermission("shared.audit.read"),
     wrap(async (req, res) => {
       const db = await deps.dbFactory();
-      const limit = Math.min(Number(req.query.limit ?? 100), 500);
+      const q = req.query as Record<string, string | undefined>;
+      const limit = Math.min(
+        Math.max(Number(q.limit ?? 50) || 50, 1),
+        200,
+      );
+
+      const conditions: string[] = ["club_id = $1"];
+      const params: unknown[] = [clubId(req)];
+      const push = (condition: string, value: unknown) => {
+        params.push(value);
+        conditions.push(condition.replace("?", `$${params.length}`));
+      };
+
+      if (q.action) push("action = ?", q.action);
+      if (q.actorId) push("actor_user_id = ?", q.actorId);
+      if (q.resourceType) push("resource_type = ?", q.resourceType);
+      if (q.resourceId) push("resource_id = ?", q.resourceId);
+      if (q.from) {
+        const from = new Date(q.from);
+        if (!Number.isNaN(from.getTime())) {
+          push("created_at >= ?", from.toISOString());
+        }
+      }
+      if (q.to) {
+        const to = new Date(q.to);
+        if (!Number.isNaN(to.getTime())) {
+          push("created_at <= ?", to.toISOString());
+        }
+      }
+
+      // Keyset cursor: "<created_at ISO>|<id>" of the last row on
+      // the previous page. Rows are ordered newest-first.
+      if (q.cursor) {
+        try {
+          const decoded = JSON.parse(
+            Buffer.from(q.cursor, "base64").toString("utf8"),
+          ) as { createdAt?: string; id?: string };
+          if (decoded.createdAt && decoded.id) {
+            params.push(decoded.createdAt, decoded.id);
+            conditions.push(
+              `(created_at < $${params.length - 1} OR (created_at = $${params.length - 1} AND id < $${params.length}))`,
+            );
+          }
+        } catch {
+          // Malformed cursor is ignored rather than failing the
+          // request; the first page is returned instead.
+        }
+      }
+
+      params.push(limit + 1);
       const r = await db.query<Record<string, unknown>>(
         `SELECT * FROM shared_audit_events
-         WHERE club_id = $1
-         ORDER BY created_at DESC
-         LIMIT $2`,
-        [clubId(req), limit],
+         WHERE ${conditions.join(" AND ")}
+         ORDER BY created_at DESC, id DESC
+         LIMIT $${params.length}`,
+        params,
       );
-      res.json({ data: r.rows });
+
+      const rows = r.rows;
+      const hasMore = rows.length > limit;
+      const page = hasMore ? rows.slice(0, limit) : rows;
+      const last = page[page.length - 1];
+      const nextCursor =
+        hasMore && last
+          ? Buffer.from(
+              JSON.stringify({
+                createdAt: last.created_at,
+                id: last.id,
+              }),
+            ).toString("base64")
+          : null;
+
+      res.json({ data: page, meta: { nextCursor } });
     }),
   );
 
