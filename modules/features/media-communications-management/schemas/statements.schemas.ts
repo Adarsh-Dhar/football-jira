@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   body: z.string().max(10000).optional(),
   spokespersonId: z.uuid().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "legal_review", "approved", "released"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "legal_review", "approved", "released"]).optional(),
   page: z.coerce.number().int().positive().default(1),

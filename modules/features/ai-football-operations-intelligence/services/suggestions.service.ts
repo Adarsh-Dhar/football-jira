@@ -1,6 +1,12 @@
 import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import {
+  generateGeminiText,
+  isGeminiConfigured,
+} from "../integrations/gemini.ts";
+import { buildClubContext } from "./club-context.ts";
+import { HttpError } from "../errors/app-error.ts";
+import {
   SuggestionsRepository,
   toSuggestions,
 } from "../repositories/suggestions.repository.ts";
@@ -41,6 +47,83 @@ export interface UpdateSuggestionsInput {
   decidedById?: string;
   decidedAt?: string;
   status?: string;
+}
+
+export interface GenerateSuggestionsInput {
+  count?: number;
+  focus?: string;
+}
+
+/** One AI-generated recommendation parsed from the provider output. */
+export interface GeneratedRecommendation {
+  title: string;
+  category?: string;
+  explanation?: string;
+  rationale?: string;
+  supportingRefs?: { type: string; id: string; label?: string }[];
+}
+
+function str(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() !== ""
+    ? value.trim()
+    : undefined;
+}
+
+/**
+ * Extract and validate the JSON array the model is asked to return.
+ * Tolerates markdown fences and surrounding prose; drops malformed
+ * entries rather than failing the whole batch.
+ */
+export function parseGeneratedRecommendations(
+  text: string,
+  max: number,
+): GeneratedRecommendation[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    const start = text.indexOf("[");
+    const end = text.lastIndexOf("]");
+    if (start === -1 || end <= start) return [];
+    try {
+      parsed = JSON.parse(text.slice(start, end + 1));
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const out: GeneratedRecommendation[] = [];
+  for (const item of parsed) {
+    if (out.length >= max) break;
+    if (item === null || typeof item !== "object" || Array.isArray(item)) {
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    const title = str(record.title);
+    if (!title) continue;
+
+    const refs: GeneratedRecommendation["supportingRefs"] = [];
+    if (Array.isArray(record.supportingRefs)) {
+      for (const ref of record.supportingRefs) {
+        if (ref === null || typeof ref !== "object") continue;
+        const r = ref as Record<string, unknown>;
+        const type = str(r.type);
+        const id = str(r.id);
+        if (!type || !id) continue;
+        refs.push({ type, id, label: str(r.label) });
+      }
+    }
+
+    out.push({
+      title: title.slice(0, 200),
+      category: str(record.category),
+      explanation: str(record.explanation),
+      rationale: str(record.rationale),
+      supportingRefs: refs.length ? refs : undefined,
+    });
+  }
+  return out;
 }
 
 
@@ -188,7 +271,94 @@ export class SuggestionsService {
 
     return toSuggestions(updated);
   }
-  /** accept -> rejected */
+  /**
+   * Generate AI recommendations from live club context. The model
+   * call runs outside the DB transaction; each recommendation is
+   * stored as a 'proposed' suggestion carrying its explanation and
+   * supporting record references for human review.
+   */
+  async generate(
+    clubId: string,
+    actorId: string | undefined,
+    input: GenerateSuggestionsInput,
+    correlationId?: string,
+  ) {
+    const count = Math.min(Math.max(input.count ?? 3, 1), 5);
+
+    if (!isGeminiConfigured()) {
+      throw new HttpError(503, "AI provider is not configured", {
+        code: "ai_provider_not_configured",
+      });
+    }
+
+    const context = await buildClubContext(this.db, clubId);
+    const focus = input.focus?.trim();
+    const prompt =
+      `Generate up to ${count} operational recommendations for the ` +
+      `club's management based on the club context below. ` +
+      (focus ? `Focus area: ${focus}. ` : "") +
+      `Each recommendation must be concrete and actionable. ` +
+      `Respond with ONLY a JSON array - no markdown, no commentary - ` +
+      `where each element is ` +
+      `{"title": string, "category": string, "explanation": string, ` +
+      `"rationale": string, "supportingRefs": ` +
+      `[{"type": string, "id": string, "label": string}]}. ` +
+      `supportingRefs must reference only record types and ids that ` +
+      `appear in the context; use an empty array when none apply. ` +
+      `Never invent medical, welfare or personal details.`;
+
+    let text: string;
+    try {
+      text = await generateGeminiText(prompt, context);
+    } catch (error) {
+      throw new HttpError(502, "AI provider request failed", {
+        code: "ai_provider_error",
+        cause: error,
+      });
+    }
+
+    const recommendations = parseGeneratedRecommendations(text, count);
+    if (recommendations.length === 0) {
+      throw invalidInput(
+        "AI provider returned no usable recommendations",
+      );
+    }
+
+    const records = await withTransaction(this.db, async (tx) => {
+      const repo = new SuggestionsRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+      const created = [];
+      for (const rec of recommendations) {
+        const row = await repo.create({
+          clubId,
+          title: rec.title,
+          rationale: rec.rationale,
+          explanation: rec.explanation,
+          category: rec.category,
+          supportingRefs: rec.supportingRefs,
+        });
+        await outbox.append(
+          createSuggestionsEvent(
+            "created",
+            toSuggestions(row),
+            domainEventMeta(
+              clubId,
+              actorId,
+              "suggestions",
+              row.id,
+              correlationId,
+            ),
+          ),
+        );
+        created.push(row);
+      }
+      return created;
+    });
+
+    return records.map(toSuggestions);
+  }
+
+  /** accept -> accepted */
   async accept(
     clubId: string,
     actorId: string | undefined,
@@ -199,7 +369,7 @@ export class SuggestionsService {
       clubId,
       actorId,
       suggestionsId,
-      "rejected",
+      "accepted",
       correlationId,
     );
   }

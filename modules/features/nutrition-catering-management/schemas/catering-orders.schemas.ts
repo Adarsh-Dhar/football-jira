@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   eventRef: z.string().trim().max(2000).optional(),
   orderDate: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["requested", "confirmed", "delivered"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["requested", "confirmed", "delivered"]).optional(),
   page: z.coerce.number().int().positive().default(1),

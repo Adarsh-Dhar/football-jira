@@ -7,7 +7,9 @@ export const createSchema = z.strictObject({
   impact: z.string().max(10000).optional(),
   mitigation: z.string().max(10000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["open", "mitigated", "closed"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["open", "mitigated", "closed"]).optional(),
   page: z.coerce.number().int().positive().default(1),

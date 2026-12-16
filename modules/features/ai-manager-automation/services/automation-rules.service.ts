@@ -18,6 +18,10 @@ import {
   isValidTransition,
   paginatedResult,
 } from "../utils/index.ts";
+import {
+  assertRuleDefinitionValid,
+  parseAndValidateDefinition,
+} from "./rule-definition.ts";
 
 export interface AutomationRulesListQuery {
   status?: string;
@@ -28,7 +32,7 @@ export interface AutomationRulesListQuery {
 
 export interface CreateAutomationRulesInput {
   title: string;
-  triggerEvent?: string;
+  triggerEvent: string;
   definition?: string;
 }
 
@@ -78,6 +82,14 @@ export class AutomationRulesService {
     input: CreateAutomationRulesInput,
     correlationId?: string,
   ) {
+    // Reject malformed definitions and unsupported action types
+    // before anything is persisted.
+    assertRuleDefinitionValid({
+      triggerEvent: input.triggerEvent,
+      definition: input.definition,
+    });
+    parseAndValidateDefinition(input.definition);
+
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new AutomationRulesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -131,7 +143,24 @@ export class AutomationRulesService {
       }
     }
 
-
+    // Validate whichever definition fields are being written, and
+    // re-validate the effective stored values whenever the rule is
+    // being promoted so legacy malformed rows cannot go live.
+    if (fields.triggerEvent !== undefined || fields.definition !== undefined) {
+      assertRuleDefinitionValid({
+        triggerEvent: fields.triggerEvent ?? existing.trigger_event,
+        definition: fields.definition ?? existing.definition,
+      });
+    }
+    if (
+      fields.status !== undefined &&
+      (fields.status === "approved" || fields.status === "enabled")
+    ) {
+      assertRuleDefinitionValid({
+        triggerEvent: existing.trigger_event,
+        definition: existing.definition,
+      });
+    }
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new AutomationRulesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -216,6 +245,16 @@ export class AutomationRulesService {
       throw automationRulesInvalidTransition({
         from: existing.status,
         to: targetStatus,
+      });
+    }
+
+    // A rule may only be approved or enabled once its stored
+    // trigger and definition validate; this also catches legacy
+    // rows written before definition validation existed.
+    if (targetStatus === "approved" || targetStatus === "enabled") {
+      assertRuleDefinitionValid({
+        triggerEvent: existing.trigger_event,
+        definition: existing.definition,
       });
     }
 

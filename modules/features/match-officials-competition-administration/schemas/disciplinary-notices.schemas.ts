@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   noticeRef: z.string().trim().min(1).max(200),
   issuedOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["received", "acknowledged", "appealed", "closed"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["received", "acknowledged", "appealed", "closed"]).optional(),
   page: z.coerce.number().int().positive().default(1),

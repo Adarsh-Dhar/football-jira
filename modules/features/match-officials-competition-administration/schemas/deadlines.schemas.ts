@@ -4,7 +4,9 @@ export const createSchema = z.strictObject({
   title: z.string().trim().min(1).max(200),
   dueOn: z.iso.date(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["upcoming", "done", "missed"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["upcoming", "done", "missed"]).optional(),
   page: z.coerce.number().int().positive().default(1),

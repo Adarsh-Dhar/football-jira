@@ -7,7 +7,9 @@ export const createSchema = z.strictObject({
   startedAt: z.iso.datetime().optional(),
   finishedAt: z.iso.datetime().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["queued", "running", "awaiting_approval", "completed", "failed"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["queued", "running", "awaiting_approval", "completed", "failed"]).optional(),
   page: z.coerce.number().int().positive().default(1),

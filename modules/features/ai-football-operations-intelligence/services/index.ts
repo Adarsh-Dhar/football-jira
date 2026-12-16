@@ -31,11 +31,14 @@ export type {
 export {
   SuggestionsService,
   getSuggestionsService,
+  parseGeneratedRecommendations,
 } from "./suggestions.service.ts";
 export type {
   SuggestionsListQuery,
   CreateSuggestionsInput,
   UpdateSuggestionsInput,
+  GenerateSuggestionsInput,
+  GeneratedRecommendation,
 } from "./suggestions.service.ts";
 
 export { configureAiopsAccess } from "./access.providers.ts";

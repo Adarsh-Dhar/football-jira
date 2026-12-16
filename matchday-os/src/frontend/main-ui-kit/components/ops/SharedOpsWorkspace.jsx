@@ -3,28 +3,24 @@ import {
   Box,
   Button,
   Checkbox,
-  Heading,
   Inline,
+  Link,
   Lozenge,
-  ProgressBar,
   SectionMessage,
   Select,
   Stack,
   Text,
-  TextArea,
   Textfield,
 } from "@forge/react";
 
 import { apiRequest, extractCollection } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
 import {
-  buildUploadBody,
   DOCUMENT_CLASSIFICATIONS,
   formatBytes,
   isOverdue,
   memberLabel,
   toIso,
-  validateUploadMeta,
 } from "./shared-ops-utils";
 import {
   Field,
@@ -888,6 +884,48 @@ function NotificationsPanel() {
   );
 }
 
+/**
+ * DocumentDownload fetches a short-lived signed URL on demand and
+ * renders a real link so the file opens in a new tab - the signed
+ * URL itself is never shown to the user.
+ */
+function DocumentDownload({ id, setError, children }) {
+  const [url, setUrl] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  async function fetchUrl() {
+    setBusy(true);
+    try {
+      const res = await apiRequest(
+        `${DOCUMENTS}/${encodeURIComponent(id)}/download`,
+      );
+      const signed = res?.data?.url;
+      if (signed) {
+        setUrl(signed);
+      } else {
+        setError("No download URL returned.");
+      }
+    } catch (err) {
+      setError(normaliseError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (url) {
+    return (
+      <Link href={url} openNewTab>
+        {children || "Open document"}
+      </Link>
+    );
+  }
+  return (
+    <Button appearance="subtle" isDisabled={busy} onClick={fetchUrl}>
+      {busy ? "Preparing…" : children || "Download"}
+    </Button>
+  );
+}
+
 function DocumentsPanel() {
   const [classFilter, setClassFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -897,146 +935,14 @@ function DocumentsPanel() {
     (categoryFilter.trim() ? `&category=${encodeURIComponent(categoryFilter.trim())}` : "");
   const docs = useApiList(query);
   const [error, setError] = useState("");
-  const [showUpload, setShowUpload] = useState(false);
-  const [upload, setUpload] = useState({
-    title: "", fileName: "", category: "", classification: "internal",
-    contentType: "", data: "", plainText: true,
-  });
   const [expandedId, setExpandedId] = useState(null);
-  const [uploadStage, setUploadStage] = useState("");
-
-  async function submitUpload() {
-    setError("");
-    if (!upload.title.trim()) {
-      setError("Document title is required");
-      return;
-    }
-    const built = buildUploadBody(upload);
-    if (built.error) {
-      setError(built.error);
-      return;
-    }
-    const meta = validateUploadMeta({
-      fileName: built.body.fileName,
-      contentType: built.body.contentType,
-      dataBase64Len: built.body.dataBase64.length,
-    });
-    if (meta.error) {
-      setError(meta.error);
-      return;
-    }
-    setUploadStage("Validating metadata and uploading file…");
-    try {
-      await apiRequest(`${DOCUMENTS}/upload`, { method: "POST", body: built.body });
-      setUploadStage("Upload confirmed — refreshing register.");
-      setShowUpload(false);
-      setUpload({ title: "", fileName: "", category: "", classification: "internal", contentType: "", data: "", plainText: true });
-      docs.reload();
-      setUploadStage("");
-    } catch (err) {
-      setError(normaliseError(err));
-      setUploadStage("");
-    }
-  }
-
-  async function download(id) {
-    try {
-      const res = await apiRequest(`${DOCUMENTS}/${encodeURIComponent(id)}/download`);
-      const url = res?.data?.url;
-      if (url) {
-        // Forge UI Kit cannot open arbitrary URLs directly; surface
-        // the signed URL for the user to copy.
-        window.prompt?.("Document download URL", url);
-      }
-    } catch (err) {
-      setError(normaliseError(err));
-    }
-  }
 
   return (
     <Panel
       title="Documents"
-      subtitle="Shared document register with real uploads, version history and classification controls. Downloads use short-lived signed URLs; storage keys are never exposed."
-      action={
-        <Button appearance={showUpload ? "subtle" : "primary"} onClick={() => setShowUpload(!showUpload)}>
-          {showUpload ? "Close upload" : "Upload document"}
-        </Button>
-      }
+      subtitle="Shared document register with version history and classification controls. For drag-and-drop uploads with progress, open the MATCHDAY OS Documents page under Jira admin - downloads use short-lived signed URLs and storage keys are never exposed."
     >
       {error ? <SectionMessage appearance="warning">{error}</SectionMessage> : null}
-      {showUpload ? (
-        <Box xcss={softPanelStyles}>
-          <Stack space="space.100">
-            <Text size="small" weight="semibold">Upload a document</Text>
-            <Inline shouldWrap space="space.100">
-              <Box style={{ flex: 1, minWidth: 160 }}>
-                <Field label="Title">
-                  <Textfield value={upload.title} onChange={(e) => setUpload({ ...upload, title: e.target.value })} />
-                </Field>
-              </Box>
-              <Box style={{ flex: 1, minWidth: 140 }}>
-                <Field label="File name">
-                  <Textfield placeholder="report.pdf" value={upload.fileName} onChange={(e) => setUpload({ ...upload, fileName: e.target.value })} />
-                </Field>
-              </Box>
-              <Box style={{ minWidth: 120 }}>
-                <Field label="Category">
-                  <Textfield value={upload.category} onChange={(e) => setUpload({ ...upload, category: e.target.value })} />
-                </Field>
-              </Box>
-            </Inline>
-            <Inline shouldWrap space="space.100" alignBlock="end">
-              <Box style={{ minWidth: 140 }}>
-                <Field label="Classification">
-                  <Select
-                    options={DOCUMENT_CLASSIFICATIONS.map((c) => ({ label: c, value: c }))}
-                    value={upload.classification}
-                    onChange={(e) => setUpload({ ...upload, classification: e.target.value })}
-                  />
-                </Field>
-              </Box>
-              <Box style={{ flex: 1, minWidth: 140 }}>
-                <Field label="Content type (optional)">
-                  <Textfield placeholder="application/pdf" value={upload.contentType} onChange={(e) => setUpload({ ...upload, contentType: e.target.value })} />
-                </Field>
-              </Box>
-              <Inline space="space.100" alignBlock="center">
-                <Checkbox
-                  isChecked={upload.plainText}
-                  onChange={(e) => setUpload({ ...upload, plainText: e.target.checked })}
-                  label="Plain text"
-                />
-              </Inline>
-            </Inline>
-            <Field label={upload.plainText ? "File content (plain text)" : "File content (Base64)"}>
-              <TextArea
-                placeholder={upload.plainText ? "Paste the document text…" : "Paste base64-encoded bytes…"}
-                value={upload.data}
-                onChange={(e) => setUpload({ ...upload, data: e.target.value })}
-              />
-            </Field>
-            {upload.data ? (
-              <Text size="small" color="color.text.subtle">
-                {(new Blob([upload.data]).size / 1024).toFixed(1)} KiB of
-                content pasted.
-              </Text>
-            ) : null}
-            <Text size="small" color="color.text.subtle">
-              Allowed types: PDF, images, Office docs, text/CSV/JSON, audio and video up to 8 MiB.
-              UI Kit has no native file picker - paste the file bytes or text. Storage keys and
-              long-lived URLs are never exposed; downloads use short-lived signed URLs.
-            </Text>
-            {uploadStage ? (
-              <Text size="small" weight="semibold">{uploadStage}</Text>
-            ) : null}
-            <Inline space="space.100">
-              <Button appearance="primary" onClick={submitUpload} isDisabled={Boolean(uploadStage)}>
-                {uploadStage ? "Uploading…" : "Upload"}
-              </Button>
-            </Inline>
-          </Stack>
-        </Box>
-      ) : null}
       <LoadingOrError loading={docs.loading} error={docs.error} />
       <Inline shouldWrap space="space.100" alignBlock="center">
         <Box style={{ minWidth: 140 }}>
@@ -1057,9 +963,8 @@ function DocumentsPanel() {
             doc={d}
             expanded={expandedId === d.id}
             onToggle={() => setExpandedId(expandedId === d.id ? null : d.id)}
-            onDownload={download}
-            onChanged={() => docs.reload()}
             setError={setError}
+            onChanged={() => docs.reload()}
           />
         ))}
       </Stack>
@@ -1068,7 +973,7 @@ function DocumentsPanel() {
 }
 
 /** One register row plus its expandable history/version/edit panel. */
-function DocumentRow({ doc, expanded, onToggle, onDownload, onChanged, setError }) {
+function DocumentRow({ doc, expanded, onToggle, setError, onChanged }) {
   return (
     <Box xcss={softPanelStyles}>
       <Inline spread="space-between" alignBlock="center" shouldWrap>
@@ -1089,65 +994,27 @@ function DocumentRow({ doc, expanded, onToggle, onDownload, onChanged, setError 
         </Stack>
         <Inline space="space.050" alignBlock="center">
           <StatusBadge status={doc.classification} />
-          <Button appearance="subtle" onClick={() => onDownload(doc.id)}>Download</Button>
+          <DocumentDownload id={doc.id} setError={setError}>Download</DocumentDownload>
           <Button appearance="subtle" onClick={onToggle}>{expanded ? "Hide" : "Manage"}</Button>
         </Inline>
       </Inline>
       {expanded ? (
-        <DocumentDetail doc={doc} onDownload={onDownload} onChanged={onChanged} setError={setError} />
+        <DocumentDetail doc={doc} setError={setError} onChanged={onChanged} />
       ) : null}
     </Box>
   );
 }
 
-/** Version history, new-version upload and metadata controls. */
-function DocumentDetail({ doc, onDownload, onChanged, setError }) {
+/** Version history and metadata controls. Uploads live on the
+ *  Custom UI Documents page (Jira admin) which has a real file
+ *  picker; this panel keeps the register view, edits and signed
+ *  downloads. */
+function DocumentDetail({ doc, onChanged, setError }) {
   const versions = useApiList(`${DOCUMENTS}/${encodeURIComponent(doc.id)}/versions`);
-  const [mode, setMode] = useState(""); // "" | "version" | "edit"
-  const [versionForm, setVersionForm] = useState({ fileName: "", data: "", plainText: true });
-  const [versionStage, setVersionStage] = useState("");
+  const [mode, setMode] = useState(""); // "" | "edit"
   const [editForm, setEditForm] = useState({
     title: doc.title, category: doc.category || "", classification: doc.classification,
   });
-
-  async function uploadVersion() {
-    setError("");
-    const built = buildUploadBody({
-      ...versionForm,
-      title: doc.title,
-      category: doc.category || "",
-      classification: doc.classification,
-      contentType: "",
-    });
-    if (built.error) {
-      setError(built.error);
-      return;
-    }
-    const meta = validateUploadMeta({
-      fileName: built.body.fileName,
-      contentType: built.body.contentType,
-      dataBase64Len: built.body.dataBase64.length,
-    });
-    if (meta.error) {
-      setError(meta.error);
-      return;
-    }
-    setVersionStage("Uploading new version…");
-    try {
-      await apiRequest(`${DOCUMENTS}/${encodeURIComponent(doc.id)}/versions/upload`, {
-        method: "POST",
-        body: { fileName: built.body.fileName, contentType: built.body.contentType, dataBase64: built.body.dataBase64 },
-      });
-      setMode("");
-      setVersionForm({ fileName: "", data: "", plainText: true });
-      setVersionStage("");
-      versions.reload();
-      onChanged();
-    } catch (err) {
-      setError(normaliseError(err));
-      setVersionStage("");
-    }
-  }
 
   async function saveEdit() {
     setError("");
@@ -1170,48 +1037,13 @@ function DocumentDetail({ doc, onDownload, onChanged, setError }) {
   return (
     <Stack space="space.150">
       <Inline space="space.100">
-        <Button appearance="subtle" onClick={() => setMode(mode === "version" ? "" : "version")}>
-          {mode === "version" ? "Close version upload" : "Upload new version"}
-        </Button>
+        <Text size="small" color="color.text.subtle">
+          Upload a new version from the MATCHDAY OS Documents page (Jira admin).
+        </Text>
         <Button appearance="subtle" onClick={() => setMode(mode === "edit" ? "" : "edit")}>
           {mode === "edit" ? "Close editor" : "Edit details"}
         </Button>
       </Inline>
-      {mode === "version" ? (
-        <Box xcss={softPanelStyles}>
-          <Stack space="space.100">
-            <Text size="small" weight="semibold">New version — becomes v{doc.version + 1}</Text>
-            <Inline shouldWrap space="space.100">
-              <Box style={{ flex: 1, minWidth: 140 }}>
-                <Field label="File name">
-                  <Textfield placeholder="report-v2.pdf" value={versionForm.fileName} onChange={(e) => setVersionForm({ ...versionForm, fileName: e.target.value })} />
-                </Field>
-              </Box>
-              <Inline space="space.100" alignBlock="center">
-                <Checkbox
-                  isChecked={versionForm.plainText}
-                  onChange={(e) => setVersionForm({ ...versionForm, plainText: e.target.checked })}
-                  label="Plain text"
-                />
-              </Inline>
-            </Inline>
-            <Field label={versionForm.plainText ? "File content (plain text)" : "File content (Base64)"}>
-              <TextArea
-                value={versionForm.data}
-                onChange={(e) => setVersionForm({ ...versionForm, data: e.target.value })}
-              />
-            </Field>
-            {versionStage ? (
-              <Text size="small" weight="semibold">{versionStage}</Text>
-            ) : null}
-            <Inline space="space.100">
-              <Button appearance="primary" onClick={uploadVersion} isDisabled={Boolean(versionStage)}>
-                {versionStage ? "Uploading…" : "Upload version"}
-              </Button>
-            </Inline>
-          </Stack>
-        </Box>
-      ) : null}
       {mode === "edit" ? (
         <Box xcss={softPanelStyles}>
           <Stack space="space.100">
@@ -1252,7 +1084,7 @@ function DocumentDetail({ doc, onDownload, onChanged, setError }) {
               {v.sizeBytes ? ` · ${formatBytes(v.sizeBytes)}` : ""}
               {v.id === doc.id ? " · current" : ""}
             </Text>
-            <Button appearance="subtle" onClick={() => onDownload(v.id)}>Download</Button>
+            <DocumentDownload id={v.id} setError={setError}>Download</DocumentDownload>
           </Inline>
         ))}
       </Stack>

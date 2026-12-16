@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   leadershipRole: z.string().trim().min(1).max(200),
   fromOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["active", "ended"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["active", "ended"]).optional(),
   page: z.coerce.number().int().positive().default(1),

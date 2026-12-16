@@ -324,6 +324,9 @@ export class FakeSqlClient implements SqlClient {
   // ------------------------------------------------------------ select --
 
   private select(sql: string, params: unknown[]) {
+    // Row-locking reads (SELECT ... FOR UPDATE) behave identically
+    // to plain reads for the in-memory fake.
+    sql = sql.replace(/\s+FOR UPDATE$/i, "");
     // COUNT queries
     const countMatch = sql.match(
       /^SELECT COUNT\(\*\)::text AS count FROM (\w+)(?: (\w+))? WHERE (.+)$/,

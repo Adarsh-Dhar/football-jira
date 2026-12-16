@@ -56,12 +56,35 @@ export default function IntelligenceWorkspace() {
           ],
         },
         {
-          title: "Suggestions",
+          title: "AI recommendations",
+          subtitle: "Generated from live club context; accept or reject each proposal.",
           path: `${AI}/suggestions`,
           fields: [
-            { key: "title", label: "Suggestion" },
+            { key: "title", label: "Recommendation" },
             { key: "category", label: "Category" },
+            { key: "explanation", label: "Explanation" },
           ],
+          create: {
+            label: "Generate recommendations",
+            endpoint: `${AI}/suggestions/generate`,
+            fields: [
+              {
+                key: "count",
+                label: "How many",
+                type: "number",
+                placeholder: "3",
+              },
+              {
+                key: "focus",
+                label: "Focus area (optional)",
+                placeholder: "e.g. finance, recruitment, matchday",
+              },
+            ],
+            body: (values) => ({
+              count: values.count ? Number(values.count) : undefined,
+              focus: values.focus || undefined,
+            }),
+          },
           actions: [
             {
               label: "Accept",
@@ -119,6 +142,7 @@ export default function IntelligenceWorkspace() {
               {
                 key: "triggerEvent",
                 label: "Trigger event",
+                required: true,
                 placeholder: "e.g. fin.invoice.paid or squad.*",
               },
               {
@@ -126,7 +150,7 @@ export default function IntelligenceWorkspace() {
                 label: "Definition (JSON)",
                 type: "textarea",
                 placeholder:
-                  '{"conditions":{"status":"paid"},"action":{"type":"send_notification","params":{"title":"Invoice paid"}}}',
+                  '{"conditions":{"status":"paid"},"action":{"type":"send_notification","params":{"title":"Invoice paid"}}} — action types: create_task, send_notification, request_approval',
               },
             ],
           },

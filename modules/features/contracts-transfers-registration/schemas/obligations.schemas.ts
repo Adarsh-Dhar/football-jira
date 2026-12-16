@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   obligationType: z.string().max(10000).optional(),
   dueOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["pending", "met", "lapsed"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["pending", "met", "lapsed"]).optional(),
   page: z.coerce.number().int().positive().default(1),

@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   audience: z.string().max(10000).optional(),
   publishedAt: z.iso.datetime().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "approved", "published"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "approved", "published"]).optional(),
   page: z.coerce.number().int().positive().default(1),

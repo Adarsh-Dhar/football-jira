@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   mealType: z.string().trim().max(2000).optional(),
   items: z.record(z.string(), z.unknown()).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "approved", "retired"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "approved", "retired"]).optional(),
   page: z.coerce.number().int().positive().default(1),

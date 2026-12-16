@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   valueEstimate: z.number().nonnegative().optional(),
   description: z.string().trim().max(2000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["disclosed", "approved", "rejected"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["disclosed", "approved", "rejected"]).optional(),
   page: z.coerce.number().int().positive().default(1),

@@ -7,7 +7,9 @@ export const createSchema = z.strictObject({
   seating: z.record(z.string(), z.unknown()).optional(),
   menu: z.record(z.string(), z.unknown()).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "booked", "done"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "booked", "done"]).optional(),
   page: z.coerce.number().int().positive().default(1),

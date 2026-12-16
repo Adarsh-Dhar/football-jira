@@ -4,7 +4,9 @@ export const createSchema = z.strictObject({
   noticeId: z.uuid(),
   dueOn: z.iso.date(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["open", "submitted", "expired"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["open", "submitted", "expired"]).optional(),
   page: z.coerce.number().int().positive().default(1),

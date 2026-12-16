@@ -80,7 +80,7 @@ import {
  * authority and rejects anything invalid.
  */
 
-function fieldValue(row, key) {
+export function fieldValue(row, key) {
   // `key` may be a fallback list: first present value wins.
   const keys = Array.isArray(key) ? key : [key];
   let value = null;
@@ -93,7 +93,14 @@ function fieldValue(row, key) {
   }
   if (value === null) return null;
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "object") return null;
+  if (typeof value === "object") {
+    // Structured values (e.g. AI supportingRefs) render as compact JSON.
+    try {
+      return safeText(JSON.stringify(value), 120);
+    } catch {
+      return null;
+    }
+  }
   const text = String(value);
   if (/^\d{4}-\d{2}-\d{2}T/.test(text)) {
     const d = new Date(text);
@@ -113,7 +120,7 @@ function actionKey(row, action) {
  * Resolve where an action sends its request. Returns
  * { url, method, body } ready for apiRequest.
  */
-function resolveActionRequest(queue, row, action, reason) {
+export function resolveActionRequest(queue, row, action, reason) {
   if (action.endpoint || action.method) {
     const method = (action.method || "POST").toUpperCase();
     let url;
@@ -151,13 +158,13 @@ function resolveActionRequest(queue, row, action, reason) {
 }
 
 /** Whether an action should offer a decision-reason prompt. */
-function actionAcceptsReason(action) {
+export function actionAcceptsReason(action) {
   if (action.reason !== undefined) return Boolean(action.reason);
   return Boolean(action.danger) || /reject|declin|cancel/i.test(action.label);
 }
 
 /** Build the request body for a create form from its field values. */
-function buildCreateBody(create, values) {
+export function buildCreateBody(create, values) {
   if (typeof create.body === "function") return create.body(values);
   if (create.body && typeof create.body === "object") {
     return { ...create.body, ...values };
@@ -179,7 +186,7 @@ function buildCreateBody(create, values) {
 
 /** Resolve a configured endpoint against a record id (:id placeholder
  * or trailing path segment appended to the record URL). */
-function resolveRecordUrl(template, queuePath, recordId) {
+export function resolveRecordUrl(template, queuePath, recordId) {
   const base = template || queuePath;
   if (base.includes(":id")) {
     return base.replace(":id", encodeURIComponent(recordId));
@@ -190,7 +197,7 @@ function resolveRecordUrl(template, queuePath, recordId) {
   return `${queuePath}/${encodeURIComponent(recordId)}/${base.replace(/^\//, "")}`;
 }
 
-function recordFormValues(fields, record) {
+export function recordFormValues(fields, record) {
   const values = {};
   for (const field of fields ?? []) {
     const raw = record?.[field.key];
@@ -378,10 +385,7 @@ function QueuePanel({ queue }) {
     return Object.entries(row)
       .filter(
         ([key, value]) =>
-          !shown.has(key) &&
-          value !== null &&
-          value !== undefined &&
-          typeof value !== "object",
+          !shown.has(key) && value !== null && value !== undefined,
       )
       .slice(0, 30);
   }

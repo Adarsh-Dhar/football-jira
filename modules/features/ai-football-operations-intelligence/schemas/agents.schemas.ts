@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   agentType: z.string().max(10000).optional(),
   purpose: z.string().max(10000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["disabled", "enabled"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["disabled", "enabled"]).optional(),
   page: z.coerce.number().int().positive().default(1),

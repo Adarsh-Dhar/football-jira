@@ -4,7 +4,9 @@ export const createSchema = z.strictObject({
   tripId: z.uuid(),
   description: z.string().trim().min(1).max(200),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["packed", "in_transit", "delivered"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["packed", "in_transit", "delivered"]).optional(),
   page: z.coerce.number().int().positive().default(1),

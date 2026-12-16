@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   vehicleType: z.string().trim().min(1).max(200),
   nextServiceOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["available", "in_use", "maintenance"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["available", "in_use", "maintenance"]).optional(),
   page: z.coerce.number().int().positive().default(1),

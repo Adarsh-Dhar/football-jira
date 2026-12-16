@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   targetId: z.uuid().optional(),
   findings: z.string().max(10000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["open", "cleared", "flagged"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["open", "cleared", "flagged"]).optional(),
   page: z.coerce.number().int().positive().default(1),

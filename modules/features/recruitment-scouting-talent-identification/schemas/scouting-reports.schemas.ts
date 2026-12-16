@@ -8,7 +8,9 @@ export const createSchema = z.strictObject({
   tactical: z.string().max(10000).optional(),
   summary: z.string().max(10000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "submitted"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "submitted"]).optional(),
   page: z.coerce.number().int().positive().default(1),

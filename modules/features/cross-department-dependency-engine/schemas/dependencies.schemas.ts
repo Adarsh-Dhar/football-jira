@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   toTaskId: z.uuid().optional(),
   departmentId: z.uuid().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["waiting", "satisfied", "blocked"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["waiting", "satisfied", "blocked"]).optional(),
   page: z.coerce.number().int().positive().default(1),

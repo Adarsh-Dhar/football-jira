@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   periodEnd: z.iso.date().optional(),
   parameters: z.record(z.string(), z.unknown()).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["requested", "generated"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["requested", "generated"]).optional(),
   page: z.coerce.number().int().positive().default(1),

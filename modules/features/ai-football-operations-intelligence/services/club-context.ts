@@ -139,6 +139,201 @@ async function injuriesSection(db: SqlClient, clubId: string): Promise<ContextSe
   };
 }
 
+async function trainingSection(db: SqlClient, clubId: string): Promise<ContextSection> {
+  const sessions = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM coach_sessions
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const upcoming = await safeRows<{ n: string }>(
+    db,
+    `SELECT COUNT(*)::text AS n FROM coach_sessions
+     WHERE club_id = $1 AND session_date >= CURRENT_DATE
+       AND session_date <= CURRENT_DATE + 7
+       AND status NOT IN ('cancelled', 'completed')`,
+    [clubId],
+  );
+  const programmes = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM coach_training_programmes
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const lines = [
+    ...sessions.map((s) => `Sessions ${s.status}: ${s.n}`),
+    `Sessions scheduled next 7 days: ${upcoming[0]?.n ?? "0"}`,
+    ...programmes.map((p) => `Programmes ${p.status}: ${p.n}`),
+  ];
+  return { label: "Training", lines };
+}
+
+async function performanceSection(db: SqlClient, clubId: string): Promise<ContextSection> {
+  // Aggregates only - no athlete-level GPS, wellness or medical
+  // detail leaves the club boundary.
+  const imports = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM perf_gps_imports
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const loads = await safeRows<{ n: string }>(
+    db,
+    `SELECT COUNT(*)::text AS n FROM perf_training_loads
+     WHERE club_id = $1 AND created_at >= now() - interval '7 days'`,
+    [clubId],
+  );
+  const alerts = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM perf_workload_alerts
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const lines = [
+    ...imports.map((i) => `GPS imports ${i.status}: ${i.n}`),
+    `Training-load records last 7 days: ${loads[0]?.n ?? "0"}`,
+    ...alerts.map((a) => `Workload alerts ${a.status}: ${a.n}`),
+  ];
+  return { label: "Performance & GPS (aggregates only)", lines };
+}
+
+async function recruitmentSection(db: SqlClient, clubId: string): Promise<ContextSection> {
+  const targets = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM recruit_targets
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const shortlists = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM recruit_shortlists
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const trials = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM recruit_trials
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const lines = [
+    ...targets.map((t) => `Recruitment targets ${t.status}: ${t.n}`),
+    ...shortlists.map((s) => `Shortlists ${s.status}: ${s.n}`),
+    ...trials.map((t) => `Trials ${t.status}: ${t.n}`),
+  ];
+  return { label: "Recruitment", lines };
+}
+
+async function academySection(db: SqlClient, clubId: string): Promise<ContextSection> {
+  const players = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM academy_players
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const teams = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM academy_teams
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const lines = [
+    ...players.map((p) => `Academy players ${p.status}: ${p.n}`),
+    ...teams.map((t) => `Academy teams ${t.status}: ${t.n}`),
+  ];
+  return { label: "Academy", lines };
+}
+
+async function contractsSection(db: SqlClient, clubId: string): Promise<ContextSection> {
+  const contracts = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM ctr_contracts
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const expiring = await safeRows<{ n: string }>(
+    db,
+    `SELECT COUNT(*)::text AS n FROM ctr_contracts
+     WHERE club_id = $1 AND status = 'active'
+       AND expires_on IS NOT NULL
+       AND expires_on <= CURRENT_DATE + 60`,
+    [clubId],
+  );
+  const transfers = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM ctr_transfers
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const loans = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM ctr_loans
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const lines = [
+    ...contracts.map((c) => `Contracts ${c.status}: ${c.n}`),
+    `Active contracts expiring within 60 days: ${expiring[0]?.n ?? "0"}`,
+    ...transfers.map((t) => `Transfers ${t.status}: ${t.n}`),
+    ...loans.map((l) => `Loans ${l.status}: ${l.n}`),
+  ];
+  return { label: "Contracts & transfers", lines };
+}
+
+async function tacticalSection(db: SqlClient, clubId: string): Promise<ContextSection> {
+  const plans = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM tact_game_plans
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const decisions = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM tact_decisions
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const lines = [
+    ...plans.map((p) => `Game plans ${p.status}: ${p.n}`),
+    ...decisions.map((d) => `Tactical decisions ${d.status}: ${d.n}`),
+  ];
+  return { label: "Tactical planning", lines };
+}
+
+async function operationsSection(db: SqlClient, clubId: string): Promise<ContextSection> {
+  const trips = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM logi_trips
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const itineraries = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM logi_itineraries
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const matchday = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM mday_matchday_plans
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const catering = await safeRows<{ status: string; n: string }>(
+    db,
+    `SELECT status, COUNT(*)::text AS n FROM nutr_matchday_catering
+     WHERE club_id = $1 GROUP BY status`,
+    [clubId],
+  );
+  const lines = [
+    ...trips.map((t) => `Trips ${t.status}: ${t.n}`),
+    ...itineraries.map((i) => `Itineraries ${i.status}: ${i.n}`),
+    ...matchday.map((m) => `Matchday plans ${m.status}: ${m.n}`),
+    ...catering.map((c) => `Matchday catering ${c.status}: ${c.n}`),
+  ];
+  return { label: "Travel & club operations", lines };
+}
+
 /**
  * Build a compact, confidentiality-safe context block for prompts.
  * Returns "" when nothing is available so callers can degrade
@@ -154,6 +349,13 @@ export async function buildClubContext(
     financeSection(db, clubId),
     workloadSection(db, clubId),
     injuriesSection(db, clubId),
+    trainingSection(db, clubId),
+    performanceSection(db, clubId),
+    recruitmentSection(db, clubId),
+    academySection(db, clubId),
+    contractsSection(db, clubId),
+    tacticalSection(db, clubId),
+    operationsSection(db, clubId),
   ]);
   const parts = sections
     .filter((s) => s.lines.length > 0)

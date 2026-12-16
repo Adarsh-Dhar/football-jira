@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   department: z.string().trim().min(1).max(200),
   title: z.string().trim().min(1).max(200),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["open", "done", "blocked"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["open", "done", "blocked"]).optional(),
   page: z.coerce.number().int().positive().default(1),

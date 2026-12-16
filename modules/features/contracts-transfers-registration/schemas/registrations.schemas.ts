@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   competition: z.string().max(10000).optional(),
   dueOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["pending", "submitted", "registered", "rejected"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["pending", "submitted", "registered", "rejected"]).optional(),
   page: z.coerce.number().int().positive().default(1),

@@ -7,7 +7,9 @@ export const createSchema = z.strictObject({
   validFromAt: z.iso.datetime().optional(),
   validToAt: z.iso.datetime().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["requested", "approved", "revoked"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["requested", "approved", "revoked"]).optional(),
   page: z.coerce.number().int().positive().default(1),

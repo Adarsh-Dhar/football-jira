@@ -150,6 +150,43 @@ describe("finance payments workflow (real Postgres)", {
     assert.equal(audit.rows[0].action, "payments.record");
   });
 
+  it("serialises concurrent payments so they cannot exceed the balance", async () => {
+    const invoiceId = "cccccccc-0000-4000-8000-0000000000d1";
+    await seedInvoice(invoiceId, CLUB_A, 1000, "approved");
+
+    // Two simultaneous payments of 700 against a 1000 invoice: the
+    // row lock must force the second transaction to re-read the
+    // committed balance and reject the overpayment.
+    const results = await Promise.allSettled([
+      asA((svc) =>
+        svc.record(CLUB_A, "ffffffff-0000-4000-8000-000000000001", invoiceId, {
+          amount: 700,
+          method: "bank_transfer",
+        })),
+      asA((svc) =>
+        svc.record(CLUB_A, "ffffffff-0000-4000-8000-000000000002", invoiceId, {
+          amount: 700,
+          method: "bank_transfer",
+        })),
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 1);
+    assert.match(
+      String((rejected[0] as PromiseRejectedResult).reason),
+      /exceeds the outstanding/,
+    );
+
+    const check = await t.owner.query(
+      `SELECT status, amount_paid FROM fin_invoices WHERE id = $1`,
+      [invoiceId],
+    );
+    assert.equal(Number(check.rows[0].amount_paid), 700);
+    assert.equal(check.rows[0].status, "partially_paid");
+  });
+
   it("enforces club isolation on payments", async () => {
     await runWithClubContext(CLUB_B, async () => {
       const db = await app.factory();

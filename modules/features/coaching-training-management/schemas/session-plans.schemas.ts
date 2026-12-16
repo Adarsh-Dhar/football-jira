@@ -32,7 +32,9 @@ export const createSchema = z.strictObject({
   objectives: z.string().trim().max(2000).optional(),
   drills: sessionPlanDrillsSchema.optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "approved"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "approved"]).optional(),
   sessionId: z.uuid().optional(),

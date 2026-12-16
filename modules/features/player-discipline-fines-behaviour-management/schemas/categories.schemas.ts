@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   policyId: z.uuid().optional(),
   defaultAmount: z.number().nonnegative().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["active", "retired"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["active", "retired"]).optional(),
   page: z.coerce.number().int().positive().default(1),

@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   organisation: z.string().trim().max(2000).optional(),
   invitedBy: z.string().trim().max(2000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["invited", "confirmed", "declined", "attended"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["invited", "confirmed", "declined", "attended"]).optional(),
   page: z.coerce.number().int().positive().default(1),

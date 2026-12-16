@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   subjectId: z.uuid().optional(),
   occurredAt: z.iso.datetime().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["received", "dispatched", "failed"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["received", "dispatched", "failed"]).optional(),
   page: z.coerce.number().int().positive().default(1),

@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { FakeSqlClient } from "./fake-sql-client.ts";
-import { SuggestionsService } from "../../services/suggestions.service.ts";
+import {
+  SuggestionsService,
+  parseGeneratedRecommendations,
+} from "../../services/suggestions.service.ts";
 import { AIOPS_ERROR_CODES } from "../../errors/index.ts";
 import { HttpError } from "../../errors/app-error.ts";
 
@@ -68,16 +71,16 @@ describe("SuggestionsService", () => {
     );
   });
 
-  it("Accept emits a rejected event", async () => {
+  it("Accept emits an accepted event", async () => {
     const db = new FakeSqlClient();
     seedSuggestions(db, { status: "proposed" });
     const service = new SuggestionsService(db);
 
     const record = await service.accept(CLUB, "user-1", "suggestions-1");
 
-    assert.equal(record.status, "rejected");
+    assert.equal(record.status, "accepted");
     assert.ok(
-      db.outboxEvents().some((e) => e.event_type === "aiops.suggestions.rejected"),
+      db.outboxEvents().some((e) => e.event_type === "aiops.suggestions.accepted"),
     );
   });
 
@@ -123,5 +126,116 @@ describe("SuggestionsService", () => {
     assert.ok(
       db.outboxEvents().some((e) => e.event_type === "aiops.suggestions.accepted"),
     );
+  });
+
+  it("returns 503 when the AI provider is not configured", async () => {
+    const db = new FakeSqlClient();
+    const service = new SuggestionsService(db);
+    const previous = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      await assert.rejects(
+        () => service.generate(CLUB, "user-1", {}),
+        (error: unknown) =>
+          error instanceof HttpError && error.status === 503,
+      );
+    } finally {
+      if (previous !== undefined) process.env.GEMINI_API_KEY = previous;
+    }
+  });
+
+  it("generates recommendations via Gemini and stores them as proposed", async () => {
+    const db = new FakeSqlClient();
+    const service = new SuggestionsService(db);
+    const previousKey = process.env.GEMINI_API_KEY;
+    const previousFetch = globalThis.fetch;
+    process.env.GEMINI_API_KEY = "test-key";
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify([
+                      {
+                        title: "Renegotiate Kit Sponsor",
+                        category: "finance",
+                        explanation: "Sponsor contract expires soon.",
+                        rationale: "Avoid a coverage gap.",
+                        supportingRefs: [
+                          { type: "invoice", id: "inv-1", label: "INV-100" },
+                        ],
+                      },
+                      { title: "", category: "bad" }, // dropped: no title
+                    ]),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )) as typeof fetch;
+    try {
+      const records = await service.generate(CLUB, "user-1", { count: 3 });
+
+      assert.equal(records.length, 1);
+      assert.equal(records[0]!.status, "proposed");
+      assert.equal(records[0]!.title, "Renegotiate Kit Sponsor");
+      assert.equal(records[0]!.category, "finance");
+      assert.deepEqual(records[0]!.supportingRefs, [
+        { type: "invoice", id: "inv-1", label: "INV-100" },
+      ]);
+      assert.ok(
+        db.outboxEvents().some(
+          (e) => e.event_type === "aiops.suggestions.created",
+        ),
+      );
+    } finally {
+      globalThis.fetch = previousFetch;
+      if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = previousKey;
+    }
+  });
+});
+
+describe("parseGeneratedRecommendations", () => {
+  it("parses a bare JSON array", () => {
+    const items = parseGeneratedRecommendations(
+      JSON.stringify([{ title: "One" }, { title: "Two" }]),
+      5,
+    );
+    assert.equal(items.length, 2);
+    assert.equal(items[0]!.title, "One");
+  });
+
+  it("extracts JSON from fenced/prose output and enforces the cap", () => {
+    const text =
+      "Here you go:\n```json\n" +
+      JSON.stringify([{ title: "A" }, { title: "B" }, { title: "C" }]) +
+      "\n```";
+    const items = parseGeneratedRecommendations(text, 2);
+    assert.equal(items.length, 2);
+  });
+
+  it("returns empty for non-JSON or non-array output", () => {
+    assert.deepEqual(parseGeneratedRecommendations("no json here", 3), []);
+    assert.deepEqual(parseGeneratedRecommendations('{"a":1}', 3), []);
+  });
+
+  it("drops entries without a title and sanitises refs", () => {
+    const items = parseGeneratedRecommendations(
+      JSON.stringify([
+        { title: "Keep", supportingRefs: [{ type: "task" }, "junk", { type: "t", id: "1" }] },
+        { explanation: "no title" },
+      ]),
+      5,
+    );
+    assert.equal(items.length, 1);
+    assert.deepEqual(items[0]!.supportingRefs, [
+      { type: "t", id: "1", label: undefined },
+    ]);
   });
 });

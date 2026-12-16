@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   checkIn: z.iso.date(),
   checkOut: z.iso.date(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["requested", "confirmed", "cancelled"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["requested", "confirmed", "cancelled"]).optional(),
   page: z.coerce.number().int().positive().default(1),

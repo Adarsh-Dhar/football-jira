@@ -7,7 +7,9 @@ export const createSchema = z.strictObject({
   expiresOn: z.iso.date().optional(),
   documentKey: z.string().max(10000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "approved", "active", "expired"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "approved", "active", "expired"]).optional(),
   page: z.coerce.number().int().positive().default(1),

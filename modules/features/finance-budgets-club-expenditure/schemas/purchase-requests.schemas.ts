@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   requesterId: z.uuid().optional(),
   budgetId: z.uuid().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["submitted", "approved", "rejected", "ordered"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["submitted", "approved", "rejected", "ordered"]).optional(),
   page: z.coerce.number().int().positive().default(1),

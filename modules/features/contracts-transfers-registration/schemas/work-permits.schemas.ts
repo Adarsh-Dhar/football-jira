@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   permitType: z.string().max(10000).optional(),
   expiresOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["pending", "granted", "refused", "expired"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["pending", "granted", "refused", "expired"]).optional(),
   page: z.coerce.number().int().positive().default(1),

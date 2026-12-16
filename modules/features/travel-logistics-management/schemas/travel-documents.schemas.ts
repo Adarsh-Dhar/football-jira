@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   docType: z.string().trim().min(1).max(200),
   expiresOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["pending", "verified", "missing"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["pending", "verified", "missing"]).optional(),
   page: z.coerce.number().int().positive().default(1),

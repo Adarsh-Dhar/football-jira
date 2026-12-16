@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   celebrationType: z.string().trim().min(1).max(200),
   occursOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["planned", "done"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["planned", "done"]).optional(),
   page: z.coerce.number().int().positive().default(1),

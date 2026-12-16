@@ -7,6 +7,9 @@ export interface SuggestionsRow {
   title: string;
   agent_id: string | null;
   rationale: string | null;
+  explanation?: string | null;
+  category?: string | null;
+  supporting_refs?: unknown;
   decided_by_id: string | null;
   decided_at: string | null;
   status: string;
@@ -36,6 +39,9 @@ export function toSuggestions(row: SuggestionsRow) {
     title: row.title ?? undefined,
     agentId: row.agent_id ?? undefined,
     rationale: row.rationale ?? undefined,
+    explanation: row.explanation ?? undefined,
+    category: row.category ?? undefined,
+    supportingRefs: parseSupportingRefs(row.supporting_refs),
     decidedById: row.decided_by_id ?? undefined,
     decidedAt: iso(row.decided_at) ?? undefined,
     status: row.status,
@@ -46,6 +52,20 @@ export function toSuggestions(row: SuggestionsRow) {
 
 export type Suggestions = ReturnType<typeof toSuggestions>;
 
+/** jsonb columns arrive parsed from pg but as text from fakes/tests. */
+function parseSupportingRefs(value: unknown): unknown[] | undefined {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 export class SuggestionsRepository {
   constructor(private readonly db: SqlClient) {}
 
@@ -54,19 +74,26 @@ export class SuggestionsRepository {
     title: string;
     agentId?: string;
     rationale?: string;
+    explanation?: string;
+    category?: string;
+    supportingRefs?: unknown[];
     decidedById?: string;
     decidedAt?: string;
   }): Promise<SuggestionsRow> {
     const result = await this.db.query<SuggestionsRow>(
       `INSERT INTO aiops_suggestions
-         (club_id, title, agent_id, rationale, decided_by_id, decided_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (club_id, title, agent_id, rationale, explanation, category,
+          supporting_refs, decided_by_id, decided_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)
        RETURNING *`,
       [
         input.clubId,
         input.title,
         input.agentId,
         input.rationale,
+        input.explanation ?? null,
+        input.category ?? null,
+        input.supportingRefs ? JSON.stringify(input.supportingRefs) : null,
         input.decidedById,
         input.decidedAt,
       ],

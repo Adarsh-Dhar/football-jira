@@ -4,7 +4,9 @@ export const createSchema = z.strictObject({
   playerId: z.uuid(),
   scheduledAt: z.iso.datetime({ offset: true }).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["planned", "held", "cancelled"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["planned", "held", "cancelled"]).optional(),
   page: z.coerce.number().int().positive().default(1),

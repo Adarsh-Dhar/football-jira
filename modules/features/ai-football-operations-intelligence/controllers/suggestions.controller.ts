@@ -4,6 +4,7 @@ import { HttpError } from "../errors/app-error.ts";
 import { getSuggestionsService } from "../services/index.ts";
 import type {
   CreateSuggestionsInput,
+  GenerateSuggestionsInput,
   SuggestionsListQuery,
   UpdateSuggestionsInput,
 } from "../services/index.ts";
@@ -40,6 +41,18 @@ export const controller = {
           req.requestId,
         );
         res.status(201).json({ data: record });
+  },
+
+  async generate(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+        const service = await getSuggestionsService();
+        const records = await service.generate(
+          clubId,
+          actorId,
+          req.body as GenerateSuggestionsInput,
+          req.requestId,
+        );
+        res.status(201).json({ data: records });
   },
 
   async get(req: Request, res: Response) {

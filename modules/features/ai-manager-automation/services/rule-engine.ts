@@ -95,13 +95,15 @@ function resolveValue(value: unknown, event: DomainEventEnvelope): unknown {
   return value;
 }
 
-function parseDefinition(raw: string | null): RuleDefinition {
+function parseDefinition(raw: string | null): RuleDefinition | null {
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw) as RuleDefinition;
-    return parsed && typeof parsed === "object" ? parsed : {};
+    return parsed && typeof parsed === "object" ? parsed : null;
   } catch {
-    return {};
+    // Malformed legacy definitions are skipped rather than silently
+    // treated as empty rules; writes are validated upstream.
+    return null;
   }
 }
 
@@ -237,6 +239,7 @@ export async function evaluateDomainEvent(
   for (const rule of rules.rows ?? []) {
     if (!triggerMatches(rule.trigger_event, event.eventName)) continue;
     const definition = parseDefinition(rule.definition);
+    if (definition === null) continue;
     if (!conditionsMatch(definition.conditions, event)) continue;
     result.rulesMatched += 1;
 

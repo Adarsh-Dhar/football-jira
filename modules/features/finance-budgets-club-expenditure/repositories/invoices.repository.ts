@@ -8,6 +8,7 @@ export interface InvoicesRow {
   invoice_ref: string;
   amount: number;
   amount_paid?: number | null;
+  currency: string | null;
   due_on: string | null;
   status: string;
   created_at: string | Date;
@@ -38,6 +39,7 @@ export function toInvoices(row: InvoicesRow) {
     amount: row.amount == null ? undefined : Number(row.amount),
     amountPaid:
       row.amount_paid == null ? undefined : Number(row.amount_paid),
+    currency: row.currency ?? undefined,
     outstandingAmount:
       row.amount == null
         ? undefined
@@ -59,18 +61,20 @@ export class InvoicesRepository {
     supplierId?: string;
     invoiceRef: string;
     amount: number;
+    currency?: string;
     dueOn?: string;
   }): Promise<InvoicesRow> {
     const result = await this.db.query<InvoicesRow>(
       `INSERT INTO fin_invoices
-         (club_id, supplier_id, invoice_ref, amount, due_on)
-       VALUES ($1, $2, $3, $4, $5)
+         (club_id, supplier_id, invoice_ref, amount, currency, due_on)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
       [
         input.clubId,
         input.supplierId,
         input.invoiceRef,
         input.amount,
+        input.currency ?? null,
         input.dueOn,
       ],
     );
@@ -89,6 +93,24 @@ export class InvoicesRepository {
     const result = await this.db.query<InvoicesRow>(
       `SELECT * FROM fin_invoices
        WHERE club_id = $1 AND id = $2`,
+      [clubId, invoicesId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  /**
+   * Row-locking read used inside payment transactions. Concurrent
+   * payments serialise on this lock so the outstanding balance is
+   * always recalculated against committed payment rows.
+   */
+  async findByIdForUpdate(
+    clubId: string,
+    invoicesId: string,
+  ): Promise<InvoicesRow | null> {
+    const result = await this.db.query<InvoicesRow>(
+      `SELECT * FROM fin_invoices
+       WHERE club_id = $1 AND id = $2
+       FOR UPDATE`,
       [clubId, invoicesId],
     );
     return result.rows[0] ?? null;
@@ -138,6 +160,7 @@ export class InvoicesRepository {
       invoiceRef?: string;
       amount?: number;
       amountPaid?: number;
+      currency?: string;
       dueOn?: string;
       status?: string;
     },
@@ -161,6 +184,9 @@ export class InvoicesRepository {
     }
     if (fields.amountPaid !== undefined) {
       push("amount_paid", fields.amountPaid);
+    }
+    if (fields.currency !== undefined) {
+      push("currency", fields.currency);
     }
     if (fields.dueOn !== undefined) {
       push("due_on", fields.dueOn);

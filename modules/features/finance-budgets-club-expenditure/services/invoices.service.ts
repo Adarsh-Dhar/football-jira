@@ -34,6 +34,7 @@ export interface CreateInvoicesInput {
   supplierId?: string;
   invoiceRef: string;
   amount: number;
+  currency?: string;
   dueOn?: string;
 }
 
@@ -41,6 +42,7 @@ export interface UpdateInvoicesInput {
   supplierId?: string;
   invoiceRef?: string;
   amount?: number;
+  currency?: string;
   dueOn?: string;
   status?: string;
 }
@@ -92,6 +94,7 @@ export class InvoicesService {
         supplierId: input.supplierId,
         invoiceRef: input.invoiceRef,
         amount: input.amount,
+        currency: input.currency,
         dueOn: input.dueOn,
       });
 
@@ -158,6 +161,27 @@ export class InvoicesService {
       }
     }
 
+    // Payment-ledger invariants: once money has been recorded against
+    // an invoice its amount can never drop below what was paid, and
+    // its currency is frozen so payments stay denominated correctly.
+    const paidSoFar = Number(existing.amount_paid ?? 0);
+    if (fields.amount !== undefined && fields.amount < paidSoFar) {
+      throw invalidInput(
+        `Invoice amount ${fields.amount} is below the ${paidSoFar} already paid`,
+        { invoicesId, amount: fields.amount, amountPaid: paidSoFar },
+      );
+    }
+    if (
+      fields.currency !== undefined &&
+      paidSoFar > 0 &&
+      String(fields.currency).toUpperCase() !==
+        String(existing.currency ?? "").toUpperCase()
+    ) {
+      throw invalidInput(
+        `Invoice currency cannot change after payments have been recorded`,
+        { invoicesId, currency: fields.currency },
+      );
+    }
 
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new InvoicesRepository(tx);
@@ -167,6 +191,7 @@ export class InvoicesService {
         supplierId: fields.supplierId,
         invoiceRef: fields.invoiceRef,
         amount: fields.amount,
+        currency: fields.currency,
         dueOn: fields.dueOn,
         status: fields.status,
       });

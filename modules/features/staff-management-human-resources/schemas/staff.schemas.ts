@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   departmentId: z.uuid().optional(),
   startOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["active", "on_leave", "left"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["active", "on_leave", "left"]).optional(),
   page: z.coerce.number().int().positive().default(1),

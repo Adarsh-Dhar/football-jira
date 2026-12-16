@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   dueOn: z.iso.date(),
   ownerId: z.uuid().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["upcoming", "done", "overdue"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["upcoming", "done", "overdue"]).optional(),
   page: z.coerce.number().int().positive().default(1),

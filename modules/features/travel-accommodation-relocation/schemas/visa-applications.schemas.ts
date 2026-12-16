@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   submittedOn: z.iso.date().optional(),
   decisionOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "submitted", "approved", "rejected"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "submitted", "approved", "rejected"]).optional(),
   page: z.coerce.number().int().positive().default(1),

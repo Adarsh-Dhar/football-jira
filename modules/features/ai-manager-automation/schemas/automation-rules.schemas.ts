@@ -2,10 +2,12 @@ import { z } from "zod";
 
 export const createSchema = z.strictObject({
   title: z.string().trim().min(1).max(200),
-  triggerEvent: z.string().max(10000).optional(),
+  triggerEvent: z.string().trim().min(1).max(200),
   definition: z.string().max(10000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "approved", "enabled", "disabled"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "approved", "enabled", "disabled"]).optional(),
   page: z.coerce.number().int().positive().default(1),

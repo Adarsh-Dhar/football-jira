@@ -102,7 +102,10 @@ export class PaymentsService {
       const payments = new PaymentsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
 
-      const invoice = await invoices.findById(clubId, invoiceId);
+      // Lock the invoice row for the duration of the transaction so
+      // concurrent payments serialise here; the payment totals below
+      // are then recalculated against committed rows only.
+      const invoice = await invoices.findByIdForUpdate(clubId, invoiceId);
       if (!invoice) {
         throw invoicesNotFound(invoiceId);
       }
@@ -110,6 +113,25 @@ export class PaymentsService {
         throw invalidInput(
           `Invoice ${invoiceId} is '${invoice.status}' and cannot receive payments`,
           { invoiceId, status: invoice.status },
+        );
+      }
+
+      // A payment must be denominated in the invoice's currency when
+      // the invoice declares one; otherwise it adopts the invoice's.
+      const invoiceCurrency = invoice.currency
+        ? String(invoice.currency).toUpperCase()
+        : null;
+      const paymentCurrency = input.currency
+        ? input.currency.toUpperCase()
+        : invoiceCurrency;
+      if (
+        invoiceCurrency &&
+        input.currency &&
+        paymentCurrency !== invoiceCurrency
+      ) {
+        throw invalidInput(
+          `Payment currency ${input.currency} does not match invoice currency ${invoiceCurrency}`,
+          { invoiceId, currency: input.currency, invoiceCurrency },
         );
       }
 
@@ -131,7 +153,7 @@ export class PaymentsService {
         clubId,
         invoiceId,
         amount: input.amount,
-        currency: input.currency,
+        currency: paymentCurrency ?? undefined,
         paidOn: input.paidOn ?? new Date().toISOString().slice(0, 10),
         method: input.method,
         reference: input.reference,
@@ -181,7 +203,7 @@ export class PaymentsService {
         metadata: {
           invoiceId,
           amount: input.amount,
-          currency: input.currency ?? null,
+          currency: paymentCurrency ?? null,
           method: input.method,
           reference: input.reference ?? null,
           invoiceStatus: newStatus,

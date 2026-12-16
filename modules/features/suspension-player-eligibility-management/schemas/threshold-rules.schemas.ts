@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   yellowThreshold: z.number().int().optional(),
   banMatches: z.number().int().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "active", "superseded"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "active", "superseded"]).optional(),
   page: z.coerce.number().int().positive().default(1),

@@ -7,7 +7,9 @@ export const createSchema = z.strictObject({
   fixtureId: z.uuid().optional(),
   dueOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["assigned", "completed", "cancelled"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["assigned", "completed", "cancelled"]).optional(),
   page: z.coerce.number().int().positive().default(1),

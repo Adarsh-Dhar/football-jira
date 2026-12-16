@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   commitmentType: z.string().trim().min(1).max(200),
   startsAt: z.iso.datetime({ offset: true }).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["requested", "confirmed", "declined", "completed"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["requested", "confirmed", "declined", "completed"]).optional(),
   page: z.coerce.number().int().positive().default(1),

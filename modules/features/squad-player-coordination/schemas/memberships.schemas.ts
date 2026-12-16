@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   joinedOn: z.iso.date().optional(),
   depthOrder: z.number().int().nonnegative().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["active", "ended"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["active", "ended"]).optional(),
   page: z.coerce.number().int().positive().default(1),

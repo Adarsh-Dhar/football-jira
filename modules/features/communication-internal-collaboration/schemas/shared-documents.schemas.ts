@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   storageKey: z.string().max(10000).optional(),
   audience: z.string().max(10000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["active", "archived"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["active", "archived"]).optional(),
   page: z.coerce.number().int().positive().default(1),

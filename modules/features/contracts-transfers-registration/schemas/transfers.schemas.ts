@@ -7,7 +7,9 @@ export const createSchema = z.strictObject({
   direction: z.string().max(10000).optional(),
   windowId: z.uuid().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["negotiating", "approved", "completed", "cancelled"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["negotiating", "approved", "completed", "cancelled"]).optional(),
   page: z.coerce.number().int().positive().default(1),

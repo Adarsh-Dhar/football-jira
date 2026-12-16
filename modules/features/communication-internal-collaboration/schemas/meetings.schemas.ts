@@ -7,7 +7,9 @@ export const createSchema = z.strictObject({
   location: z.string().max(10000).optional(),
   minutes: z.string().max(10000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["scheduled", "held", "cancelled"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["scheduled", "held", "cancelled"]).optional(),
   page: z.coerce.number().int().positive().default(1),

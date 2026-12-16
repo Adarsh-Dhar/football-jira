@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   playerId: z.uuid(),
   clearedOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["pending", "cleared", "withheld"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["pending", "cleared", "withheld"]).optional(),
   injuryId: z.uuid().optional(),

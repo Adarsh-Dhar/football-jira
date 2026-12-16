@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   coachId: z.uuid().optional(),
   description: z.string().trim().max(2000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["active", "archived"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["active", "archived"]).optional(),
   page: z.coerce.number().int().positive().default(1),

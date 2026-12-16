@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   userId: z.uuid().optional(),
   acknowledgedAt: z.iso.datetime().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["pending", "acknowledged"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["pending", "acknowledged"]).optional(),
   page: z.coerce.number().int().positive().default(1),

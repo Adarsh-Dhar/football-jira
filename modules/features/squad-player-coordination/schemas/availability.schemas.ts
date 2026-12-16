@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   sourceModule: z.string().trim().min(1).max(200),
   effectiveFrom: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["current", "superseded"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["current", "superseded"]).optional(),
   page: z.coerce.number().int().positive().default(1),

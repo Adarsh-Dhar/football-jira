@@ -6,7 +6,9 @@ export const createSchema = z.strictObject({
   fixtureId: z.uuid().optional(),
   applicant: z.string().max(10000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["applied", "approved", "declined"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["applied", "approved", "declined"]).optional(),
   page: z.coerce.number().int().positive().default(1),

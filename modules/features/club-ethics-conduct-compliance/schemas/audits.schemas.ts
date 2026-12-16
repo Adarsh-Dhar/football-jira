@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   scope: z.string().trim().max(2000).optional(),
   dueOn: z.iso.date().optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["planned", "in_progress", "complete"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["planned", "in_progress", "complete"]).optional(),
   page: z.coerce.number().int().positive().default(1),

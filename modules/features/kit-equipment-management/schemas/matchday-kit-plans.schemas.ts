@@ -5,7 +5,9 @@ export const createSchema = z.strictObject({
   kitType: z.string().trim().min(1).max(200),
   notes: z.string().trim().max(2000).optional(),
 });
-export const updateSchema = createSchema.partial();
+export const updateSchema = createSchema.partial().extend({
+  status: z.enum(["draft", "confirmed", "packed"]).optional(),
+});
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "confirmed", "packed"]).optional(),
   page: z.coerce.number().int().positive().default(1),
