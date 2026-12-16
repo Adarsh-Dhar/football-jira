@@ -5,10 +5,6 @@ import { LoadingOrError, Panel, safeText, useApiList } from "../shared/ui";
 
 const FIN = "/modules/finance-budgets-club-expenditure";
 
-// Shown when an amount cannot be tied to a currency (e.g. a purchase
-// request with no linked budget). Never summed with real currencies.
-const UNALLOCATED = "Unallocated";
-
 function money(value, currency) {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return "—";
@@ -16,16 +12,6 @@ function money(value, currency) {
     maximumFractionDigits: 0,
   });
   return currency ? `${currency} ${formatted}` : formatted;
-}
-
-/**
- * Accumulate `amount` into `map` under `currency`. Amounts in
- * different currencies are never combined - each currency gets its
- * own bucket so totals stay denominationally honest.
- */
-function addAmount(map, currency, amount) {
-  const key = currency || UNALLOCATED;
-  map.set(key, (map.get(key) ?? 0) + (Number(amount) || 0));
 }
 
 /**
@@ -50,14 +36,25 @@ export default function FinanceOverview() {
   const budgetRows = budgets.items;
   const budgetById = new Map(budgetRows.map((b) => [b.id, b]));
 
+  // Records without a currency are never summed - their amounts are
+  // denominationally meaningless. They are counted and surfaced as
+  // needing reconciliation instead.
+  let needsReconciliation = 0;
+  const missingCurrency = () => {
+    needsReconciliation += 1;
+  };
+
   // Budget position grouped by the budget's own currency.
   const budgetGroups = new Map();
   for (const b of budgetRows) {
-    const key = b.currency || UNALLOCATED;
-    const g = budgetGroups.get(key) ?? { allocated: 0, spent: 0 };
+    if (!b.currency) {
+      missingCurrency();
+      continue;
+    }
+    const g = budgetGroups.get(b.currency) ?? { allocated: 0, spent: 0 };
     g.allocated += Number(b.amount) || 0;
     g.spent += Number(b.spentAmount) || 0;
-    budgetGroups.set(key, g);
+    budgetGroups.set(b.currency, g);
   }
 
   // Open invoice exposure grouped by invoice currency.
@@ -66,26 +63,48 @@ export default function FinanceOverview() {
   );
   const invoiceExposure = new Map();
   for (const i of openInvoices) {
+    if (!i.currency) {
+      missingCurrency();
+      continue;
+    }
     const amount = Number(i.outstandingAmount) || Number(i.amount) || 0;
-    addAmount(invoiceExposure, i.currency, amount);
+    invoiceExposure.set(
+      i.currency,
+      (invoiceExposure.get(i.currency) ?? 0) + amount,
+    );
   }
 
-  // Pending purchase commitments: a purchase request carries no
-  // currency of its own, so it inherits the currency of its linked
-  // budget; unlinked requests are reported as unallocated.
+  // Pending purchase commitments: a purchase request is denominated
+  // by its own currency or, for legacy rows, by its linked budget's.
+  // Requests with neither are counted for reconciliation.
   const pendingPurchases = purchases.items.filter((p) =>
     ["submitted", "pending", "approved"].includes(p.status),
   );
   const purchaseCommitments = new Map();
   for (const p of pendingPurchases) {
     const budget = p.budgetId ? budgetById.get(p.budgetId) : undefined;
-    addAmount(purchaseCommitments, budget?.currency, p.amount);
+    const currency = p.currency || budget?.currency;
+    if (!currency) {
+      missingCurrency();
+      continue;
+    }
+    purchaseCommitments.set(
+      currency,
+      (purchaseCommitments.get(currency) ?? 0) + (Number(p.amount) || 0),
+    );
   }
 
   // Expense-report totals grouped by report currency.
   const expenseTotals = new Map();
   for (const e of expenses.items) {
-    addAmount(expenseTotals, e.currency, e.total);
+    if (!e.currency) {
+      missingCurrency();
+      continue;
+    }
+    expenseTotals.set(
+      e.currency,
+      (expenseTotals.get(e.currency) ?? 0) + (Number(e.total) || 0),
+    );
   }
 
   // Every currency that appears anywhere gets a row so nothing is
@@ -106,7 +125,14 @@ export default function FinanceOverview() {
       {error ? <SectionMessage appearance="warning">{error}</SectionMessage> : null}
       {!loading ? (
         <Stack space="space.150">
-          {currencies.size === 0 ? (
+          {needsReconciliation > 0 ? (
+            <SectionMessage appearance="warning">
+              {needsReconciliation} record{needsReconciliation === 1 ? "" : "s"} missing a
+              currency {needsReconciliation === 1 ? "needs" : "need"} reconciliation - their
+              amounts are excluded from every total until a currency is assigned.
+            </SectionMessage>
+          ) : null}
+          {currencies.size === 0 && needsReconciliation === 0 ? (
             <Text size="small" color="color.text.subtle">
               No financial activity yet.
             </Text>
@@ -121,14 +147,11 @@ export default function FinanceOverview() {
               const remaining = allocated - spent;
               const utilisation =
                 allocated > 0 ? Math.min(100, (spent / allocated) * 100) : 0;
-              // The unallocated bucket has no currency code, so its
-              // amounts render as bare numbers.
-              const ccy = currency === UNALLOCATED ? undefined : currency;
               return (
                 <Stack key={currency} space="space.050">
                   <Inline spread="space-between" alignBlock="center">
                     <Text size="small" weight="semibold">
-                      {currency === UNALLOCATED ? UNALLOCATED : `${currency} position`}
+                      {`${currency} position`}
                     </Text>
                     <Text size="small">{utilisation.toFixed(0)}% utilised</Text>
                   </Inline>
@@ -136,32 +159,32 @@ export default function FinanceOverview() {
                   <Inline shouldWrap space="space.200">
                     <Stack space="space.050">
                       <Text size="small" color="color.text.subtle">Allocated</Text>
-                      <Text weight="semibold">{money(allocated, ccy)}</Text>
+                      <Text weight="semibold">{money(allocated, currency)}</Text>
                     </Stack>
                     <Stack space="space.050">
                       <Text size="small" color="color.text.subtle">Spent</Text>
-                      <Text weight="semibold">{money(spent, ccy)}</Text>
+                      <Text weight="semibold">{money(spent, currency)}</Text>
                     </Stack>
                     <Stack space="space.050">
                       <Text size="small" color="color.text.subtle">Remaining</Text>
-                      <Text weight="semibold">{money(remaining, ccy)}</Text>
+                      <Text weight="semibold">{money(remaining, currency)}</Text>
                     </Stack>
                     <Stack space="space.050">
                       <Text size="small" color="color.text.subtle">Open invoices</Text>
                       <Text weight="semibold">
-                        {money(invoiceExposure.get(currency) ?? 0, ccy)}
+                        {money(invoiceExposure.get(currency) ?? 0, currency)}
                       </Text>
                     </Stack>
                     <Stack space="space.050">
                       <Text size="small" color="color.text.subtle">Pending purchases</Text>
                       <Text weight="semibold">
-                        {money(purchaseCommitments.get(currency) ?? 0, ccy)}
+                        {money(purchaseCommitments.get(currency) ?? 0, currency)}
                       </Text>
                     </Stack>
                     <Stack space="space.050">
                       <Text size="small" color="color.text.subtle">Expense reports</Text>
                       <Text weight="semibold">
-                        {money(expenseTotals.get(currency) ?? 0, ccy)}
+                        {money(expenseTotals.get(currency) ?? 0, currency)}
                       </Text>
                     </Stack>
                   </Inline>

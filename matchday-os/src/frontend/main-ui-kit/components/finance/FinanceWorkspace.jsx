@@ -63,7 +63,7 @@ export default function FinanceWorkspace() {
                 { key: "name", label: "Name", required: true },
                 { key: "fiscalYear", label: "Fiscal year", required: true },
                 { key: "amount", label: "Amount", type: "number", required: true },
-                { key: "currency", label: "Currency", placeholder: "GBP" },
+                { key: "currency", label: "Currency", required: true, placeholder: "GBP" },
                 {
                   key: "departmentId",
                   label: "Department",
@@ -119,6 +119,7 @@ export default function FinanceWorkspace() {
             fields: [
               { key: "title", label: "Request" },
               { key: "amount", label: "Amount" },
+              { key: "currency", label: "Currency" },
             ],
             create: {
               label: "New purchase request",
@@ -132,6 +133,7 @@ export default function FinanceWorkspace() {
                   type: "entity",
                   entity: BUDGET_ENTITY,
                 },
+                { key: "currency", label: "Currency", placeholder: "GBP (required when no budget is linked)" },
               ],
             },
             actions: [
@@ -168,7 +170,7 @@ export default function FinanceWorkspace() {
               fields: [
                 { key: "invoiceRef", label: "Invoice ref", required: true },
                 { key: "amount", label: "Amount", type: "number", required: true },
-                { key: "currency", label: "Currency", placeholder: "GBP" },
+                { key: "currency", label: "Currency", required: true, placeholder: "GBP" },
                 { key: "supplierId", label: "Supplier", type: "entity", entity: SUPPLIER_ENTITY },
                 { key: "dueOn", label: "Due on", type: "date" },
               ],

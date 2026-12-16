@@ -116,22 +116,43 @@ export class PaymentsService {
         );
       }
 
-      // A payment must be denominated in the invoice's currency when
-      // the invoice declares one; otherwise it adopts the invoice's.
+      // Every invoice must carry a currency before it can receive
+      // money. Payments always inherit the invoice currency - a
+      // supplied currency that differs is rejected, and a missing
+      // invoice currency means the invoice still needs manual
+      // reconciliation against club accounting records.
       const invoiceCurrency = invoice.currency
         ? String(invoice.currency).toUpperCase()
         : null;
-      const paymentCurrency = input.currency
-        ? input.currency.toUpperCase()
-        : invoiceCurrency;
+      if (!invoiceCurrency) {
+        throw invalidInput(
+          `Invoice ${invoiceId} has no currency assigned; reconcile it before recording payments`,
+          { invoiceId },
+        );
+      }
       if (
-        invoiceCurrency &&
         input.currency &&
-        paymentCurrency !== invoiceCurrency
+        input.currency.trim().toUpperCase() !== invoiceCurrency
       ) {
         throw invalidInput(
           `Payment currency ${input.currency} does not match invoice currency ${invoiceCurrency}`,
           { invoiceId, currency: input.currency, invoiceCurrency },
+        );
+      }
+      const paymentCurrency = invoiceCurrency;
+
+      // Legacy payments recorded in a different currency would be
+      // summed into the balance by recordedTotal(); refuse to add to
+      // a mixed-currency ledger until it is reconciled.
+      const recordedCurrencies = await payments.recordedCurrencies(
+        clubId,
+        invoiceId,
+      );
+      const foreign = recordedCurrencies.filter((c) => c !== invoiceCurrency);
+      if (foreign.length > 0) {
+        throw invalidInput(
+          `Recorded payments use currency ${foreign.join(", ")}; reconcile them before recording more payments`,
+          { invoiceId, invoiceCurrency, recorded: recordedCurrencies },
         );
       }
 
@@ -153,7 +174,7 @@ export class PaymentsService {
         clubId,
         invoiceId,
         amount: input.amount,
-        currency: paymentCurrency ?? undefined,
+        currency: paymentCurrency,
         paidOn: input.paidOn ?? new Date().toISOString().slice(0, 10),
         method: input.method,
         reference: input.reference,

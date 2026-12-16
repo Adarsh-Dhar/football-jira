@@ -173,6 +173,7 @@ describe("finance-budgets-club-expenditure repositories (real Postgres)", {
       supplierId: '00000000-0000-4000-8000-fc1f92ad2096',
       invoiceRef: "smoke",
       amount: 1,
+      currency: "GBP",
       dueOn: "2025-06-01",
       });
       const fetched = await repo.findById(CLUB_A, created.id);

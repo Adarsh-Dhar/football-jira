@@ -64,7 +64,7 @@ describe("finance-budgets-club-expenditure schema (real Postgres)", {
     ["fin_expenditures", `club_id, category, amount`, `'00000000-0000-4000-8000-000000000001'::uuid, 'smoke', 1`],
     ["fin_purchase_requests", `club_id, title, amount`, `'00000000-0000-4000-8000-000000000001'::uuid, 'smoke', 1`],
     ["fin_suppliers", `club_id, name`, `'00000000-0000-4000-8000-000000000001'::uuid, 'smoke'`],
-    ["fin_invoices", `club_id, invoice_ref, amount`, `'00000000-0000-4000-8000-000000000001'::uuid, 'smoke', 1`],
+    ["fin_invoices", `club_id, invoice_ref, amount, currency`, `'00000000-0000-4000-8000-000000000001'::uuid, 'smoke', 1, 'GBP'`],
     ["fin_expense_reports", `club_id, submitter_id, title`, `'00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, 'smoke'`],
     ["fin_fine_fund_ledger", `club_id, entry_type, amount`, `'00000000-0000-4000-8000-000000000001'::uuid, 'smoke', 1`],
     ["fin_financial_reports", `club_id, title`, `'00000000-0000-4000-8000-000000000001'::uuid, 'smoke'`],
@@ -103,6 +103,23 @@ describe("finance-budgets-club-expenditure schema (real Postgres)", {
        RETURNING currency`,
     );
     assert.equal(ok.rows[0].currency, "GBP");
+  });
+
+  it("enforces invoice currency NOT NULL and format", async () => {
+    await assert.rejects(
+      t.owner.query(
+        `INSERT INTO fin_invoices (club_id, invoice_ref, amount)
+         VALUES ('00000000-0000-4000-8000-000000000001'::uuid, 'no-ccy', 1)`,
+      ),
+      /null value|not-null/i,
+    );
+    await assert.rejects(
+      t.owner.query(
+        `INSERT INTO fin_invoices (club_id, invoice_ref, amount, currency)
+         VALUES ('00000000-0000-4000-8000-000000000001'::uuid, 'bad-ccy', 1, 'gbp')`,
+      ),
+      /fin_invoices_currency_check/,
+    );
   });
 
   it("exposes budget_line_id on fin_expenditures", async () => {

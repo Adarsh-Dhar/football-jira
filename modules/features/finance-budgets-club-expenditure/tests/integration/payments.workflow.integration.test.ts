@@ -37,11 +37,12 @@ describe("finance payments workflow (real Postgres)", {
     clubId: string,
     amount: number,
     status: string,
+    currency = "GBP",
   ) {
     await t.owner.query(
-      `INSERT INTO fin_invoices (id, club_id, invoice_ref, amount, status)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [id, clubId, `INV-${id.slice(-4)}`, amount, status],
+      `INSERT INTO fin_invoices (id, club_id, invoice_ref, amount, currency, status)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [id, clubId, `INV-${id.slice(-4)}`, amount, currency, status],
     );
   }
 
@@ -119,8 +120,8 @@ describe("finance payments workflow (real Postgres)", {
 
   it("rejects payments on unpaid invoices", async () => {
     await t.owner.query(
-      `INSERT INTO fin_invoices (id, club_id, invoice_ref, amount, status)
-       VALUES ('cccccccc-0000-4000-8000-0000000000c1', $1, 'INV-UNPAID', 100, 'received')`,
+      `INSERT INTO fin_invoices (id, club_id, invoice_ref, amount, currency, status)
+       VALUES ('cccccccc-0000-4000-8000-0000000000c1', $1, 'INV-UNPAID', 100, 'GBP', 'received')`,
       [CLUB_A],
     );
     await assert.rejects(
@@ -185,6 +186,43 @@ describe("finance payments workflow (real Postgres)", {
     );
     assert.equal(Number(check.rows[0].amount_paid), 700);
     assert.equal(check.rows[0].status, "partially_paid");
+  });
+
+  it("inherits the invoice currency on every payment", async () => {
+    const invoiceId = "cccccccc-0000-4000-8000-0000000000e1";
+    await seedInvoice(invoiceId, CLUB_A, 300, "approved", "EUR");
+
+    const result = await asA((svc) =>
+      svc.record(CLUB_A, "ffffffff-0000-4000-8000-000000000001", invoiceId, {
+        amount: 100,
+        method: "bank_transfer",
+      }),
+    );
+    assert.equal(result.payment.currency, "EUR");
+
+    const second = await asA((svc) =>
+      svc.record(CLUB_A, "ffffffff-0000-4000-8000-000000000001", invoiceId, {
+        amount: 100,
+        method: "bank_transfer",
+        currency: "EUR",
+      }),
+    );
+    assert.equal(second.payment.currency, "EUR");
+  });
+
+  it("rejects a payment whose currency differs from the invoice", async () => {
+    const invoiceId = "cccccccc-0000-4000-8000-0000000000e2";
+    await seedInvoice(invoiceId, CLUB_A, 300, "approved", "GBP");
+
+    await assert.rejects(
+      asA((svc) =>
+        svc.record(CLUB_A, "ffffffff-0000-4000-8000-000000000001", invoiceId, {
+          amount: 100,
+          method: "bank_transfer",
+          currency: "USD",
+        })),
+      /does not match invoice currency/,
+    );
   });
 
   it("enforces club isolation on payments", async () => {

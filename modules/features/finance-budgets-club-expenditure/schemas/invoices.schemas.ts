@@ -4,7 +4,7 @@ export const createSchema = z.strictObject({
   supplierId: z.uuid().optional(),
   invoiceRef: z.string().trim().min(1).max(200),
   amount: z.number().nonnegative(),
-  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/),
   dueOn: z.iso.date().optional(),
 });
 export const updateSchema = createSchema.partial().extend({

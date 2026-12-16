@@ -8,6 +8,7 @@ export interface PurchaseRequestsRow {
   amount: number;
   requester_id: string | null;
   budget_id: string | null;
+  currency: string | null;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -36,6 +37,7 @@ export function toPurchaseRequests(row: PurchaseRequestsRow) {
     amount: row.amount == null ? undefined : Number(row.amount),
     requesterId: row.requester_id ?? undefined,
     budgetId: row.budget_id ?? undefined,
+    currency: row.currency ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -53,11 +55,12 @@ export class PurchaseRequestsRepository {
     amount: number;
     requesterId?: string;
     budgetId?: string;
+    currency?: string;
   }): Promise<PurchaseRequestsRow> {
     const result = await this.db.query<PurchaseRequestsRow>(
       `INSERT INTO fin_purchase_requests
-         (club_id, title, amount, requester_id, budget_id)
-       VALUES ($1, $2, $3, $4, $5)
+         (club_id, title, amount, requester_id, budget_id, currency)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
       [
         input.clubId,
@@ -65,6 +68,7 @@ export class PurchaseRequestsRepository {
         input.amount,
         input.requesterId,
         input.budgetId,
+        input.currency ?? null,
       ],
     );
 
@@ -131,6 +135,7 @@ export class PurchaseRequestsRepository {
       amount?: number;
       requesterId?: string;
       budgetId?: string;
+      currency?: string;
       status?: string;
     },
   ): Promise<PurchaseRequestsRow | null> {
@@ -153,6 +158,9 @@ export class PurchaseRequestsRepository {
     }
     if (fields.budgetId !== undefined) {
       push("budget_id", fields.budgetId);
+    }
+    if (fields.currency !== undefined) {
+      push("currency", fields.currency);
     }
     if (fields.status !== undefined) {
       push("status", fields.status);

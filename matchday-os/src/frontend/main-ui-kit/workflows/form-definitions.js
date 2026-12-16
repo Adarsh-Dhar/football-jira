@@ -1636,7 +1636,7 @@ export const FORM_DEFINITIONS = {
       text("fiscalYear", "Fiscal year", { required: true, placeholder: "e.g. 2026/27" }),
       num("amount", "Amount", { required: true }),
       entityField("departmentId", "Department", DEPARTMENT),
-      text("currency", "Currency", { placeholder: "e.g. GBP" }),
+      text("currency", "Currency", { required: true, placeholder: "e.g. GBP" }),
     ],
     build(values) {
       return {
@@ -1644,7 +1644,7 @@ export const FORM_DEFINITIONS = {
         fiscalYear: values.fiscalYear.trim(),
         amount: Number(values.amount || 0),
         ...(values.departmentId ? { departmentId: values.departmentId } : {}),
-        ...(opt(values, "currency") ? { currency: values.currency.trim() } : {}),
+        currency: values.currency.trim().toUpperCase(),
       };
     },
   },
@@ -1692,6 +1692,7 @@ export const FORM_DEFINITIONS = {
       num("amount", "Amount", { required: true }),
       entityField("requesterId", "Requester (staff)", STAFF),
       entityField("budgetId", "Budget", BUDGET),
+      text("currency", "Currency", { placeholder: "e.g. GBP - required when no budget is linked" }),
     ],
     build(values) {
       return {
@@ -1699,6 +1700,7 @@ export const FORM_DEFINITIONS = {
         amount: Number(values.amount || 0),
         ...(values.requesterId ? { requesterId: values.requesterId } : {}),
         ...(values.budgetId ? { budgetId: values.budgetId } : {}),
+        ...(opt(values, "currency") ? { currency: values.currency.trim().toUpperCase() } : {}),
       };
     },
   },
@@ -1727,6 +1729,7 @@ export const FORM_DEFINITIONS = {
       entityField("supplierId", "Supplier", SUPPLIER),
       text("invoiceRef", "Invoice reference", { required: true }),
       num("amount", "Amount", { required: true }),
+      text("currency", "Currency", { required: true, placeholder: "e.g. GBP" }),
       day("dueOn", "Due on"),
     ],
     build(values) {
@@ -1734,6 +1737,7 @@ export const FORM_DEFINITIONS = {
         ...(values.supplierId ? { supplierId: values.supplierId } : {}),
         invoiceRef: values.invoiceRef.trim(),
         amount: Number(values.amount || 0),
+        currency: values.currency.trim().toUpperCase(),
         ...(opt(values, "dueOn") ? { dueOn: values.dueOn } : {}),
       };
     },

@@ -441,6 +441,39 @@ export class FakeSqlClient implements SqlClient {
       );
     }
 
+    // Payments recorded total: SELECT COALESCE(SUM(amount), 0)::text
+    // AS total FROM fin_payments WHERE club_id = $1 AND
+    // invoice_id = $2 AND status = 'recorded'
+    const paymentTotalMatch = sql.match(
+      /^SELECT COALESCE\(SUM\(amount\), 0\)::text AS total FROM fin_payments WHERE (.+)$/,
+    );
+    if (paymentTotalMatch) {
+      const rows = this.filterRows(
+        "fin_payments",
+        paymentTotalMatch[1]!,
+        params,
+      );
+      const total = rows.reduce((sum, r) => sum + Number(r.amount ?? 0), 0);
+      return this.ok([{ total: String(total) }]);
+    }
+
+    // Payments recorded currencies: SELECT DISTINCT currency FROM
+    // fin_payments WHERE club_id = $1 AND invoice_id = $2 AND
+    // status = 'recorded' AND currency IS NOT NULL
+    const paymentCurrenciesMatch = sql.match(
+      /^SELECT DISTINCT currency FROM fin_payments WHERE (.+)$/,
+    );
+    if (paymentCurrenciesMatch) {
+      let rows = this.filterRows(
+        "fin_payments",
+        paymentCurrenciesMatch[1]!,
+        params,
+      );
+      rows = rows.filter((r) => r.currency != null);
+      const currencies = [...new Set(rows.map((r) => String(r.currency)))];
+      return this.ok(currencies.map((currency) => ({ currency })));
+    }
+
     // Reimbursement history: SELECT * FROM fin_expense_reimbursements
     // WHERE club_id = $1 AND expense_report_id = $2 AND status = 'recorded'
     // ORDER BY ... LIMIT $3 OFFSET $4
@@ -543,6 +576,13 @@ export class FakeSqlClient implements SqlClient {
       const left = String(row[m[1]!] ?? "");
       const right = String(params[Number(m[3]) - 1] ?? "");
       return m[2] === ">=" ? left >= right : left <= right;
+    }
+
+    // col IS [NOT] NULL
+    m = cond.match(/^(?:\w+\.)?(\w+) IS (NOT )?NULL$/i);
+    if (m) {
+      const isNull = row[m[1]!] === null || row[m[1]!] === undefined;
+      return m[2] ? !isNull : isNull;
     }
 
     // col = 'literal'

@@ -146,4 +146,23 @@ export class PaymentsRepository {
     );
     return Number(result.rows[0]?.total ?? 0);
   }
+
+  /**
+   * Distinct currencies found on recorded payments for an invoice.
+   * Callers use this to detect legacy mixed-currency history that
+   * can no longer be summed safely and must be reconciled first.
+   */
+  async recordedCurrencies(
+    clubId: string,
+    invoiceId: string,
+  ): Promise<string[]> {
+    const result = await this.db.query<{ currency: string }>(
+      `SELECT DISTINCT currency
+       FROM fin_payments
+       WHERE club_id = $1 AND invoice_id = $2
+         AND status = 'recorded' AND currency IS NOT NULL`,
+      [clubId, invoiceId],
+    );
+    return result.rows.map((row) => String(row.currency).toUpperCase());
+  }
 }

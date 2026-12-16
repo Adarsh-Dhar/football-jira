@@ -4,6 +4,9 @@ import {
   InvoicesRepository,
   toInvoices,
 } from "../repositories/invoices.repository.ts";
+import {
+  PaymentsRepository,
+} from "../repositories/payments.repository.ts";
 import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
 import {
   invoicesNotFound,
@@ -34,7 +37,7 @@ export interface CreateInvoicesInput {
   supplierId?: string;
   invoiceRef: string;
   amount: number;
-  currency?: string;
+  currency: string;
   dueOn?: string;
 }
 
@@ -86,6 +89,14 @@ export class InvoicesService {
     input: CreateInvoicesInput,
     correlationId?: string,
   ) {
+    const currency = (input.currency ?? "").trim();
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      throw invalidInput(
+        "Invoice currency is required and must be a three-letter uppercase ISO code (e.g. GBP)",
+        { currency: input.currency ?? null },
+      );
+    }
+
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new InvoicesRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -94,7 +105,7 @@ export class InvoicesService {
         supplierId: input.supplierId,
         invoiceRef: input.invoiceRef,
         amount: input.amount,
-        currency: input.currency,
+        currency,
         dueOn: input.dueOn,
       });
 
@@ -130,62 +141,100 @@ export class InvoicesService {
     fields: UpdateInvoicesInput,
     correlationId?: string,
   ) {
-    const existing = await this.repo.findById(clubId, invoicesId);
-    if (!existing) {
-      throw invoicesNotFound(invoicesId);
-    }
-
-    if (fields.status !== undefined) {
-      // 'paid' and 'partially_paid' are payment-ledger states: they may
-      // only be reached by recording real payments through
-      // POST /invoices/:id/payments, never by a generic status update.
-      if (fields.status === "paid" || fields.status === "partially_paid") {
-        throw invalidInput(
-          `Invoice status '${fields.status}' is managed by the payment ledger; record a payment instead`,
-        );
-      }
-      if (!INVOICES_STATUSES.includes(fields.status as never)) {
-        throw invalidInput(`Unknown invoices status: ${fields.status}`);
-      }
-      if (
-        !isValidTransition(
-          INVOICES_STATUS_TRANSITIONS,
-          existing.status,
-          fields.status,
-        )
-      ) {
-        throw invoicesInvalidTransition({
-          from: existing.status,
-          to: fields.status,
-        });
-      }
-    }
-
-    // Payment-ledger invariants: once money has been recorded against
-    // an invoice its amount can never drop below what was paid, and
-    // its currency is frozen so payments stay denominated correctly.
-    const paidSoFar = Number(existing.amount_paid ?? 0);
-    if (fields.amount !== undefined && fields.amount < paidSoFar) {
-      throw invalidInput(
-        `Invoice amount ${fields.amount} is below the ${paidSoFar} already paid`,
-        { invoicesId, amount: fields.amount, amountPaid: paidSoFar },
-      );
-    }
-    if (
-      fields.currency !== undefined &&
-      paidSoFar > 0 &&
-      String(fields.currency).toUpperCase() !==
-        String(existing.currency ?? "").toUpperCase()
-    ) {
-      throw invalidInput(
-        `Invoice currency cannot change after payments have been recorded`,
-        { invoicesId, currency: fields.currency },
-      );
-    }
-
+    // Everything below runs inside one transaction that first takes
+    // a row lock on the invoice. Payment recording uses the same
+    // lock, so the paid total and currency checks below always see
+    // the committed payment ledger - a concurrent payment cannot
+    // slip between the read and the write.
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new InvoicesRepository(tx);
+      const payments = new PaymentsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+
+      const existing = await repo.findByIdForUpdate(clubId, invoicesId);
+      if (!existing) {
+        throw invoicesNotFound(invoicesId);
+      }
+
+      if (fields.status !== undefined) {
+        // 'paid' and 'partially_paid' are payment-ledger states: they
+        // may only be reached by recording real payments through
+        // POST /invoices/:id/payments, never by a generic update.
+        if (fields.status === "paid" || fields.status === "partially_paid") {
+          throw invalidInput(
+            `Invoice status '${fields.status}' is managed by the payment ledger; record a payment instead`,
+          );
+        }
+        if (!INVOICES_STATUSES.includes(fields.status as never)) {
+          throw invalidInput(`Unknown invoices status: ${fields.status}`);
+        }
+        if (
+          !isValidTransition(
+            INVOICES_STATUS_TRANSITIONS,
+            existing.status,
+            fields.status,
+          )
+        ) {
+          throw invoicesInvalidTransition({
+            from: existing.status,
+            to: fields.status,
+          });
+        }
+      }
+
+      // Payment-ledger invariants, evaluated against the locked row
+      // and the authoritative recorded-payment total: once money has
+      // been recorded the amount can never drop below what was paid,
+      // the currency is frozen, and legacy payments recorded in a
+      // different currency must be reconciled before any change.
+      const paidSoFar = await payments.recordedTotal(clubId, invoicesId);
+      if (fields.amount !== undefined && fields.amount < paidSoFar) {
+        throw invalidInput(
+          `Invoice amount ${fields.amount} is below the ${paidSoFar} already paid`,
+          { invoicesId, amount: fields.amount, amountPaid: paidSoFar },
+        );
+      }
+
+      const invoiceCurrency = existing.currency
+        ? String(existing.currency).toUpperCase()
+        : null;
+      if (fields.currency !== undefined) {
+        if (!/^[A-Z]{3}$/.test(fields.currency)) {
+          throw invalidInput(`Invalid currency code: ${fields.currency}`);
+        }
+        const nextCurrency = fields.currency;
+        if (paidSoFar > 0 && nextCurrency !== invoiceCurrency) {
+          throw invalidInput(
+            `Invoice currency cannot change after payments have been recorded`,
+            { invoicesId, currency: fields.currency },
+          );
+        }
+        if (paidSoFar === 0) {
+          const recorded = await payments.recordedCurrencies(
+            clubId,
+            invoicesId,
+          );
+          const foreign = recorded.filter((c) => c !== nextCurrency);
+          if (foreign.length > 0) {
+            throw invalidInput(
+              `Recorded payments use currency ${foreign.join(", ")}; reconcile them before changing the invoice currency`,
+              { invoicesId, currency: fields.currency, recorded },
+            );
+          }
+        }
+      } else if (invoiceCurrency) {
+        const recorded = await payments.recordedCurrencies(
+          clubId,
+          invoicesId,
+        );
+        const foreign = recorded.filter((c) => c !== invoiceCurrency);
+        if (foreign.length > 0) {
+          throw invalidInput(
+            `Recorded payments use currency ${foreign.join(", ")}; reconcile them before updating this invoice`,
+            { invoicesId, recorded },
+          );
+        }
+      }
 
       const row = await repo.update(clubId, invoicesId, {
         supplierId: fields.supplierId,

@@ -4,6 +4,7 @@ import {
   PurchaseRequestsRepository,
   toPurchaseRequests,
 } from "../repositories/purchase-requests.repository.ts";
+import { BudgetsRepository } from "../repositories/budgets.repository.ts";
 import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
 import {
   purchaseRequestsNotFound,
@@ -35,6 +36,7 @@ export interface CreatePurchaseRequestsInput {
   amount: number;
   requesterId?: string;
   budgetId?: string;
+  currency?: string;
 }
 
 export interface UpdatePurchaseRequestsInput {
@@ -42,6 +44,7 @@ export interface UpdatePurchaseRequestsInput {
   amount?: number;
   requesterId?: string;
   budgetId?: string;
+  currency?: string;
   status?: string;
 }
 
@@ -87,12 +90,19 @@ export class PurchaseRequestsService {
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new PurchaseRequestsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
+      const currency = await this.resolveCurrency(
+        tx,
+        clubId,
+        input.budgetId,
+        input.currency,
+      );
       const row = await repo.create({
         clubId,
         title: input.title,
         amount: input.amount,
         requesterId: input.requesterId,
         budgetId: input.budgetId,
+        currency: currency ?? undefined,
       });
 
       await outbox.append(
@@ -156,11 +166,30 @@ export class PurchaseRequestsService {
       const repo = new PurchaseRequestsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
 
+      // Re-validate the currency whenever the budget link or the
+      // currency itself changes: a request must always resolve to a
+      // currency, either explicitly or through its budget.
+      let currency: string | undefined;
+      if (fields.currency !== undefined || fields.budgetId !== undefined) {
+        const nextBudgetId =
+          fields.budgetId !== undefined ? fields.budgetId : existing.budget_id;
+        const nextCurrency =
+          fields.currency !== undefined ? fields.currency : existing.currency;
+        currency =
+          (await this.resolveCurrency(
+            tx,
+            clubId,
+            nextBudgetId ?? undefined,
+            nextCurrency ?? undefined,
+          )) ?? undefined;
+      }
+
       const row = await repo.update(clubId, purchase_requestsId, {
         title: fields.title,
         amount: fields.amount,
         requesterId: fields.requesterId,
         budgetId: fields.budgetId,
+        currency,
         status: fields.status,
       });
       if (!row) {
@@ -201,6 +230,57 @@ export class PurchaseRequestsService {
 
     return toPurchaseRequests(updated);
   }
+
+  /**
+   * Resolve the currency a purchase request is denominated in. A
+   * request linked to a budget inherits (and must not contradict)
+   * the budget's currency; an unlinked request must carry an
+   * explicit currency so its amount can never be summed into an
+   * unknown-currency bucket.
+   */
+  private async resolveCurrency(
+    db: SqlClient,
+    clubId: string,
+    budgetId: string | undefined,
+    currency: string | undefined,
+  ): Promise<string | null> {
+    let code = currency?.trim() || null;
+    if (code !== null && !/^[A-Z]{3}$/.test(code)) {
+      throw invalidInput(
+        "Purchase request currency must be a three-letter uppercase ISO code (e.g. GBP)",
+        { currency },
+      );
+    }
+
+    if (budgetId) {
+      const budget = await new BudgetsRepository(db).findById(clubId, budgetId);
+      if (!budget) {
+        throw invalidInput(`Unknown budget: ${budgetId}`, { budgetId });
+      }
+      const budgetCurrency = budget.currency
+        ? String(budget.currency).trim().toUpperCase()
+        : null;
+      if (
+        code !== null &&
+        budgetCurrency !== null &&
+        code !== budgetCurrency
+      ) {
+        throw invalidInput(
+          `Purchase request currency ${code} does not match budget currency ${budgetCurrency}`,
+          { budgetId, currency: code, budgetCurrency },
+        );
+      }
+      code = code ?? budgetCurrency;
+    }
+
+    if (code === null) {
+      throw invalidInput(
+        "Purchase request requires an explicit currency or a linked budget",
+      );
+    }
+    return code;
+  }
+
   /** approve -> approved */
   async approve(
     clubId: string,

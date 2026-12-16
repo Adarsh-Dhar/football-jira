@@ -35,7 +35,7 @@ export interface CreateBudgetsInput {
   name: string;
   fiscalYear: string;
   amount: number;
-  currency?: string;
+  currency: string;
 }
 
 export interface UpdateBudgetsInput {
@@ -100,6 +100,14 @@ export class BudgetsService {
     input: CreateBudgetsInput,
     correlationId?: string,
   ) {
+    const currency = (input.currency ?? "").trim();
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      throw invalidInput(
+        "Budget currency is required and must be a three-letter uppercase ISO code (e.g. GBP)",
+        { currency: input.currency ?? null },
+      );
+    }
+
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new BudgetsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -109,7 +117,7 @@ export class BudgetsService {
         name: input.name,
         fiscalYear: input.fiscalYear,
         amount: input.amount,
-        currency: input.currency,
+        currency,
       });
 
       await outbox.append(
@@ -126,10 +134,10 @@ export class BudgetsService {
       await requestDomainApproval(tx, {
         clubId,
         title: `Budget: ${input.name} (${input.fiscalYear})`,
-        description: `Amount: ${input.amount} ${input.currency ?? ""}`.trim(),
+        description: `Amount: ${input.amount} ${currency}`,
         payload: {
           amount: input.amount,
-          currency: input.currency ?? null,
+          currency,
           fiscalYear: input.fiscalYear,
         },
         sourceModule: "finance",
@@ -172,6 +180,9 @@ export class BudgetsService {
       }
     }
 
+    if (fields.currency !== undefined && !/^[A-Z]{3}$/.test(fields.currency)) {
+      throw invalidInput(`Invalid currency code: ${fields.currency}`);
+    }
 
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new BudgetsRepository(tx);

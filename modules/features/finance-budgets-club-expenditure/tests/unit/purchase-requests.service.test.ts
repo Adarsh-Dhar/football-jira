@@ -36,6 +36,7 @@ describe("PurchaseRequestsService", () => {
     const record = await service.create(CLUB, "user-1", {
       title: "test-title",
       amount: 1,
+      currency: "GBP",
     });
 
     assert.equal(record.clubId, CLUB);
@@ -44,6 +45,20 @@ describe("PurchaseRequestsService", () => {
     const events = db.outboxEvents();
     assert.equal(events.length, 1);
     assert.equal(events[0]!.event_type, "fin.purchase_requests.created");
+  });
+
+  it("rejects an unlinked request without a currency", async () => {
+    const db = new FakeSqlClient();
+    const service = new PurchaseRequestsService(db);
+
+    await assert.rejects(
+      () =>
+        service.create(CLUB, "user-1", {
+          title: "no-currency",
+          amount: 1,
+        }),
+      /explicit currency or a linked budget/i,
+    );
   });
 
   it("lists records scoped to the club", async () => {

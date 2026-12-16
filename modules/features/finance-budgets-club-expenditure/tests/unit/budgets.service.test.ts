@@ -38,6 +38,7 @@ describe("BudgetsService", () => {
       name: "test-name",
       fiscalYear: "test-fiscalYear",
       amount: 1,
+      currency: "GBP",
     });
 
     assert.equal(record.clubId, CLUB);
@@ -46,6 +47,22 @@ describe("BudgetsService", () => {
     const events = db.outboxEvents();
     assert.equal(events.length, 1);
     assert.equal(events[0]!.event_type, "fin.budgets.created");
+  });
+
+  it("rejects creation without a currency", async () => {
+    const db = new FakeSqlClient();
+    const service = new BudgetsService(db);
+
+    await assert.rejects(
+      () =>
+        service.create(CLUB, "user-1", {
+          name: "no-currency",
+          fiscalYear: "2026",
+          amount: 1,
+          currency: "",
+        }),
+      /currency is required/i,
+    );
   });
 
   it("lists records scoped to the club", async () => {
