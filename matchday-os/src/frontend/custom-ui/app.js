@@ -51,6 +51,10 @@ async function api(path, { method = "GET", body } = {}) {
   if (state.clubId) headers["x-club-id"] = state.clubId;
   if (method === "POST") headers["Idempotency-Key"] = idempotencyKey();
 
+  // invokeRemote JSON.stringifies `body` platform-side before
+  // forwarding it, so pass the plain object. Pre-serializing here
+  // double-encodes the payload and the backend's strict JSON parser
+  // rejects it as a malformed request body.
   const response = await invokeRemote({
     path,
     method,

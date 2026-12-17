@@ -19,7 +19,11 @@
     "db:check": "tsx --env-file-if-exists=.env db/migrate.ts check",
     "db:rls": "tsx --env-file-if-exists=.env db/migrate.ts rls",
     "db:seed": "tsx --env-file-if-exists=.env db/migrate.ts seed",
-    "db:reset": "tsx --env-file-if-exists=.env db/migrate.ts reset --yes"
+    "db:reset": "tsx --env-file-if-exists=.env db/migrate.ts reset --yes",
+    "demo:seed": "tsx --env-file-if-exists=.env db/demo/cli.ts seed",
+    "demo:verify": "tsx --env-file-if-exists=.env db/demo/cli.ts verify",
+    "demo:reset": "tsx --env-file-if-exists=.env db/demo/cli.ts reset",
+    "demo:player360": "tsx --env-file-if-exists=.env db/demo/player360.ts"
   },
   "keywords": [],
   "author": "",

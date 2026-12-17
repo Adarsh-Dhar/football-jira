@@ -49,6 +49,18 @@ const softPanelStyles = xcss({
   padding: "space.200",
 });
 
+// UI Kit Box has no `style` prop - widths must go through xcss.
+// width/flexGrow/minWidth accept raw CSS values; shouldWrap stays
+// off so the content pane never drops below the sidebar.
+const sidebarPaneStyles = xcss({
+  width: "15rem",
+});
+
+const contentPaneStyles = xcss({
+  flexGrow: 1,
+  minWidth: "32rem",
+});
+
 /**
  * PageRouter owns which dedicated screen is visible. It receives the
  * shell's shared state (dashboard payload, active club roles, club
@@ -59,11 +71,11 @@ export default function PageRouter({ activePageId, onSelectPage, roles = [], das
   const PageComponent = PAGE_COMPONENTS[activePageId];
 
   return (
-    <Inline shouldWrap space="space.200" alignBlock="start">
-      <Box style={{ minWidth: 200, maxWidth: 260 }}>
+    <Inline space="space.200" alignBlock="start" grow="fill">
+      <Box xcss={sidebarPaneStyles}>
         <Sidebar activePageId={activePageId} onSelect={onSelectPage} roles={roles} />
       </Box>
-      <Box style={{ flex: 1, minWidth: 320 }}>
+      <Box xcss={contentPaneStyles}>
         {pageAllowed && PageComponent ? (
           <PageComponent
             dashboard={dashboard}

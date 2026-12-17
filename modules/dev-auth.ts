@@ -61,12 +61,26 @@ const devAuthAllowed =
   process.env.NODE_ENV !== "production" &&
   process.env.ALLOW_DEV_AUTH === "true";
 
+// Server-to-server token used only by the in-process MCP endpoint
+// (modules/mcp/server.ts) to call module routes over loopback. It is
+// never accepted from the public internet: the /mcp route itself is
+// gated by MCP_ACCESS_TOKEN, and this verifier path is disabled in
+// production regardless.
+const mcpInternalToken =
+  process.env.NODE_ENV !== "production"
+    ? process.env.MCP_INTERNAL_TOKEN
+    : undefined;
+
 for (const module of mods) {
   module.configureAuthentication({
     async verify(token: string) {
       // Local curl authentication is opt-in.
       // Never enable it on a publicly exposed server.
       if (devAuthAllowed && token === DEV_TOKEN) {
+        return { ...developmentPrincipal };
+      }
+
+      if (mcpInternalToken && token === mcpInternalToken) {
         return { ...developmentPrincipal };
       }
 

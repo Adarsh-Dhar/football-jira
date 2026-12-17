@@ -1,29 +1,9 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Heading,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  Textfield,
-  TextArea,
-} from "@forge/react";
+import { Box, Button, Heading, Inline, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const SESSIONS_PATH = "/modules/coaching-training-management/sessions";
 const PLANS_PATH = "/modules/coaching-training-management/session-plans";
@@ -238,8 +218,8 @@ export default function SessionBuilder({ roles = [] }) {
       <Field label="Training session">
         <Select
           options={[{ label: "Select a session…", value: "" }, ...sessionOptions]}
-          value={sessionId}
-          onChange={(e) => onSessionChange(e.target.value)}
+          value={optionValue([{ label: "Select a session…", value: "" }, ...sessionOptions], sessionId)}
+          onChange={(e) => onSessionChange((e?.value ?? ""))}
         />
       </Field>
 
@@ -257,7 +237,7 @@ export default function SessionBuilder({ roles = [] }) {
           <Field label="Session objectives">
             <TextArea
               value={objectives}
-              onChange={(e) => setObjectives(e.target.value)}
+              onChange={(e) => setObjectives(e)}
             />
           </Field>
 
@@ -312,40 +292,43 @@ export default function SessionBuilder({ roles = [] }) {
                             </Inline>
                           </Inline>
                           <Inline shouldWrap space="space.200" alignBlock="end">
-                            <Box style={{ width: 120 }}>
+                            <Box xcss={{ width: "120px" }}>
                               <Field label="Minutes">
                                 <Textfield
                                   type="number"
                                   value={String(entry.durationMinutes ?? "")}
                                   onChange={(e) =>
                                     updateEntry(index, {
-                                      durationMinutes: e.target.value,
+                                      durationMinutes: e,
                                     })
                                   }
                                 />
                               </Field>
                             </Box>
-                            <Box style={{ minWidth: 180 }}>
+                            <Box xcss={{ minWidth: "180px" }}>
                               <Field label="Player group">
                                 <Select
                                   options={[
                                     { label: "Whole squad", value: "" },
                                     ...groupOptions,
                                   ]}
-                                  value={entry.groupId}
+                                  value={optionValue([
+                                    { label: "Whole squad", value: "" },
+                                    ...groupOptions,
+                                  ], entry.groupId)}
                                   onChange={(e) =>
-                                    updateEntry(index, { groupId: e.target.value })
+                                    updateEntry(index, { groupId: (e?.value ?? "") })
                                   }
                                 />
                               </Field>
                             </Box>
-                            <Box style={{ flex: 1, minWidth: 200 }}>
+                            <Box xcss={{ flexGrow: 1, minWidth: "200px" }}>
                               <Field label="Coaching notes">
                                 <Textfield
                                   value={entry.coachingNotes || ""}
                                   onChange={(e) =>
                                     updateEntry(index, {
-                                      coachingNotes: e.target.value,
+                                      coachingNotes: e,
                                     })
                                   }
                                 />
@@ -360,12 +343,12 @@ export default function SessionBuilder({ roles = [] }) {
               )}
 
               <Inline space="space.150" alignBlock="end">
-                <Box style={{ minWidth: 220 }}>
+                <Box xcss={{ minWidth: "220px" }}>
                   <Field label="Add drill from library">
                     <Select
                       options={[{ label: "Select a drill…", value: "" }, ...drillOptions]}
-                      value={selectedDrillId}
-                      onChange={(e) => setSelectedDrillId(e.target.value)}
+                      value={optionValue([{ label: "Select a drill…", value: "" }, ...drillOptions], selectedDrillId)}
+                      onChange={(e) => setSelectedDrillId((e?.value ?? ""))}
                     />
                   </Field>
                 </Box>

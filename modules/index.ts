@@ -39,6 +39,12 @@ import {
   pgConfigFromEnv,
 } from "./shared/database/index.ts";
 import forgeIdentityRoutes from "./forge/club-identity-routes.ts";
+import {
+  createMcpRouter,
+  mcpAuth,
+  mcpPost,
+} from "./mcp/server.ts";
+import { createDemoRouter } from "./db/demo/router.ts";
 import { createSharedOperationsRouter } from "./shared/operations/router.ts";
 import {
   authenticate as sharedAuthenticate,
@@ -325,6 +331,19 @@ app.get("/health", async (_req, res) => {
     .json({ status: ok ? "ok" : "unavailable", database: ok ? "up" : "down" });
 });
 
+// Bare-domain fallbacks so MCP clients that drop the /mcp path or
+// query string still connect: GET / returns service info as JSON
+// (never a text 404) and POST / speaks the same MCP JSON-RPC
+// protocol, gated by the same MCP_ACCESS_TOKEN check.
+app.get("/", (_req, res) => {
+  res.json({
+    service: "matchday-os",
+    mcp: "/mcp",
+    health: "/health",
+  });
+});
+app.post("/", mcpAuth, mcpPost);
+
 // Forge identity endpoints: bootstrap, self-service club linking
 // and admin club rename. All require a verified Forge Invocation
 // Token; club provisioning identity always comes from the token.
@@ -338,8 +357,11 @@ if (database) {
   app.use(
     "/shared",
     createSharedOperationsRouter({
-      authenticate: sharedAuthenticate,
-      requireClubContext: sharedRequireClubContext,
+      // authenticate/requireClubContext are factories - they must be
+      // invoked once here, not passed bare (a bare factory never calls
+      // next() and every request hangs).
+      authenticate: sharedAuthenticate(),
+      requireClubContext: sharedRequireClubContext(),
       requirePermission: sharedRequirePermission,
       dbFactory: () => database.factory(),
       // Shared documents reuse the academy object-storage driver:
@@ -425,8 +447,43 @@ app.use("/modules/team-culture-social-activities-team-bonding", teamCultureSocia
 app.use("/modules/travel-accommodation-relocation", travelAccommodationRelocation);
 app.use("/modules/travel-logistics-management", travelLogisticsManagement);
 
+// Demo Club Setup: development-only endpoints backing the
+// "Populate Demo Club" admin action. Never mounted in production;
+// set DEMO_SEED_ENABLED=false to disable explicitly. Admin-only via
+// the "*" permission requirement inside the router.
+if (
+  process.env.NODE_ENV !== "production" &&
+  process.env.DEMO_SEED_ENABLED !== "false"
+) {
+  app.use(
+    "/demo",
+    createDemoRouter({
+      authenticate: sharedAuthenticate(),
+      requireClubContext: sharedRequireClubContext(),
+      requirePermission: sharedRequirePermission,
+    }),
+  );
+}
+
+// MCP endpoint (streamable HTTP) exposing read-only club data as
+// tools for MCP clients such as the Claude connector. Mounted in
+// every environment but the router itself refuses requests in
+// production and requires MCP_ACCESS_TOKEN when configured.
+app.use("/mcp", createMcpRouter());
+
 // Central error handler - module errors should be normalised before this point.
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  // body-parser rejects malformed JSON before module routers run, so
+  // their entity.parse.failed mapping never sees these errors.
+  if (
+    err instanceof Error &&
+    "type" in err &&
+    (err as { type?: string }).type === "entity.parse.failed"
+  ) {
+    res.status(400).json({ error: "Malformed request body", code: "bad_request" });
+    return;
+  }
+
   console.error(err);
   res.status(500).json({ error: "Internal server error" });
 });

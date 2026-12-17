@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Button, Inline, Stack, Text, TextArea, Textfield } from "@forge/react";
+import { Button, Inline, Pressable, Stack, Text, TextArea, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import { Panel, safeText, useApiList } from "../shared/ui";
@@ -70,20 +70,17 @@ export default function AutomationRuleEditor() {
       <Stack space="space.200">
         <Stack space="space.100">
           {rules.items.slice(0, 10).map((r) => (
-            <Inline
-              key={r.id}
-              space="space.100"
-              alignBlock="center"
-              onClick={() => selectRule(r.id)}
-            >
-              <Text size="small" weight={selectedId === r.id ? "semibold" : "regular"}>
-                {safeText(r.title, 100)}
-              </Text>
-              <Text size="small" color="color.text.subtle">
-                {safeText(r.triggerEvent || "", 60)}
-              </Text>
-              {r.status ? <StatusBadge status={r.status} /> : null}
-            </Inline>
+            <Pressable key={r.id} onClick={() => selectRule(r.id)}>
+              <Inline space="space.100" alignBlock="center">
+                <Text size="small" weight={selectedId === r.id ? "semibold" : "regular"}>
+                  {safeText(r.title, 100)}
+                </Text>
+                <Text size="small" color="color.text.subtle">
+                  {safeText(r.triggerEvent || "", 60)}
+                </Text>
+                {r.status ? <StatusBadge status={r.status} /> : null}
+              </Inline>
+            </Pressable>
           ))}
           {rules.items.length === 0 ? (
             <Text size="small" color="color.text.subtle">
@@ -103,7 +100,7 @@ export default function AutomationRuleEditor() {
               label="Definition (JSON)"
               value={definition}
               onChange={(e) => {
-                setDefinition(e.target.value);
+                setDefinition(e);
                 setDirty(true);
               }}
               placeholder='{"conditions":{},"action":{"type":"send_notification","params":{}}}'

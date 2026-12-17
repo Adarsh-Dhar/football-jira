@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { extractCollection } from "../api";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invokeRemote } from "@forge/bridge";
+import { apiRequest, extractCollection } from "../api";
 
 describe("extractCollection", () => {
   it("handles a bare array", () => {
@@ -23,5 +24,27 @@ describe("extractCollection", () => {
     expect(extractCollection(null).items).toEqual([]);
     expect(extractCollection({}).items).toEqual([]);
     expect(extractCollection("x").items).toEqual([]);
+  });
+});
+
+describe("apiRequest", () => {
+  beforeEach(() => {
+    vi.mocked(invokeRemote).mockClear();
+  });
+
+  it("passes object bodies through for Forge Remote to serialize", async () => {
+    const payload = { matchweekId: "mw-1", department: "medical", status: "signed" };
+
+    await apiRequest("/modules/fixture-matchweek-manager/matchweek-signoffs", {
+      method: "PUT",
+      body: payload,
+    });
+
+    // invokeRemote JSON.stringifies `body` platform-side; passing a
+    // pre-serialized string would double-encode it and the backend
+    // would reject the body as malformed.
+    expect(invokeRemote).toHaveBeenCalledWith(
+      expect.objectContaining({ body: payload }),
+    );
   });
 });

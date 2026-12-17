@@ -1,5 +1,5 @@
 import React from "react";
-import { Inline, Stack, Text } from "@forge/react";
+import { Box, Inline, Stack, Text } from "@forge/react";
 
 import { Panel, safeText, useApiList } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
@@ -46,13 +46,13 @@ export default function CampaignWorkspace() {
         </Inline>
         {[...active, ...upcoming].slice(0, 6).map((campaign) => (
           <Inline key={campaign.id} space="space.200" alignBlock="center">
-            <Stack space="space.025" style={{ flex: 1 }}>
+            <Box xcss={{ flexGrow: 1 }}><Stack space="space.025">
               <Text size="small">{safeText(campaign.title, 100)}</Text>
               <Text size="small" color="color.text.subtle">
                 {safeText(String(campaign.startsOn || "").slice(0, 10), 20)} →{" "}
                 {safeText(String(campaign.endsOn || "").slice(0, 10), 20)}
               </Text>
-            </Stack>
+            </Stack></Box>
             {campaign.status ? <StatusBadge status={campaign.status} /> : null}
           </Inline>
         ))}

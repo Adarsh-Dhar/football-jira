@@ -1,16 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Heading,
-  Inline,
-  SectionMessage,
-  Stack,
-  Text,
-  TextArea,
-  Textfield,
-  xcss,
-} from "@forge/react";
+import { Box, Button, Heading, Inline, SectionMessage, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 
 import { apiRequest, extractCollection, toQueryString } from "../../api";
 import { WORKSPACE_MODULES } from "../../feature-catalog";
@@ -224,7 +213,7 @@ export default function ResourceSection({
         <Textfield
           placeholder="Filter loaded records"
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => setSearch(event)}
         />
 
         {error ? <SectionMessage appearance="warning">{error}</SectionMessage> : null}
@@ -386,7 +375,7 @@ function GenericCreatePanel({ resource, resourceLabel, onClose, onCreated }) {
         </Text>
         <TextArea
           value={payload}
-          onChange={(event) => setPayload(event.target.value)}
+          onChange={(event) => setPayload(event)}
           resize="vertical"
         />
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
@@ -459,7 +448,7 @@ function GenericEditPanel({ resource, resourceLabel, record, onClose, onUpdated 
         </Text>
         <TextArea
           value={payload}
-          onChange={(event) => setPayload(event.target.value)}
+          onChange={(event) => setPayload(event)}
           resize="vertical"
         />
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}

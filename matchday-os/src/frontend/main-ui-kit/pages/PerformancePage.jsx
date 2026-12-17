@@ -1,13 +1,5 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Heading,
-  Inline,
-  Stack,
-  Text,
-  xcss,
-} from "@forge/react";
+import { Box, Button, Heading, Inline, Stack, Text, xcss } from "@forge/react";
 
 import DepartmentPage from "../components/domain/DepartmentPage";
 import PerformanceWorkspace from "../components/performance/PerformanceWorkspace";

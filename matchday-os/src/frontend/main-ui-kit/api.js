@@ -47,6 +47,11 @@ export async function apiRequest(path, options = {}) {
       idempotencyKey || createIdempotencyKey();
   }
 
+  // Forge Remote JSON.stringifies `body` itself before forwarding
+  // it to the remote backend, so callers must pass the plain object.
+  // Pre-serializing here would double-encode the payload: the
+  // backend's express.json (strict mode) rejects a top-level JSON
+  // string and answers "Malformed request body".
   const response = await invokeRemote({
     path,
     method,

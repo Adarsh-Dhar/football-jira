@@ -1,27 +1,9 @@
-import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Heading,
-  Inline,
-  ProgressBar,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-} from "@forge/react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Box, Button, Heading, Inline, ProgressBar, SectionMessage, Select, Stack, Text } from "@forge/react";
 
 import { apiRequest, toQueryString } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const FIXTURES_PATH = "/modules/fixture-matchweek-manager/fixtures";
 const SQUADS_PATH = "/modules/fixture-matchweek-manager/matchday-squads";
@@ -51,17 +33,43 @@ export default function MatchweekWorkspace({ roles = [] }) {
   const fixtures = useApiList(FIXTURES_PATH, { pageSize: 100 });
   const matchweeks = useApiList(MATCHWEEKS_PATH, { pageSize: 100 });
   const [fixtureId, setFixtureId] = useState("");
+  const autoSelected = useRef(false);
 
-  const fixtureOptions = useMemo(
-    () =>
-      fixtures.items
-        .filter((f) => ["scheduled", "postponed"].includes(f.status))
-        .map((f) => ({
-          label: `${safeText(f.opponent, 40)} · ${formatDate(f.kickoffAt)}`,
-          value: f.id,
-        })),
-    [fixtures.items],
-  );
+  // This is a match-PREPARATION view: upcoming fixtures come first
+  // (soonest kickoff first) and fixtures whose kickoff has already
+  // passed but were never marked played/postponed sink to the bottom
+  // so they don't mask the next game.
+  const fixtureOptions = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const kickoffDay = (f) => String(f.kickoffAt ?? "").slice(0, 10);
+    const decorate = fixtures.items
+      .filter((f) => ["scheduled", "postponed"].includes(f.status))
+      .map((f) => ({
+        fixture: f,
+        label: `${safeText(f.opponent, 40)} · ${formatDate(f.kickoffAt)}`,
+        value: f.id,
+      }));
+    const upcoming = decorate
+      .filter((o) => kickoffDay(o.fixture) >= today)
+      .sort((a, b) =>
+        String(a.fixture.kickoffAt).localeCompare(String(b.fixture.kickoffAt)),
+      );
+    const past = decorate
+      .filter((o) => kickoffDay(o.fixture) < today)
+      .sort((a, b) =>
+        String(b.fixture.kickoffAt).localeCompare(String(a.fixture.kickoffAt)),
+      );
+    return [...upcoming, ...past].map(({ label, value }) => ({ label, value }));
+  }, [fixtures.items]);
+
+  // Default to the soonest upcoming fixture once the list loads so
+  // the readiness dashboard is useful without manual selection. A
+  // ref guards against re-selecting after the user clears the field.
+  useEffect(() => {
+    if (autoSelected.current || fixtureId || !fixtureOptions.length) return;
+    autoSelected.current = true;
+    setFixtureId(fixtureOptions[0].value);
+  }, [fixtureOptions, fixtureId]);
 
   const fixture = fixtures.items.find((f) => f.id === fixtureId);
 
@@ -93,8 +101,8 @@ export default function MatchweekWorkspace({ roles = [] }) {
         <Field label="Fixture">
           <Select
             options={[{ label: "Select a fixture…", value: "" }, ...fixtureOptions]}
-            value={fixtureId}
-            onChange={(e) => setFixtureId(e.target.value)}
+            value={optionValue([{ label: "Select a fixture…", value: "" }, ...fixtureOptions], fixtureId)}
+            onChange={(e) => setFixtureId((e?.value ?? ""))}
           />
         </Field>
         <LoadingOrError loading={fixtures.loading} error={fixtures.error} />
@@ -195,19 +203,19 @@ function SquadReadiness({ fixtureId }) {
         </Inline>
         <ProgressBar progress={stats.pct} />
         <Inline shouldWrap space="space.200" alignBlock="start">
-          <Box xcss={softPanelStyles} style={{ flex: 1, minWidth: 140 }}>
+          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
             <Text size="small" color="color.text.subtle">Pending approval</Text>
             <Heading as="h4">{stats.pending}</Heading>
           </Box>
-          <Box xcss={softPanelStyles} style={{ flex: 1, minWidth: 140 }}>
+          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
             <Text size="small" color="color.text.subtle">Provisional (unverified)</Text>
             <Heading as="h4">{stats.provisional}</Heading>
           </Box>
-          <Box xcss={softPanelStyles} style={{ flex: 1, minWidth: 140 }}>
+          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
             <Text size="small" color="color.text.subtle">Cannot finalise</Text>
             <Heading as="h4">{stats.unverified}</Heading>
           </Box>
-          <Box xcss={softPanelStyles} style={{ flex: 1, minWidth: 140 }}>
+          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
             <Text size="small" color="color.text.subtle">Rejected</Text>
             <Heading as="h4">{stats.rejected}</Heading>
           </Box>
@@ -259,11 +267,11 @@ function DepartmentSignoffs({ matchweekId }) {
     try {
       await apiRequest(SIGNOFFS_PATH, {
         method: "PUT",
-        body: JSON.stringify({
+        body: {
           matchweekId,
           department,
           status,
-        }),
+        },
       });
       await signoffs.reload();
     } catch (err) {
@@ -342,7 +350,7 @@ function DepartmentSignoffs({ matchweekId }) {
                       </Button>
                     </Inline>
                   </Inline>
-                  {row?.decidedAt ? (
+                  {row?.decidedAt && status !== "pending" ? (
                     <Text size="small" color="color.text.subtle">
                       {status === "signed" ? "Signed" : "Declined"}{" "}
                       {formatDate(row.decidedAt)}

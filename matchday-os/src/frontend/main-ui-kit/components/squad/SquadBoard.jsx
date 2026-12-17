@@ -1,23 +1,9 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  Select,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, Pressable, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  LoadingOrError,
-  Panel,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {LoadingOrError, Panel, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const PLAYERS_PATH = "/modules/squad-player-coordination/players";
 const AVAILABILITY_PATH = "/modules/squad-player-coordination/availability";
@@ -240,11 +226,11 @@ export default function SquadBoard({ onOpenPlayer }) {
         subtitle="Players grouped by position with per-position depth order. 'Unknown' means no availability check has run - those players are not confirmed available. Click a player for their full profile."
       >
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ flex: 1, minWidth: 220 }}>
+          <Box xcss={{ flexGrow: 1, minWidth: "220px" }}>
             <Textfield
               placeholder="Search players…"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => setSearch(e)}
             />
           </Box>
           <Select
@@ -255,8 +241,14 @@ export default function SquadBoard({ onOpenPlayer }) {
               { label: "Unavailable", value: "unavailable" },
               { label: "Unknown (unchecked)", value: "unknown" },
             ]}
-            value={availabilityFilter}
-            onChange={(e) => setAvailabilityFilter(e.target.value)}
+            value={optionValue([
+              { label: "All availability", value: "all" },
+              { label: "Available", value: "available" },
+              { label: "Restricted", value: "restricted" },
+              { label: "Unavailable", value: "unavailable" },
+              { label: "Unknown (unchecked)", value: "unknown" },
+            ], availabilityFilter)}
+            onChange={(e) => setAvailabilityFilter((e?.value ?? ""))}
           />
         </Inline>
         <LoadingOrError loading={players.loading} error={players.error} />
@@ -276,49 +268,43 @@ export default function SquadBoard({ onOpenPlayer }) {
                 return (
                   <Box
                     key={player.id}
-                    xcss={softPanelStyles}
-                    style={{ minWidth: 180, cursor: "pointer" }}
+                    xcss={{ ...softPanelStyles, minWidth: "180px" }}
                   >
-                    <Stack
-                      space="space.050"
-                      onClick={() => onOpenPlayer?.(player.id)}
-                    >
-                      <Inline space="space.100" alignBlock="center">
-                        <Text weight="semibold">
-                          {player.squadNumber ? `#${player.squadNumber} ` : ""}
-                          {safeText(player.fullName, 32)}
-                        </Text>
-                      </Inline>
-                      <Text size="small" color="color.text.subtle">
-                        {safeText(player.position) || group.label} · depth {depth}
-                      </Text>
-                      <Inline space="space.100" alignBlock="center">
-                        {signal ? (
-                          <StatusBadge status={signal.status} />
-                        ) : (
-                          <StatusBadge status="unknown" />
-                        )}
-                        <StatusBadge status={player.status} />
-                      </Inline>
+                    <Stack space="space.050">
+                      <Pressable onClick={() => onOpenPlayer?.(player.id)}>
+                        <Stack space="space.050">
+                          <Inline space="space.100" alignBlock="center">
+                            <Text weight="semibold">
+                              {player.squadNumber ? `#${player.squadNumber} ` : ""}
+                              {safeText(player.fullName, 32)}
+                            </Text>
+                          </Inline>
+                          <Text size="small" color="color.text.subtle">
+                            {safeText(player.position) || group.label} · depth {depth}
+                          </Text>
+                          <Inline space="space.100" alignBlock="center">
+                            {signal ? (
+                              <StatusBadge status={signal.status} />
+                            ) : (
+                              <StatusBadge status="unknown" />
+                            )}
+                            <StatusBadge status={player.status} />
+                          </Inline>
+                        </Stack>
+                      </Pressable>
                       {canMove ? (
                         <Inline space="space.050" alignBlock="center">
                           <Button
                             appearance="subtle"
                             isDisabled={index === 0}
-                            onClick={(e) => {
-                              e.stopPropagation?.();
-                              movePlayer(group.key, player.id, -1);
-                            }}
+                            onClick={() => movePlayer(group.key, player.id, -1)}
                           >
                             Move up
                           </Button>
                           <Button
                             appearance="subtle"
                             isDisabled={index === list.length - 1}
-                            onClick={(e) => {
-                              e.stopPropagation?.();
-                              movePlayer(group.key, player.id, 1);
-                            }}
+                            onClick={() => movePlayer(group.key, player.id, 1)}
                           >
                             Move down
                           </Button>

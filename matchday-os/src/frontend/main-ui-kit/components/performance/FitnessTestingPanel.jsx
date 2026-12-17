@@ -1,27 +1,9 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const TESTS_PATH = "/modules/player-performance-sports-science/fitness-tests";
 const RESULTS_PATH =
@@ -146,20 +128,20 @@ export default function FitnessTestingPanel() {
           error={tests.error || players.error}
         />
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ minWidth: 220 }}>
+          <Box xcss={{ minWidth: "220px" }}>
             <Field label="Test name">
               <Textfield
                 value={testName}
-                onChange={(e) => setTestName(e.target.value)}
+                onChange={(e) => setTestName(e)}
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 150 }}>
+          <Box xcss={{ minWidth: "150px" }}>
             <Field label="Scheduled on">
               <Textfield
                 type="date"
                 value={scheduledOn}
-                onChange={(e) => setScheduledOn(e.target.value)}
+                onChange={(e) => setScheduledOn(e)}
               />
             </Field>
           </Box>
@@ -213,36 +195,42 @@ export default function FitnessTestingPanel() {
         subtitle="Enter a measured result for a player against a test."
       >
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ minWidth: 200 }}>
+          <Box xcss={{ minWidth: "200px" }}>
             <Field label="Test">
               <Select
                 options={[
                   { label: "Select a test…", value: "" },
                   ...testOptions,
                 ]}
-                value={resultTestId}
-                onChange={(e) => setResultTestId(e.target.value)}
+                value={optionValue([
+                  { label: "Select a test…", value: "" },
+                  ...testOptions,
+                ], resultTestId)}
+                onChange={(e) => setResultTestId((e?.value ?? ""))}
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 200 }}>
+          <Box xcss={{ minWidth: "200px" }}>
             <Field label="Player">
               <Select
                 options={[
                   { label: "Select a player…", value: "" },
                   ...playerOptions,
                 ]}
-                value={resultPlayerId}
-                onChange={(e) => setResultPlayerId(e.target.value)}
+                value={optionValue([
+                  { label: "Select a player…", value: "" },
+                  ...playerOptions,
+                ], resultPlayerId)}
+                onChange={(e) => setResultPlayerId((e?.value ?? ""))}
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 140 }}>
+          <Box xcss={{ minWidth: "140px" }}>
             <Field label="Result value">
               <Textfield
                 type="number"
                 value={resultValue}
-                onChange={(e) => setResultValue(e.target.value)}
+                onChange={(e) => setResultValue(e)}
               />
             </Field>
           </Box>

@@ -31,6 +31,7 @@ import {
   resolveEligibilityCompetition,
   squadSizeLimits,
   squadSubstituteLimit,
+  isUndefinedTable,
 } from "../../../shared/eligibility/matchday-eligibility.ts";
 import type {
   MatchdayEligibilityChecker,
@@ -43,6 +44,7 @@ import {
   domainEventMeta,
   nowIso,
   paginatedResult,
+  slotAcceptsPosition,
 } from "../utils/index.ts";
 import type { FormationDefinition } from "../utils/index.ts";
 
@@ -197,6 +199,92 @@ export class MatchdaySquadService {
   }
 
   /**
+   * Recorded positions for a set of players, read from the squad
+   * module's squad_players table. The whole club roster is small
+   * enough to fetch once and filter in memory; when the table is
+   * not migrated every position stays unknown, which the slot
+   * rules treat as "outfield only".
+   */
+  private async playerPositions(
+    db: SqlClient,
+    clubId: string,
+    playerIds: readonly string[],
+  ): Promise<Map<string, string | null>> {
+    const positions = new Map<string, string | null>();
+    if (playerIds.length === 0) return positions;
+    try {
+      const result = await db.query<{ id: string; position: string | null }>(
+        `SELECT id, position FROM squad_players WHERE club_id = $1`,
+        [clubId],
+      );
+      const wanted = new Set(playerIds);
+      for (const row of result.rows) {
+        if (wanted.has(String(row.id))) {
+          positions.set(String(row.id), row.position ?? null);
+        }
+      }
+    } catch (error) {
+      if (!isUndefinedTable(error)) throw error;
+    }
+    return positions;
+  }
+
+  /**
+   * Position gate for pitch-slot writes: a player whose recorded
+   * position cannot play the slot (a striker in goal, a defender
+   * in attack, ...) is rejected before any row is touched. Slot
+   * labels come from the formation catalogue, never the client.
+   */
+  private async assertPlayerFitsSlot(
+    db: SqlClient,
+    clubId: string,
+    formation: FormationDefinition,
+    slotRole: string,
+    playerId: string,
+  ): Promise<void> {
+    const slot = formation.slots.find((s) => s.role === slotRole);
+    if (!slot) return;
+    const positions = await this.playerPositions(db, clubId, [playerId]);
+    const position = positions.get(playerId) ?? null;
+    if (!slotAcceptsPosition(slot.label, position)) {
+      throw invalidInput(
+        `Player position '${position ?? "unknown"}' cannot play the ${slot.label} slot`,
+        { playerId, slot: slotRole, position },
+      );
+    }
+  }
+
+  /**
+   * Starter-role gate for squad writes that bypass the slot
+   * endpoint (create/update): once the fixture has a team sheet, a
+   * starter's role IS a formation slot, so it must be a catalogue
+   * role and the player's position must be able to play it. Before
+   * any sheet exists the legacy free-text role is left alone -
+   * finalisation remains the authoritative check.
+   */
+  private async assertStarterRoleSlot(
+    db: SqlClient,
+    clubId: string,
+    fixtureId: string,
+    role: string,
+    playerId: string,
+  ): Promise<void> {
+    const sheet = await new TeamSheetRepository(db).findByFixtureForUpdate(
+      clubId,
+      fixtureId,
+    );
+    const formation = this.formation(sheet?.formation);
+    if (!formation) return;
+    if (!formation.roles.includes(role)) {
+      throw invalidInput(
+        `Slot '${role}' is not part of the ${formation.name} formation`,
+        { fixtureId, role },
+      );
+    }
+    await this.assertPlayerFitsSlot(db, clubId, formation, role, playerId);
+  }
+
+  /**
    * Once a team sheet is locked the matchday squad is frozen: no
    * selection may be added, moved or re-approved until the sheet is
    * explicitly unlocked by re-opening selection (a future workflow -
@@ -347,6 +435,19 @@ export class MatchdaySquadService {
         );
       }
 
+      // A starter created with a role while a team sheet exists is
+      // claiming a formation slot - apply the same slot gate as
+      // update() so a misfit cannot be written directly.
+      if (classification === "starter" && input.role) {
+        await this.assertStarterRoleSlot(
+          tx,
+          clubId,
+          input.fixtureId,
+          input.role,
+          input.playerId,
+        );
+      }
+
       const selection = await squads.create({
         clubId,
         fixtureId: input.fixtureId,
@@ -464,9 +565,21 @@ export class MatchdaySquadService {
           );
         }
       }
-      // Non-starters never hold a pitch slot.
+      // Non-starters never hold a pitch slot. When a team sheet
+      // exists a starter's role must be a catalogue slot the
+      // player's position can play - this closes the PATCH path
+      // that would otherwise write any role string onto a starter.
       const role =
         classification === "starter" ? nextRole : null;
+      if (role) {
+        await this.assertStarterRoleSlot(
+          tx,
+          clubId,
+          existing.fixture_id,
+          role,
+          existing.player_id,
+        );
+      }
 
       // Moving a player INTO the matchday squad (classification
       // 'starter' or 'substitute') re-opens selection, so it must
@@ -579,6 +692,23 @@ export class MatchdaySquadService {
           });
         }
         eligibilitySnapshot = result;
+      }
+
+      // A starter holding a pitch slot may only be approved when
+      // the position can actually play it - approval is a final
+      // selection step, so a misfit (e.g. a striker in goal) is
+      // blocked here, not just at team-sheet finalisation.
+      if (
+        matchdaySquadClassification(existing) === "starter" &&
+        existing.role
+      ) {
+        await this.assertStarterRoleSlot(
+          tx,
+          clubId,
+          existing.fixture_id,
+          existing.role,
+          existing.player_id,
+        );
       }
 
       const updated = await squads.update(clubId, selectionId, {
@@ -857,6 +987,41 @@ export class MatchdaySquadService {
         };
       }
 
+      // Approval gate: only an approved selection may take a pitch
+      // slot. Pending rows must be approved in the squad pool
+      // first; rejected/excluded rows never reach this point with
+      // a usable classification but are blocked here regardless.
+      if (
+        target &&
+        target.approval_status !== "approved" &&
+        !(target.role === slot &&
+          matchdaySquadClassification(target) === "starter")
+      ) {
+        throw invalidInput(
+          "Player must be approved before being assigned to a team-sheet slot",
+          {
+            fixtureId: input.fixtureId,
+            squadRowId: target.id,
+            approvalStatus: target.approval_status,
+          },
+        );
+      }
+
+      // Position gate: whoever is about to take the slot (existing
+      // squad row or a player resolved by id) must be able to play
+      // it. This runs before eligibility so a misfit is reported as
+      // a position problem, not an eligibility one.
+      const assigningPlayerId = target?.player_id ?? input.playerId;
+      if (assigningPlayerId && formation) {
+        await this.assertPlayerFitsSlot(
+          tx,
+          clubId,
+          formation,
+          slot,
+          assigningPlayerId,
+        );
+      }
+
       if (input.playerId && !target) {
         // Player has no squad row for this fixture yet: create one
         // directly as the slot's starter (eligibility is checked
@@ -1111,6 +1276,43 @@ export class MatchdaySquadService {
             missing: missingRoles,
             filled: roleList.length,
             required: requiredRoles.length,
+          },
+        );
+      }
+
+      // Position compatibility: every starter must be able to play
+      // the slot they hold. This is the last line of defence for
+      // sheets assembled before the slot endpoint enforced it (or
+      // written through paths that bypass it).
+      const labelByRole = new Map(
+        formation.slots.map((s) => [s.role, s.label]),
+      );
+      const starterPositions = await this.playerPositions(
+        tx,
+        clubId,
+        starters.map((r) => r.player_id),
+      );
+      const misfits = starters.filter((r) => {
+        const label = labelByRole.get(r.role as string);
+        return (
+          label !== undefined &&
+          !slotAcceptsPosition(
+            label,
+            starterPositions.get(r.player_id) ?? null,
+          )
+        );
+      });
+      if (misfits.length > 0) {
+        throw invalidInput(
+          "Starters are assigned to slots their position cannot play",
+          {
+            fixtureId,
+            formation: formation.name,
+            misfits: misfits.map((r) => ({
+              playerId: r.player_id,
+              slot: r.role,
+              position: starterPositions.get(r.player_id) ?? null,
+            })),
           },
         );
       }

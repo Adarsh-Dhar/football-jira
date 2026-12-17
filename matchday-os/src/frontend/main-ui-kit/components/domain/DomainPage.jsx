@@ -1,13 +1,5 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Heading,
-  Inline,
-  Stack,
-  Text,
-  xcss,
-} from "@forge/react";
+import { Box, Button, Heading, Inline, Stack, Text, xcss } from "@forge/react";
 
 import ModulePage from "../ModulePage";
 import ResourcePanel from "./ResourcePanel";
@@ -67,7 +59,7 @@ export default function DomainPage({
           {extra}
           <Inline shouldWrap space="space.200" alignBlock="start">
             {panels.map((panel, index) => (
-              <Box key={panel.path || index} style={{ flex: 1, minWidth: 280 }}>
+              <Box key={panel.path || index} xcss={{ flexGrow: 1, minWidth: "280px" }}>
                 <ResourcePanel {...panel} />
               </Box>
             ))}

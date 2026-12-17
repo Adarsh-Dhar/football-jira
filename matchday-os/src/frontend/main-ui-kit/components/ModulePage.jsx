@@ -1,12 +1,5 @@
 import React, { useRef } from "react";
-import {
-  Box,
-  Heading,
-  SectionMessage,
-  Stack,
-  Text,
-  xcss,
-} from "@forge/react";
+import { Box, Heading, SectionMessage, Stack, Text, xcss } from "@forge/react";
 
 import { getPage } from "../workflows/workflow-catalog";
 import ResourceSection from "./shared/ResourceSection";

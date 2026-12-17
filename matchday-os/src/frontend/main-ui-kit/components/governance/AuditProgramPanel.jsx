@@ -1,5 +1,5 @@
 import React from "react";
-import { Inline, ProgressBar, Stack, Text } from "@forge/react";
+import { Box, Inline, ProgressBar, Stack, Text } from "@forge/react";
 
 import { Panel, safeText, useApiList } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
@@ -54,13 +54,13 @@ export default function AuditProgramPanel() {
           const prog = actionsByAudit[audit.id];
           return (
             <Inline key={audit.id} space="space.200" alignBlock="center">
-              <Stack space="space.025" style={{ flex: 1 }}>
+              <Box xcss={{ flexGrow: 1 }}><Stack space="space.025">
                 <Text size="small">{safeText(audit.title, 80)}</Text>
                 <Text size="small" color="color.text.subtle">
                   {prog ? `${prog.done}/${prog.total} actions done` : "No actions"}
                   {audit.dueOn ? ` · due ${safeText(String(audit.dueOn).slice(0, 10), 20)}` : ""}
                 </Text>
-              </Stack>
+              </Stack></Box>
               {audit.status ? <StatusBadge status={audit.status} /> : null}
             </Inline>
           );

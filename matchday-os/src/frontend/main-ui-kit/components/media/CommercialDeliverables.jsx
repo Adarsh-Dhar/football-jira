@@ -1,5 +1,5 @@
 import React from "react";
-import { Inline, Stack, Text } from "@forge/react";
+import { Box, Inline, Stack, Text } from "@forge/react";
 
 import { Panel, safeText, useApiList } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
@@ -32,7 +32,7 @@ export default function CommercialDeliverables() {
           </Stack>
           <Stack space="space.050">
             <Text size="small" color="color.text.subtle">Overdue</Text>
-            <Text weight="semibold" style={{ color: overdue.length ? "#C9372C" : undefined }}>
+            <Text weight="semibold" color={overdue.length ? "color.text.danger" : undefined}>
               {overdue.length}
             </Text>
           </Stack>
@@ -47,13 +47,13 @@ export default function CommercialDeliverables() {
         </Inline>
         {[...owed].sort((a, b) => String(a.dueOn || "").localeCompare(String(b.dueOn || ""))).slice(0, 6).map((request) => (
           <Inline key={request.id} space="space.200" alignBlock="center">
-            <Stack space="space.025" style={{ flex: 1 }}>
+            <Box xcss={{ flexGrow: 1 }}><Stack space="space.025">
               <Text size="small">{safeText(request.title, 100)}</Text>
               <Text size="small" color="color.text.subtle">
                 {safeText(request.requestType || "", 40)}
                 {request.dueOn ? ` · due ${safeText(String(request.dueOn).slice(0, 10), 20)}` : ""}
               </Text>
-            </Stack>
+            </Stack></Box>
             <StatusBadge status={overdue.includes(request) ? "overdue" : request.status} />
           </Inline>
         ))}

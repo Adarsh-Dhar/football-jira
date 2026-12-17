@@ -1,5 +1,5 @@
 import React from "react";
-import { Inline, Stack, Text } from "@forge/react";
+import { Box, Inline, Stack, Text } from "@forge/react";
 
 import { Panel, safeText, useApiList } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
@@ -41,13 +41,17 @@ export default function ComplianceCalendar() {
       <Stack space="space.100">
         {items.slice(0, 12).map((item, i) => (
           <Inline key={i} space="space.200" alignBlock="center">
-            <Text size="small" color="color.text.subtle" style={{ minWidth: 90 }}>
-              {safeText(String(item.due).slice(0, 10), 20)}
-            </Text>
-            <Text size="small" style={{ minWidth: 70 }}>{item.kind}</Text>
-            <Stack space="space.025" style={{ flex: 1 }}>
+            <Box xcss={{ minWidth: "90px" }}>
+              <Text size="small" color="color.text.subtle">
+                {safeText(String(item.due).slice(0, 10), 20)}
+              </Text>
+            </Box>
+            <Box xcss={{ minWidth: "70px" }}>
+              <Text size="small">{item.kind}</Text>
+            </Box>
+            <Box xcss={{ flexGrow: 1 }}><Stack space="space.025">
               <Text size="small">{safeText(item.title, 100)}</Text>
-            </Stack>
+            </Stack></Box>
             {item.overdue ? <StatusBadge status="overdue" /> : item.status ? <StatusBadge status={item.status} /> : null}
           </Inline>
         ))}

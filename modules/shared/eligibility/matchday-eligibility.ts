@@ -178,8 +178,20 @@ interface CompetitionNameRow {
 /** Postgres undefined_table - a module table that is not migrated. */
 const UNDEFINED_TABLE = "42P01";
 
-function isUndefinedTable(error: unknown): boolean {
-  return (error as { code?: string } | null)?.code === UNDEFINED_TABLE;
+/**
+ * Exported for sibling services that read cross-module tables
+ * (e.g. squad_players for position checks) and must degrade
+ * gracefully when that module has not been migrated.
+ */
+export function isUndefinedTable(error: unknown): boolean {
+  // DatabaseClient wraps driver errors in HttpError, so the Postgres
+  // SQLSTATE only survives on the cause chain - walk it.
+  let cur: unknown = error;
+  while (cur !== null && typeof cur === "object") {
+    if ((cur as { code?: unknown }).code === UNDEFINED_TABLE) return true;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 function todayIso(): string {

@@ -1,15 +1,5 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Heading,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Heading, Inline, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
@@ -104,7 +94,7 @@ export default function MedicalClearancePanel({ injury, roles = [], onChanged })
               <Textfield
                 type="date"
                 value={clearedOn}
-                onChange={(e) => setClearedOn(e.target.value)}
+                onChange={(e) => setClearedOn(e)}
               />
             </Field>
             <Inline space="space.100">

@@ -35,7 +35,7 @@ export const PAGES = [
       { moduleId: "squad-player-coordination", resourceId: "squads", columns: ["name", "type", "season", "status"], createForm: "squad-create" },
       { moduleId: "squad-player-coordination", resourceId: "memberships", columns: ["playerName", "squadName", "role", "status", "jerseyNumber"], createForm: "membership-create" },
       { moduleId: "squad-player-coordination", resourceId: "availability", columns: ["playerName", "availabilityStatus", "sourceModule", "effectiveFrom", "status"], createForm: "availability-create" },
-      { moduleId: "squad-player-coordination", resourceId: "selections", columns: ["playerName", "fixtureName", "status", "approvalStatus"], createForm: "selection-create" },
+      { moduleId: "squad-player-coordination", resourceId: "selections", columns: ["playerName", "fixtureName", "selectionType", "status"], createForm: "selection-create" },
       { moduleId: "squad-player-coordination", resourceId: "onboarding-tasks", columns: ["title", "status", "dueAt", "assigneeName"], createForm: "onboarding-task-create" },
     ],
   },

@@ -1,23 +1,8 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-} from "@forge/react";
+import { Box, Inline, SectionMessage, Select, Stack, Text } from "@forge/react";
 
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const METRICS_PATH = "/modules/player-performance-sports-science/gps-imports/metrics";
 const LOADS_PATH =
@@ -130,16 +115,16 @@ export default function WorkloadDashboard() {
           error={players.error || metricsQuery.error || loads.error || alerts.error}
         />
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ minWidth: 180 }}>
+          <Box xcss={{ minWidth: "180px" }}>
             <Field label="Player">
               <Select
                 options={playerOptions}
-                value={playerId}
-                onChange={(e) => setPlayerId(e.target.value)}
+                value={optionValue(playerOptions, playerId)}
+                onChange={(e) => setPlayerId((e?.value ?? ""))}
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 150 }}>
+          <Box xcss={{ minWidth: "150px" }}>
             <Field label="From">
               <Select
                 options={[
@@ -152,12 +137,21 @@ export default function WorkloadDashboard() {
                     .reverse()
                     .map((d) => ({ label: d, value: d })),
                 ]}
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
+                value={optionValue([
+                  { label: "Any date", value: "" },
+                  ...[...new Set(
+                    metricsQuery.items.map((o) => o.sessionDate),
+                  )]
+                    .filter(Boolean)
+                    .sort()
+                    .reverse()
+                    .map((d) => ({ label: d, value: d })),
+                ], from)}
+                onChange={(e) => setFrom((e?.value ?? ""))}
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 150 }}>
+          <Box xcss={{ minWidth: "150px" }}>
             <Field label="To">
               <Select
                 options={[
@@ -169,8 +163,16 @@ export default function WorkloadDashboard() {
                     .sort()
                     .map((d) => ({ label: d, value: d })),
                 ]}
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
+                value={optionValue([
+                  { label: "Any date", value: "" },
+                  ...[...new Set(
+                    metricsQuery.items.map((o) => o.sessionDate),
+                  )]
+                    .filter(Boolean)
+                    .sort()
+                    .map((d) => ({ label: d, value: d })),
+                ], to)}
+                onChange={(e) => setTo((e?.value ?? ""))}
               />
             </Field>
           </Box>

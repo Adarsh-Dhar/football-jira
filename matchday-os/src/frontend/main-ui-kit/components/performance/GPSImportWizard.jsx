@@ -1,29 +1,10 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  TextArea,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import { GPS_CSV_HEADER, parseGpsCsv } from "./gps-import-utils";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const IMPORTS_PATH = "/modules/player-performance-sports-science/gps-imports";
 const PLAYERS_PATH = "/modules/squad-player-coordination/players";
@@ -135,19 +116,19 @@ export default function GPSImportWizard({ onCommitted }) {
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
 
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ minWidth: 200 }}>
+          <Box xcss={{ minWidth: "200px" }}>
             <Field label="Data source">
               <Textfield
                 value={source}
-                onChange={(e) => setSource(e.target.value)}
+                onChange={(e) => setSource(e)}
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 200 }}>
+          <Box xcss={{ minWidth: "200px" }}>
             <Field label="File name (optional)">
               <Textfield
                 value={filename}
-                onChange={(e) => setFilename(e.target.value)}
+                onChange={(e) => setFilename(e)}
               />
             </Field>
           </Box>
@@ -156,7 +137,7 @@ export default function GPSImportWizard({ onCommitted }) {
         <Field label={`CSV content (${GPS_CSV_HEADER})`}>
           <TextArea
             value={csvText}
-            onChange={(e) => handleCsvChange(e.target.value)}
+            onChange={(e) => handleCsvChange(e)}
             placeholder={GPS_CSV_HEADER}
           />
         </Field>
@@ -232,17 +213,20 @@ export default function GPSImportWizard({ onCommitted }) {
                   {unmapped.map((a) => (
                     <Inline key={a.externalAthleteId} space="space.200" alignBlock="center">
                       <Text size="small">{safeText(a.externalAthleteId, 40)}</Text>
-                      <Box style={{ minWidth: 220 }}>
+                      <Box xcss={{ minWidth: "220px" }}>
                         <Select
                           options={[
                             { label: "Unmapped", value: "" },
                             ...playerOptions,
                           ]}
-                          value={mappings[a.externalAthleteId] || ""}
+                          value={optionValue([
+                            { label: "Unmapped", value: "" },
+                            ...playerOptions,
+                          ], mappings[a.externalAthleteId] || "")}
                           onChange={(e) =>
                             setMappings((prev) => ({
                               ...prev,
-                              [a.externalAthleteId]: e.target.value,
+                              [a.externalAthleteId]: (e?.value ?? ""),
                             }))
                           }
                         />

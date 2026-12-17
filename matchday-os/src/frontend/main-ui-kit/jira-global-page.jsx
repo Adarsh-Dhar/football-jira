@@ -451,7 +451,7 @@ function CreatePanel({ type, onClose, onCreated }) {
               type={field.type || "text"}
               value={values[field.name] || ""}
               isRequired={Boolean(field.required)}
-              onChange={(event) => updateField(field.name, event.target.value)}
+              onChange={(event) => updateField(field.name, event)}
             />
           </Stack>
         ))}
@@ -477,7 +477,7 @@ function CreatePanel({ type, onClose, onCreated }) {
               id="briefing-summary"
               name="summary"
               value={values.summary || ""}
-              onChange={(event) => updateField("summary", event.target.value)}
+              onChange={(event) => updateField("summary", event)}
             />
           </Stack>
         ) : null}
@@ -556,7 +556,7 @@ function GenericUpdatePanel({ resource, record, onClose, onUpdated }) {
         </Text>
         <TextArea
           value={payload}
-          onChange={(event) => setPayload(event.target.value)}
+          onChange={(event) => setPayload(event)}
           resize="vertical"
           isMonospaced
           minimumRows={8}
@@ -620,7 +620,7 @@ function GenericCreatePanel({ resource, onClose, onCreated }) {
         </Text>
         <TextArea
           value={payload}
-          onChange={(event) => setPayload(event.target.value)}
+          onChange={(event) => setPayload(event)}
           resize="vertical"
         />
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
@@ -1461,7 +1461,7 @@ const App = () => {
               <Textfield
                 placeholder="Filter loaded records"
                 value={workspaceSearch}
-                onChange={(event) => setWorkspaceSearch(event.target.value)}
+                onChange={(event) => setWorkspaceSearch(event)}
               />
               <DataTable
                 items={filteredWorkspaceItems}
@@ -1684,7 +1684,7 @@ const App = () => {
                   <Textfield
                     id="club-name-field"
                     value={clubNameDraft}
-                    onChange={(event) => setClubNameDraft(event.target.value)}
+                    onChange={(event) => setClubNameDraft(event)}
                     placeholder={activeClub.clubName}
                   />
                   {renameMessage ? (
@@ -1805,7 +1805,7 @@ const App = () => {
                       <Textfield
                         id="link-club-name"
                         value={linkClubName}
-                        onChange={(event) => setLinkClubName(event.target.value)}
+                        onChange={(event) => setLinkClubName(event)}
                         placeholder="e.g. Northgate FC"
                       />
                     </>
@@ -1817,7 +1817,7 @@ const App = () => {
                   <Textfield
                     id="link-club-name"
                     value={linkClubName}
-                    onChange={(event) => setLinkClubName(event.target.value)}
+                    onChange={(event) => setLinkClubName(event)}
                     placeholder="e.g. Northgate FC"
                   />
                 </>

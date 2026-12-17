@@ -23,7 +23,7 @@ export default function FilterBar({ filters = [], values = {}, onChange, onApply
   return (
     <Inline shouldWrap space="space.100" alignBlock="end">
       {filters.map((filter) => (
-        <Box key={filter.name} style={{ minWidth: 160 }}>
+        <Box key={filter.name} xcss={{ minWidth: "160px" }}>
           <Label labelFor={`filter-${filter.name}`}>{filter.label}</Label>
           {filter.type === "select" ? (
             <Select
@@ -57,7 +57,7 @@ export default function FilterBar({ filters = [], values = {}, onChange, onApply
               id={`filter-${filter.name}`}
               type={filter.type === "date" ? "date" : "text"}
               value={values[filter.name] || ""}
-              onChange={(event) => update(filter.name, event.target.value)}
+              onChange={(event) => update(filter.name, event)}
             />
           )}
         </Box>

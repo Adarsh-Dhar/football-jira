@@ -104,7 +104,7 @@ export const FILTER_DEFINITIONS = {
     statusFilter(["current", "superseded"]),
   ],
   "squad-player-coordination/selections": [
-    statusFilter(["proposed", "confirmed"]),
+    statusFilter(["proposed", "confirmed", "rejected"]),
   ],
   "squad-player-coordination/onboarding-tasks": [
     statusFilter(["open", "done", "blocked"]),

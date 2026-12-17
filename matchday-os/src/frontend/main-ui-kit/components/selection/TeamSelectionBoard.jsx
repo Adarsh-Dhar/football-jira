@@ -1,26 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-} from "@forge/react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Box, Button, Inline, SectionMessage, Select, Stack, Text } from "@forge/react";
 
 import { apiRequest, extractCollection, toQueryString } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
+import { positionCodes } from "../shared/position-utils";
 
 const FIXTURES_PATH = "/modules/fixture-matchweek-manager/fixtures";
 const SQUADS_PATH = "/modules/fixture-matchweek-manager/matchday-squads";
@@ -85,6 +69,38 @@ function formationSlotCount(rows) {
   return rows.reduce((total, slots) => total + slots.length, 0);
 }
 
+/**
+ * Player `position` codes allowed in each pitch slot label. Player
+ * positions are stored as free-text codes ("GK", "CB", "CM", ...),
+ * so matching is done on the normalised upper-case value. Players
+ * with no recorded position may fill any outfield slot but never
+ * the goalkeeper slot.
+ */
+const SLOT_POSITIONS = {
+  GK: ["GK"],
+  RB: ["RB"],
+  CB: ["CB"],
+  LB: ["LB"],
+  RWB: ["RB", "RW"],
+  LWB: ["LB", "LW"],
+  CDM: ["CDM", "CM"],
+  CM: ["CM", "CDM", "CAM"],
+  CAM: ["CAM", "CM"],
+  RM: ["RW", "LW", "RB", "LB"],
+  LM: ["RW", "LW", "RB", "LB"],
+  RW: ["RW", "LW"],
+  LW: ["RW", "LW"],
+  ST: ["ST", "CAM"],
+};
+
+function fitsSlot(player, slotLabel) {
+  const allowed = SLOT_POSITIONS[slotLabel];
+  if (!allowed) return true;
+  const codes = positionCodes(player?.position);
+  if (codes.length === 0) return slotLabel !== "GK";
+  return codes.some((code) => allowed.includes(code));
+}
+
 function slotKey(rowIndex, colIndex) {
   return `r${rowIndex}c${colIndex}`;
 }
@@ -118,6 +134,7 @@ export default function TeamSelectionBoard({ roles = [] }) {
   const fixtures = useApiList(FIXTURES_PATH, { pageSize: 100 });
   const players = useApiList(PLAYERS_PATH, { pageSize: 200 });
   const [fixtureId, setFixtureId] = useState("");
+  const autoSelected = useRef(false);
   const [formation, setFormation] = useState("4-4-2");
   const [teamSheet, setTeamSheet] = useState(null);
   const [sheetSaving, setSheetSaving] = useState(false);
@@ -132,16 +149,39 @@ export default function TeamSelectionBoard({ roles = [] }) {
 
   const sheetLocked = teamSheet?.status === "locked";
 
-  const fixtureOptions = useMemo(
-    () =>
-      fixtures.items
-        .filter((f) => ["scheduled", "postponed"].includes(f.status))
-        .map((f) => ({
-          label: `${safeText(f.opponent, 40)} · ${formatDate(f.kickoffAt)}`,
-          value: f.id,
-        })),
-    [fixtures.items],
-  );
+  // Team selection is match preparation: surface upcoming fixtures
+  // first (soonest kickoff first) and sink past kickoffs that were
+  // never marked played to the bottom of the list.
+  const fixtureOptions = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const kickoffDay = (f) => String(f.kickoffAt ?? "").slice(0, 10);
+    const decorate = fixtures.items
+      .filter((f) => ["scheduled", "postponed"].includes(f.status))
+      .map((f) => ({
+        fixture: f,
+        label: `${safeText(f.opponent, 40)} · ${formatDate(f.kickoffAt)}`,
+        value: f.id,
+      }));
+    const upcoming = decorate
+      .filter((o) => kickoffDay(o.fixture) >= today)
+      .sort((a, b) =>
+        String(a.fixture.kickoffAt).localeCompare(String(b.fixture.kickoffAt)),
+      );
+    const past = decorate
+      .filter((o) => kickoffDay(o.fixture) < today)
+      .sort((a, b) =>
+        String(b.fixture.kickoffAt).localeCompare(String(a.fixture.kickoffAt)),
+      );
+    return [...upcoming, ...past].map(({ label, value }) => ({ label, value }));
+  }, [fixtures.items]);
+
+  // Default to the soonest upcoming fixture once the list loads.
+  useEffect(() => {
+    if (autoSelected.current || fixtureId || !fixtureOptions.length) return;
+    autoSelected.current = true;
+    setFixtureId(fixtureOptions[0].value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixtureOptions]);
 
   const playerName = useMemo(() => {
     const map = new Map();
@@ -221,8 +261,8 @@ export default function TeamSelectionBoard({ roles = [] }) {
     }
   };
 
-  const handleFormationChange = (e) => {
-    const next = e.target.value;
+  const handleFormationChange = (option) => {
+    const next = option?.value ?? "";
     setFormation(next);
     void saveFormation(next);
   };
@@ -467,20 +507,20 @@ export default function TeamSelectionBoard({ roles = [] }) {
         subtitle="Build the matchday squad on the pitch, then approve selections for the final team sheet."
       >
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ flex: 1, minWidth: 240 }}>
+          <Box xcss={{ flexGrow: 1, minWidth: "240px" }}>
             <Field label="Fixture">
               <Select
                 options={[{ label: "Select a fixture…", value: "" }, ...fixtureOptions]}
-                value={fixtureId}
-                onChange={(e) => setFixtureId(e.target.value)}
+                value={optionValue([{ label: "Select a fixture…", value: "" }, ...fixtureOptions], fixtureId)}
+                onChange={(e) => setFixtureId((e?.value ?? ""))}
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 140 }}>
+          <Box xcss={{ minWidth: "140px" }}>
             <Field label="Formation">
               <Select
                 options={Object.keys(FORMATIONS).map((f) => ({ label: f, value: f }))}
-                value={formation}
+                value={optionValue(Object.keys(FORMATIONS).map((f) => ({ label: f, value: f })), formation)}
                 isDisabled={sheetLocked || sheetSaving}
                 onChange={handleFormationChange}
               />
@@ -520,7 +560,7 @@ export default function TeamSelectionBoard({ roles = [] }) {
           >
             <LoadingOrError loading={loading} error={error} />
             <Inline shouldWrap space="space.100" alignBlock="end">
-              <Box style={{ flex: 1, minWidth: 200 }}>
+              <Box xcss={{ flexGrow: 1, minWidth: "200px" }}>
                 <Select
                   options={[
                     { label: "Add player to squad…", value: "" },
@@ -529,9 +569,15 @@ export default function TeamSelectionBoard({ roles = [] }) {
                       value: p.id,
                     })),
                   ]}
-                  value={addPlayerId}
+                  value={optionValue([
+                    { label: "Add player to squad…", value: "" },
+                    ...players.items.map((p) => ({
+                      label: `${safeText(p.fullName, 40)}${p.position ? ` · ${p.position}` : ""}`,
+                      value: p.id,
+                    })),
+                  ], addPlayerId)}
                   isDisabled={sheetLocked}
-                  onChange={(e) => setAddPlayerId(e.target.value)}
+                  onChange={(e) => setAddPlayerId((e?.value ?? ""))}
                 />
               </Box>
               <Button
@@ -634,7 +680,7 @@ export default function TeamSelectionBoard({ roles = [] }) {
             )}
           </Panel>
 
-          <Panel title="Pitch" subtitle={`${formation} · assign squad players to slots`}>
+          <Panel title="Pitch" subtitle={`${formation} · only approved players can be assigned to slots`}>
             <Stack space="space.150">
               {formationRows.map((slots, rowIndex) => (
                 <Inline
@@ -649,31 +695,45 @@ export default function TeamSelectionBoard({ roles = [] }) {
                     const occupant = occupantId
                       ? squads.find((s) => s.id === occupantId)
                       : null;
+                    // Only APPROVED players whose position fits the
+                    // slot are offered; pending selections must be
+                    // approved in the squad pool first. The current
+                    // occupant stays listed even when a saved sheet
+                    // predates these rules.
+                    const optionRows = assignableRows.filter(
+                      (s) =>
+                        s.approvalStatus === "approved" &&
+                        fitsSlot(playerName.get(s.playerId), slot.label),
+                    );
+                    const slotOptions =
+                      occupant && !optionRows.some((s) => s.id === occupant.id)
+                        ? [occupant, ...optionRows]
+                        : optionRows;
+                    const optionList = [
+                      { label: "—", value: "" },
+                      ...slotOptions.map((s) => ({
+                        label: safeText(
+                          playerName.get(s.playerId)?.fullName,
+                          30,
+                        ),
+                        value: s.id,
+                      })),
+                    ];
                     return (
                       <Box
                         key={key}
-                        xcss={softPanelStyles}
-                        style={{ minWidth: 150, textAlign: "center" }}
+                        xcss={{ ...softPanelStyles, minWidth: "150px", textAlign: "center" }}
                       >
                         <Stack space="space.050">
                           <Text size="small" color="color.text.subtle">
                             {slot.label}
                           </Text>
                           <Select
-                            options={[
-                              { label: "—", value: "" },
-                              ...assignableRows.map((s) => ({
-                                label: safeText(
-                                  playerName.get(s.playerId)?.fullName,
-                                  30,
-                                ),
-                                value: s.id,
-                              })),
-                            ]}
-                            value={occupantId || ""}
+                            options={optionList}
+                            value={optionValue(optionList, occupantId || "")}
                             isDisabled={sheetLocked}
                             onChange={(e) => {
-                              const value = e.target.value;
+                              const value = (e?.value ?? "");
                               if (value) {
                                 void assignToSlot(slot.role, value);
                               } else {
@@ -688,6 +748,15 @@ export default function TeamSelectionBoard({ roles = [] }) {
                                 <StatusBadge status="provisional" />
                               ) : null}
                             </Inline>
+                          ) : null}
+                          {occupant &&
+                          !fitsSlot(
+                            playerName.get(occupant.playerId),
+                            slot.label,
+                          ) ? (
+                            <Text size="small" color="color.text.danger">
+                              Position cannot play this slot
+                            </Text>
                           ) : null}
                         </Stack>
                       </Box>

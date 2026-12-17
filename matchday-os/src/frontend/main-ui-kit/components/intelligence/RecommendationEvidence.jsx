@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Inline, Stack, Text } from "@forge/react";
+import { Box, Inline, Stack, Text } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import { safeText } from "../shared/ui";
@@ -60,9 +60,11 @@ export default function RecommendationEvidence({ suggestionId }) {
       </Text>
       {evidence.slice(0, 10).map((ref, index) => (
         <Inline key={`${ref.type}:${ref.id}:${index}`} space="space.100" alignBlock="center">
-          <Text size="small" color="color.text.subtle" style={{ minWidth: 90 }}>
-            {safeText(ref.type, 30)}
-          </Text>
+          <Box xcss={{ minWidth: "90px" }}>
+            <Text size="small" color="color.text.subtle">
+              {safeText(ref.type, 30)}
+            </Text>
+          </Box>
           <Text size="small">{safeText(ref.label || ref.id, 200)}</Text>
         </Inline>
       ))}

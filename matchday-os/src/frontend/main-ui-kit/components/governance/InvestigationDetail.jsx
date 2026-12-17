@@ -1,5 +1,5 @@
 import React from "react";
-import { Inline, Stack, Text } from "@forge/react";
+import { Box, Inline, Stack, Text } from "@forge/react";
 
 import { safeText } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
@@ -38,9 +38,11 @@ export default function InvestigationDetail({ row: record }) {
         {fields.map(([label, value]) =>
           value ? (
             <Inline key={label} space="space.100" alignBlock="center">
-              <Text size="small" color="color.text.subtle" style={{ minWidth: 80 }}>
-                {label}
-              </Text>
+              <Box xcss={{ minWidth: "80px" }}>
+                <Text size="small" color="color.text.subtle">
+                  {label}
+                </Text>
+              </Box>
               <Text size="small">{safeText(String(value), 200)}</Text>
             </Inline>
           ) : null,

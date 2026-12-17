@@ -113,3 +113,79 @@ export function isFormationName(name: string): boolean {
 export function listFormationNames(): string[] {
   return FORMATION_CATALOGUE.map((f) => f.name);
 }
+
+/**
+ * Player `position` codes allowed in each pitch slot label. Player
+ * positions are stored as free-text codes ("GK", "CB", "CM", ...)
+ * and matching is done on the normalised upper-case value. This is
+ * the server-side mirror of the selection UI's SLOT_POSITIONS -
+ * the backend is the authority, the UI filter is only a convenience.
+ */
+export const SLOT_POSITION_CODES: Record<string, readonly string[]> = {
+  GK: ["GK"],
+  RB: ["RB"],
+  CB: ["CB"],
+  LB: ["LB"],
+  RWB: ["RB", "RW"],
+  LWB: ["LB", "LW"],
+  CDM: ["CDM", "CM"],
+  CM: ["CM", "CDM", "CAM"],
+  CAM: ["CAM", "CM"],
+  RM: ["RW", "LW", "RB", "LB"],
+  LM: ["RW", "LW", "RB", "LB"],
+  RW: ["RW", "LW"],
+  LW: ["RW", "LW"],
+  ST: ["ST", "CAM"],
+};
+
+/**
+ * Long-form position names mapped onto the short codes above, so a
+ * free-text value like "Goalkeeper" or "Striker" still resolves.
+ */
+const POSITION_ALIASES: Record<string, string> = {
+  GOALKEEPER: "GK",
+  STRIKER: "ST",
+  CENTERBACK: "CB",
+  CENTREBACK: "CB",
+};
+
+/**
+ * Normalise a free-text player position into comparable codes.
+ * Positions may hold several codes ("ST, GK", "ST · GK"), so the
+ * value is split on non-alphanumerics and every token is kept; the
+ * whole string and two-word joins are tried as well so aliases like
+ * "centre back" resolve to CB.
+ */
+export function positionCodes(
+  position: string | null | undefined,
+): string[] {
+  const raw = String(position ?? "").trim().toUpperCase();
+  if (!raw) return [];
+  const codes = new Set<string>();
+  const add = (value: string) => {
+    const code = POSITION_ALIASES[value] ?? value;
+    if (code) codes.add(code);
+  };
+  add(raw);
+  const tokens = raw.split(/[^A-Z0-9]+/).filter(Boolean);
+  for (const token of tokens) add(token);
+  if (tokens.length === 2) add(tokens.join(""));
+  return [...codes];
+}
+
+/**
+ * Whether a player with the given recorded position may fill a
+ * pitch slot label. Players with no recorded position may fill any
+ * outfield slot but never the goalkeeper slot; unknown slot labels
+ * accept anyone (the formation catalogue is the real gate).
+ */
+export function slotAcceptsPosition(
+  slotLabel: string,
+  position: string | null | undefined,
+): boolean {
+  const allowed = SLOT_POSITION_CODES[slotLabel];
+  if (!allowed) return true;
+  const codes = positionCodes(position);
+  if (codes.length === 0) return slotLabel !== "GK";
+  return codes.some((code) => allowed.includes(code));
+}

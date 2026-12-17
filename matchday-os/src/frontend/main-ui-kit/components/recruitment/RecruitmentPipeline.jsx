@@ -1,11 +1,5 @@
 import React, { useMemo } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  Stack,
-  Text,
-} from "@forge/react";
+import { Box, Button, Inline, Stack, Text } from "@forge/react";
 
 import StatusBadge from "../shared/StatusBadge";
 import {
@@ -62,7 +56,7 @@ export default function RecruitmentPipeline({ onSelect }) {
           {STAGES.map((stage) => (
             <Box
               key={stage.id}
-              style={{ minWidth: 200, flex: "1 1 200px" }}
+              xcss={{ minWidth: "200px", flexGrow: 1 }}
             >
               <Stack space="space.100">
                 <Inline spread="space-between" alignBlock="center">

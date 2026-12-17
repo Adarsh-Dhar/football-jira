@@ -309,7 +309,12 @@ export const FORM_DEFINITIONS = {
     fields: [
       entityField("fixtureId", "Fixture", FIXTURE, { required: true }),
       entityField("playerId", "Player", PLAYER, { required: true }),
-      text("selectionType", "Selection type", { placeholder: "e.g. starting, bench" }),
+      selectField("selectionType", "Selection type", [
+        { label: "Starter", value: "starter" },
+        { label: "Substitute", value: "substitute" },
+        { label: "Bench", value: "bench" },
+        { label: "Reserve", value: "reserve" },
+      ]),
     ],
     build(values) {
       return {

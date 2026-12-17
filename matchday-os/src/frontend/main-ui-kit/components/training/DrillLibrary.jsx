@@ -1,14 +1,5 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Stack,
-  Text,
-  TextArea,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Stack, Text, TextArea, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
@@ -93,19 +84,19 @@ export default function DrillLibrary() {
             <Field label="Drill name *">
               <Textfield
                 value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                onChange={(e) => setForm((f) => ({ ...f, name: e }))}
               />
             </Field>
             <Field label="Category">
               <Textfield
                 value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                onChange={(e) => setForm((f) => ({ ...f, category: e }))}
               />
             </Field>
             <Field label="Description">
               <TextArea
                 value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                onChange={(e) => setForm((f) => ({ ...f, description: e }))}
               />
             </Field>
             <Inline space="space.100">

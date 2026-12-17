@@ -59,6 +59,15 @@ export function buildAuditRecord(
   };
 }
 
+export function auditOutcome(
+  statusCode: number,
+): AuditRecord["outcome"] {
+  if (statusCode === 401 || statusCode === 403) {
+    return "denied";
+  }
+  return statusCode >= 400 ? "error" : "success";
+}
+
 export function resourceIdFromParam(
   req: Request,
   paramName?: string,
@@ -101,7 +110,10 @@ export function auditAccess(input: {
           action: input.action,
           resourceType: input.resourceType,
           resourceId: resourceIdFromParam(req, input.resourceIdParam),
-          outcome: "success",
+          // res.json is also invoked by the error handler, so the
+          // recorded outcome must reflect the status actually sent -
+          // otherwise failed requests are audited as successes.
+          outcome: auditOutcome(res.statusCode),
         }),
       ).catch((error) => {
         console.error("audit-access write failed", error);

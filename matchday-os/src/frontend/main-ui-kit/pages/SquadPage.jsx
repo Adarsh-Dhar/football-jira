@@ -1,13 +1,5 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Heading,
-  Inline,
-  Stack,
-  Text,
-  xcss,
-} from "@forge/react";
+import { Box, Button, Heading, Inline, Stack, Text, xcss } from "@forge/react";
 
 import SquadBoard from "../components/squad/SquadBoard";
 import Player360 from "../components/player/Player360";

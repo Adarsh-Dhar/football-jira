@@ -1,17 +1,5 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Checkbox,
-  Inline,
-  Link,
-  Lozenge,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Checkbox, Inline, Link, Lozenge, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest, extractCollection } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
@@ -22,16 +10,7 @@ import {
   memberLabel,
   toIso,
 } from "./shared-ops-utils";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const TASKS = "/shared/tasks";
 const CALENDAR = "/shared/calendar";
@@ -187,25 +166,25 @@ function TasksPanel() {
       <LoadingOrError loading={tasks.loading} error={tasks.error} />
 
       <Inline shouldWrap space="space.100" alignBlock="end">
-        <Box style={{ flex: 1, minWidth: 200 }}>
+        <Box xcss={{ flexGrow: 1, minWidth: "200px" }}>
           <Textfield
             placeholder="New task title…"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => setTitle(e)}
           />
         </Box>
-        <Box style={{ minWidth: 200 }}>
+        <Box xcss={{ minWidth: "200px" }}>
           <Select
             options={memberOptions}
-            value={assignee}
-            onChange={(e) => setAssignee(e.target.value)}
+            value={optionValue(memberOptions, assignee)}
+            onChange={(e) => setAssignee((e?.value ?? ""))}
           />
         </Box>
-        <Box style={{ minWidth: 140 }}>
+        <Box xcss={{ minWidth: "140px" }}>
           <Textfield
             placeholder="Due date (YYYY-MM-DD)"
             value={dueOn}
-            onChange={(e) => setDueOn(e.target.value)}
+            onChange={(e) => setDueOn(e)}
           />
         </Box>
         <Button appearance="primary" isDisabled={!title.trim()} onClick={createTask}>
@@ -218,8 +197,11 @@ function TasksPanel() {
           { label: "All statuses", value: "" },
           ...TASK_STATUSES.map((s) => ({ label: s, value: s })),
         ]}
-        value={statusFilter}
-        onChange={(e) => setStatusFilter(e.target.value)}
+        value={optionValue([
+          { label: "All statuses", value: "" },
+          ...TASK_STATUSES.map((s) => ({ label: s, value: s })),
+        ], statusFilter)}
+        onChange={(e) => setStatusFilter((e?.value ?? ""))}
       />
 
       <Stack space="space.100">
@@ -246,11 +228,11 @@ function TasksPanel() {
               </Stack>
               <Inline space="space.050" alignBlock="center" shouldWrap>
                 <StatusBadge status={t.status} />
-                <Box style={{ minWidth: 180 }}>
+                <Box xcss={{ minWidth: "180px" }}>
                   <Select
                     options={memberOptions}
-                    value={t.assigneeUserId ?? ""}
-                    onChange={(e) => assign(t.id, e.target.value)}
+                    value={optionValue(memberOptions, t.assigneeUserId ?? "")}
+                    onChange={(e) => assign(t.id, (e?.value ?? ""))}
                   />
                 </Box>
                 <Button
@@ -468,27 +450,27 @@ function CalendarPanel() {
       {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
       <LoadingOrError loading={events.loading} error={events.error} />
       <Inline shouldWrap space="space.100" alignBlock="end">
-        <Box style={{ flex: 1, minWidth: 180 }}>
-          <Textfield placeholder="Event title…" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <Box xcss={{ flexGrow: 1, minWidth: "180px" }}>
+          <Textfield placeholder="Event title…" value={title} onChange={(e) => setTitle(e)} />
         </Box>
-        <Box style={{ minWidth: 140 }}>
-          <Textfield placeholder="Starts (YYYY-MM-DD)" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+        <Box xcss={{ minWidth: "140px" }}>
+          <Textfield placeholder="Starts (YYYY-MM-DD)" value={startsAt} onChange={(e) => setStartsAt(e)} />
         </Box>
-        <Box style={{ minWidth: 140 }}>
-          <Textfield placeholder="Ends (optional)" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+        <Box xcss={{ minWidth: "140px" }}>
+          <Textfield placeholder="Ends (optional)" value={endsAt} onChange={(e) => setEndsAt(e)} />
         </Box>
-        <Box style={{ minWidth: 140 }}>
-          <Textfield placeholder="Location" value={location} onChange={(e) => setLocation(e.target.value)} />
+        <Box xcss={{ minWidth: "140px" }}>
+          <Textfield placeholder="Location" value={location} onChange={(e) => setLocation(e)} />
         </Box>
         <Select
           options={EVENT_TYPES.map((t) => ({ label: t, value: t }))}
-          value={eventType}
-          onChange={(e) => setEventType(e.target.value)}
+          value={optionValue(EVENT_TYPES.map((t) => ({ label: t, value: t })), eventType)}
+          onChange={(e) => setEventType((e?.value ?? ""))}
         />
         <Select
           options={RECURRENCE_OPTIONS}
-          value={recurrence}
-          onChange={(e) => setRecurrence(e.target.value)}
+          value={optionValue(RECURRENCE_OPTIONS, recurrence)}
+          onChange={(e) => setRecurrence((e?.value ?? ""))}
         />
         <Button
           appearance="primary"
@@ -499,11 +481,11 @@ function CalendarPanel() {
         </Button>
       </Inline>
       <Inline shouldWrap space="space.100" alignBlock="center">
-        <Select options={RANGE_OPTIONS} value={rangeDays} onChange={(e) => setRangeDays(e.target.value)} />
+        <Select options={RANGE_OPTIONS} value={optionValue(RANGE_OPTIONS, rangeDays)} onChange={(e) => setRangeDays((e?.value ?? ""))} />
         <Select
           options={[{ label: "All types", value: "" }, ...EVENT_TYPES.map((t) => ({ label: t, value: t }))]}
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
+          value={optionValue([{ label: "All types", value: "" }, ...EVENT_TYPES.map((t) => ({ label: t, value: t }))], typeFilter)}
+          onChange={(e) => setTypeFilter((e?.value ?? ""))}
         />
       </Inline>
       <Stack space="space.200">
@@ -517,29 +499,29 @@ function CalendarPanel() {
                 {editingId === ev.id ? (
                   <Stack space="space.100">
                     <Inline shouldWrap space="space.100">
-                      <Box style={{ flex: 1, minWidth: 160 }}>
-                        <Textfield value={edit.title || ""} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
+                      <Box xcss={{ flexGrow: 1, minWidth: "160px" }}>
+                        <Textfield value={edit.title || ""} onChange={(e) => setEdit({ ...edit, title: e })} />
                       </Box>
-                      <Box style={{ minWidth: 130 }}>
-                        <Textfield placeholder="Starts" value={edit.startsAt || ""} onChange={(e) => setEdit({ ...edit, startsAt: e.target.value })} />
+                      <Box xcss={{ minWidth: "130px" }}>
+                        <Textfield placeholder="Starts" value={edit.startsAt || ""} onChange={(e) => setEdit({ ...edit, startsAt: e })} />
                       </Box>
-                      <Box style={{ minWidth: 130 }}>
-                        <Textfield placeholder="Ends" value={edit.endsAt || ""} onChange={(e) => setEdit({ ...edit, endsAt: e.target.value })} />
+                      <Box xcss={{ minWidth: "130px" }}>
+                        <Textfield placeholder="Ends" value={edit.endsAt || ""} onChange={(e) => setEdit({ ...edit, endsAt: e })} />
                       </Box>
                     </Inline>
                     <Inline shouldWrap space="space.100" alignBlock="end">
-                      <Box style={{ minWidth: 140 }}>
-                        <Textfield placeholder="Location" value={edit.location || ""} onChange={(e) => setEdit({ ...edit, location: e.target.value })} />
+                      <Box xcss={{ minWidth: "140px" }}>
+                        <Textfield placeholder="Location" value={edit.location || ""} onChange={(e) => setEdit({ ...edit, location: e })} />
                       </Box>
                       <Select
                         options={EVENT_TYPES.map((t) => ({ label: t, value: t }))}
-                        value={edit.eventType}
-                        onChange={(e) => setEdit({ ...edit, eventType: e.target.value })}
+                        value={optionValue(EVENT_TYPES.map((t) => ({ label: t, value: t })), edit.eventType)}
+                        onChange={(e) => setEdit({ ...edit, eventType: (e?.value ?? "") })}
                       />
                       <Select
                         options={RECURRENCE_OPTIONS}
-                        value={edit.recurrenceRule || ""}
-                        onChange={(e) => setEdit({ ...edit, recurrenceRule: e.target.value })}
+                        value={optionValue(RECURRENCE_OPTIONS, edit.recurrenceRule || "")}
+                        onChange={(e) => setEdit({ ...edit, recurrenceRule: (e?.value ?? "") })}
                       />
                       <Button appearance="primary" onClick={() => saveEdit(ev.id)}>Save</Button>
                       <Button appearance="subtle" onClick={() => setEditingId(null)}>Close</Button>
@@ -659,9 +641,11 @@ function NotificationPreferences() {
             alignBlock="center"
             shouldWrap
           >
-            <Text size="small" style={{ minWidth: 120 }}>
-              {safeText(type, 30)}
-            </Text>
+            <Box xcss={{ minWidth: "120px" }}>
+              <Text size="small">
+                {safeText(type, 30)}
+              </Text>
+            </Box>
             {NOTIFICATION_CHANNELS.map((channel) => (
               <Checkbox
                 key={channel}
@@ -753,7 +737,7 @@ function NotificationDelivery() {
               placeholder="you@club.com"
               value={addresses.email}
               onChange={(e) =>
-                setAddresses((v) => ({ ...v, email: e.target.value }))
+                setAddresses((v) => ({ ...v, email: e }))
               }
             />
           </Field>
@@ -771,7 +755,7 @@ function NotificationDelivery() {
               placeholder="Device or push token"
               value={addresses.push}
               onChange={(e) =>
-                setAddresses((v) => ({ ...v, push: e.target.value }))
+                setAddresses((v) => ({ ...v, push: e }))
               }
             />
           </Field>
@@ -945,15 +929,15 @@ function DocumentsPanel() {
       {error ? <SectionMessage appearance="warning">{error}</SectionMessage> : null}
       <LoadingOrError loading={docs.loading} error={docs.error} />
       <Inline shouldWrap space="space.100" alignBlock="center">
-        <Box style={{ minWidth: 140 }}>
+        <Box xcss={{ minWidth: "140px" }}>
           <Select
             options={[{ label: "All classifications", value: "" }, ...DOCUMENT_CLASSIFICATIONS.map((c) => ({ label: c, value: c }))]}
-            value={classFilter}
-            onChange={(e) => setClassFilter(e.target.value)}
+            value={optionValue([{ label: "All classifications", value: "" }, ...DOCUMENT_CLASSIFICATIONS.map((c) => ({ label: c, value: c }))], classFilter)}
+            onChange={(e) => setClassFilter((e?.value ?? ""))}
           />
         </Box>
-        <Box style={{ minWidth: 160 }}>
-          <Textfield placeholder="Filter by category…" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} />
+        <Box xcss={{ minWidth: "160px" }}>
+          <Textfield placeholder="Filter by category…" value={categoryFilter} onChange={(e) => setCategoryFilter(e)} />
         </Box>
       </Inline>
       <Stack space="space.100">
@@ -1048,22 +1032,22 @@ function DocumentDetail({ doc, onChanged, setError }) {
         <Box xcss={softPanelStyles}>
           <Stack space="space.100">
             <Inline shouldWrap space="space.100">
-              <Box style={{ flex: 1, minWidth: 160 }}>
+              <Box xcss={{ flexGrow: 1, minWidth: "160px" }}>
                 <Field label="Title">
-                  <Textfield value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />
+                  <Textfield value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e })} />
                 </Field>
               </Box>
-              <Box style={{ flex: 1, minWidth: 140 }}>
+              <Box xcss={{ flexGrow: 1, minWidth: "140px" }}>
                 <Field label="Category">
-                  <Textfield value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })} />
+                  <Textfield value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e })} />
                 </Field>
               </Box>
-              <Box style={{ minWidth: 140 }}>
+              <Box xcss={{ minWidth: "140px" }}>
                 <Field label="Classification">
                   <Select
                     options={DOCUMENT_CLASSIFICATIONS.map((c) => ({ label: c, value: c }))}
-                    value={editForm.classification}
-                    onChange={(e) => setEditForm({ ...editForm, classification: e.target.value })}
+                    value={optionValue(DOCUMENT_CLASSIFICATIONS.map((c) => ({ label: c, value: c })), editForm.classification)}
+                    onChange={(e) => setEditForm({ ...editForm, classification: (e?.value ?? "") })}
                   />
                 </Field>
               </Box>
@@ -1187,16 +1171,18 @@ function ApprovalsPanel({ roles }) {
       {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
       <LoadingOrError loading={approvals.loading} error={approvals.error} />
       <Inline shouldWrap space="space.100" alignBlock="end">
-        <Box style={{ flex: 1, minWidth: 200 }}>
-          <Textfield placeholder="New approval request…" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <Box xcss={{ flexGrow: 1, minWidth: "200px" }}>
+          <Textfield placeholder="New approval request…" value={title} onChange={(e) => setTitle(e)} />
         </Box>
         <Button appearance="primary" isDisabled={!title.trim()} onClick={request}>Request</Button>
         <Select
           options={["", "pending", "approved", "rejected", "cancelled"].map((s) => ({
             label: s || "All statuses", value: s,
           }))}
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          value={optionValue(["", "pending", "approved", "rejected", "cancelled"].map((s) => ({
+            label: s || "All statuses", value: s,
+          })), statusFilter)}
+          onChange={(e) => setStatusFilter((e?.value ?? ""))}
         />
       </Inline>
       <Stack space="space.100">
@@ -1395,66 +1381,66 @@ function AuditPanel() {
     >
       <Stack space="space.150">
         <Inline shouldWrap space="space.150" alignBlock="end">
-          <Box style={{ minWidth: 140 }}>
+          <Box xcss={{ minWidth: "140px" }}>
             <Field label="Action">
               <Textfield
                 value={filters.action}
                 placeholder="e.g. documents.upload"
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, action: e.target.value }))
+                  setFilters((f) => ({ ...f, action: e }))
                 }
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 140 }}>
+          <Box xcss={{ minWidth: "140px" }}>
             <Field label="Actor ID">
               <Textfield
                 value={filters.actorId}
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, actorId: e.target.value }))
+                  setFilters((f) => ({ ...f, actorId: e }))
                 }
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 140 }}>
+          <Box xcss={{ minWidth: "140px" }}>
             <Field label="Resource type">
               <Textfield
                 value={filters.resourceType}
                 placeholder="e.g. documents"
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, resourceType: e.target.value }))
+                  setFilters((f) => ({ ...f, resourceType: e }))
                 }
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 140 }}>
+          <Box xcss={{ minWidth: "140px" }}>
             <Field label="Resource ID">
               <Textfield
                 value={filters.resourceId}
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, resourceId: e.target.value }))
+                  setFilters((f) => ({ ...f, resourceId: e }))
                 }
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 130 }}>
+          <Box xcss={{ minWidth: "130px" }}>
             <Field label="From">
               <Textfield
                 type="date"
                 value={filters.from}
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, from: e.target.value }))
+                  setFilters((f) => ({ ...f, from: e }))
                 }
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 130 }}>
+          <Box xcss={{ minWidth: "130px" }}>
             <Field label="To">
               <Textfield
                 type="date"
                 value={filters.to}
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, to: e.target.value }))
+                  setFilters((f) => ({ ...f, to: e }))
                 }
               />
             </Field>

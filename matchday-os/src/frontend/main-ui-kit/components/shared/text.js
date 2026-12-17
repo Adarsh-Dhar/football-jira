@@ -18,6 +18,11 @@ export function safeText(value, max = 80) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+export function capitalize(value) {
+  const text = String(value ?? "");
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
 export function formatDate(value) {
   if (!value) return "—";
   const text = String(value);

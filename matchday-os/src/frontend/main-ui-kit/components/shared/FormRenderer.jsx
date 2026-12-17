@@ -1,19 +1,5 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Heading,
-  Inline,
-  Label,
-  SectionMessage,
-  Select,
-  Spinner,
-  Stack,
-  Text,
-  TextArea,
-  Textfield,
-  xcss,
-} from "@forge/react";
+import { Box, Button, Heading, Inline, Label, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import { getFormDefinition } from "../../workflows/form-definitions";
@@ -162,7 +148,7 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
                 name={field.name}
                 value={values[field.name] || ""}
                 placeholder={field.placeholder}
-                onChange={(event) => update(field.name, event.target.value)}
+                onChange={(event) => update(field.name, event)}
               />
             ) : field.type === "select" ? (
               <Select
@@ -191,7 +177,7 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
                 placeholder={field.placeholder}
                 value={values[field.name] || ""}
                 isRequired={Boolean(field.required)}
-                onChange={(event) => update(field.name, event.target.value)}
+                onChange={(event) => update(field.name, event)}
               />
             )}
           </Stack>

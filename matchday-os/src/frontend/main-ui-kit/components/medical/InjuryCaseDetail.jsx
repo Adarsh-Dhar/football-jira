@@ -1,27 +1,9 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 import RehabilitationTimeline from "./RehabilitationTimeline";
 import MedicalClearancePanel from "./MedicalClearancePanel";
 
@@ -416,14 +398,14 @@ function StageSection({
                 {f.type === "select" ? (
                   <Select
                     options={[{ label: "None", value: "" }, ...(f.options || [])]}
-                    value={values[f.name] || ""}
-                    onChange={(e) => setField(f.name, e.target.value)}
+                    value={optionValue([{ label: "None", value: "" }, ...(f.options || [])], values[f.name] || "")}
+                    onChange={(e) => setField(f.name, (e?.value ?? ""))}
                   />
                 ) : (
                   <Textfield
                     type={f.type === "datetime-local" ? "datetime-local" : f.type === "date" ? "date" : "text"}
                     value={values[f.name] || ""}
-                    onChange={(e) => setField(f.name, e.target.value)}
+                    onChange={(e) => setField(f.name, e)}
                   />
                 )}
               </Field>
@@ -628,7 +610,7 @@ function RehabSessions({ plan, onChanged }) {
           <Textfield
             type="datetime-local"
             value={scheduledAt}
-            onChange={(e) => setScheduledAt(e.target.value)}
+            onChange={(e) => setScheduledAt(e)}
           />
           <Button
             appearance="primary"

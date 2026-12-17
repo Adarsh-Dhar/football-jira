@@ -38,19 +38,19 @@ export default function ManagementPage({ dashboard = {}, roles = [], clubEpochRe
       <DashboardOverview dashboard={dashboard} />
 
       <Inline shouldWrap space="space.200" alignBlock="start">
-        <Box style={{ flex: 1, minWidth: 280 }}>
+        <Box xcss={{ flexGrow: 1, minWidth: "280px" }}>
           <SquadSummary dashboard={dashboard} />
         </Box>
-        <Box style={{ flex: 1, minWidth: 280 }}>
+        <Box xcss={{ flexGrow: 1, minWidth: "280px" }}>
           <InjuryAlerts dashboard={dashboard} />
         </Box>
       </Inline>
 
       <Inline shouldWrap space="space.200" alignBlock="start">
-        <Box style={{ flex: 1, minWidth: 280 }}>
+        <Box xcss={{ flexGrow: 1, minWidth: "280px" }}>
           <UpcomingFixtures dashboard={dashboard} />
         </Box>
-        <Box style={{ flex: 1, minWidth: 280 }}>
+        <Box xcss={{ flexGrow: 1, minWidth: "280px" }}>
           <PendingApprovals dashboard={dashboard} />
         </Box>
       </Inline>

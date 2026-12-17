@@ -1,25 +1,8 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const MAPPINGS_PATH =
   "/modules/player-performance-sports-science/gps-imports/athlete-mappings";
@@ -94,23 +77,26 @@ export default function AthleteMapping() {
       <Box xcss={softPanelStyles}>
         <Stack space="space.150">
           <Inline shouldWrap space="space.200" alignBlock="end">
-            <Box style={{ minWidth: 200 }}>
+            <Box xcss={{ minWidth: "200px" }}>
               <Field label="External athlete id">
                 <Textfield
                   value={externalId}
-                  onChange={(e) => setExternalId(e.target.value)}
+                  onChange={(e) => setExternalId(e)}
                 />
               </Field>
             </Box>
-            <Box style={{ minWidth: 220 }}>
+            <Box xcss={{ minWidth: "220px" }}>
               <Field label="Club player">
                 <Select
                   options={[
                     { label: "Select a player…", value: "" },
                     ...playerOptions,
                   ]}
-                  value={playerId}
-                  onChange={(e) => setPlayerId(e.target.value)}
+                  value={optionValue([
+                    { label: "Select a player…", value: "" },
+                    ...playerOptions,
+                  ], playerId)}
+                  onChange={(e) => setPlayerId((e?.value ?? ""))}
                 />
               </Field>
             </Box>

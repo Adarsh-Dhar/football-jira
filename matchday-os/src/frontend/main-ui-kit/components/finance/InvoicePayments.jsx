@@ -1,33 +1,9 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
-  ModalTitle,
-  ModalTransition,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const FIN = "/modules/finance-budgets-club-expenditure";
 const INVOICES_PATH = `${FIN}/invoices`;
@@ -255,28 +231,28 @@ export default function InvoicePayments() {
                 <Field label="Amount">
                   <Textfield
                     value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
+                    onChange={(e) => setAmount(e)}
                     placeholder="0.00"
                   />
                 </Field>
                 <Field label="Method">
                   <Select
                     options={PAYMENT_METHODS}
-                    value={method}
-                    onChange={(e) => setMethod(e.target.value)}
+                    value={optionValue(PAYMENT_METHODS, method)}
+                    onChange={(e) => setMethod((e?.value ?? ""))}
                   />
                 </Field>
                 <Field label="Reference (optional)">
                   <Textfield
                     value={reference}
-                    onChange={(e) => setReference(e.target.value)}
+                    onChange={(e) => setReference(e)}
                     placeholder="Bank reference / cheque number"
                   />
                 </Field>
                 <Field label="Payment date (optional)">
                   <Textfield
                     value={paidOn}
-                    onChange={(e) => setPaidOn(e.target.value)}
+                    onChange={(e) => setPaidOn(e)}
                     placeholder="YYYY-MM-DD"
                   />
                 </Field>

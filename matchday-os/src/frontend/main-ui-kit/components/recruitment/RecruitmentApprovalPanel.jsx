@@ -1,13 +1,5 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
@@ -130,12 +122,12 @@ export default function RecruitmentApprovalPanel({ targetId, onChanged }) {
 
       <Box xcss={softPanelStyles}>
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ minWidth: 240 }}>
+          <Box xcss={{ minWidth: "240px" }}>
             <Field label="New approval title">
               <Textfield
                 value={title}
                 placeholder="e.g. Sign player - medical & contract sign-off"
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => setTitle(e)}
               />
             </Field>
           </Box>

@@ -317,6 +317,50 @@ export class FakeSqlClient implements SqlClient {
       return this.ok([{ count: String(rows.length) }]);
     }
 
+    // Squad selections joined to player + fixture names
+    // (SELECTION_SELECT in selection.repository.ts). Emulates the
+    // LEFT JOINs for both the paged list and single-record shapes.
+    if (
+      sql.includes("FROM squad_selections s") &&
+      sql.includes("LEFT JOIN squad_players")
+    ) {
+      const whereMatch = sql.match(/ WHERE (.+?)(?: ORDER BY .+)?$/);
+      if (!whereMatch) {
+        throw new Error(`FakeSqlClient: selections join missing WHERE: ${sql}`);
+      }
+      const where = whereMatch[1]!;
+      const pageMatch = sql.match(/LIMIT \$(\d+) OFFSET \$(\d+)/);
+
+      let rows = this.filterRows("squad_selections", where, params);
+      rows = this.applyOrder(sql, rows);
+      if (pageMatch) {
+        const limit = Number(params[Number(pageMatch[1]) - 1]);
+        const offset = Number(params[Number(pageMatch[2]) - 1]);
+        rows = rows.slice(offset, offset + limit);
+      }
+
+      return this.ok(
+        rows.map((row) => {
+          const player = this.tables.squad_players.find(
+            (p) => p.club_id === row.club_id && p.id === row.player_id,
+          );
+          const fixture = this.tables.fixt_fixtures.find(
+            (f) => f.club_id === row.club_id && f.id === row.fixture_id,
+          );
+          const kickoff = fixture?.kickoff_at
+            ? ` · ${String(fixture.kickoff_at).slice(0, 10)}`
+            : "";
+          return {
+            ...row,
+            player_name: (player?.full_name as string | undefined) ?? null,
+            fixture_name: fixture?.opponent
+              ? `${fixture.opponent}${kickoff}`
+              : null,
+          };
+        }),
+      );
+    }
+
     // Paged list queries: SELECT x.* FROM t x WHERE ... ORDER BY ... LIMIT $n OFFSET $m
     const listMatch = sql.match(
       /^SELECT \w+\.\* FROM (\w+) \w+ WHERE (.+?) ORDER BY .+ LIMIT \$(\d+) OFFSET \$(\d+)$/,

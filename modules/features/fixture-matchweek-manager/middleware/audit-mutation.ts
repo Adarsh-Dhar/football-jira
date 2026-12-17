@@ -6,6 +6,7 @@ import type {
 } from "express";
 
 import {
+  auditOutcome,
   buildAuditRecord,
   persistAuditRecord,
   resourceIdFromParam,
@@ -41,7 +42,9 @@ export function auditMutation(input: {
                 req,
                 input.resourceIdParam,
               ),
-              outcome: "success",
+              // res.json is also invoked by the error handler, so
+              // the outcome must reflect the status actually sent.
+              outcome: auditOutcome(res.statusCode),
               metadata: input.metadata?.(req),
             }),
           );

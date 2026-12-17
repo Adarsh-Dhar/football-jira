@@ -1,12 +1,5 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Stack,
-  Text,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Stack, Text } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";

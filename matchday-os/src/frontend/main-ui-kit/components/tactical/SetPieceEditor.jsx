@@ -1,13 +1,5 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
@@ -73,28 +65,28 @@ export default function SetPieceEditor() {
       <Box xcss={softPanelStyles}>
         <Stack space="space.150">
           <Inline shouldWrap space="space.200" alignBlock="end">
-            <Box style={{ minWidth: 180 }}>
+            <Box xcss={{ minWidth: "180px" }}>
               <Field label="Name">
                 <Textfield
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => setName(e)}
                 />
               </Field>
             </Box>
-            <Box style={{ minWidth: 160 }}>
+            <Box xcss={{ minWidth: "160px" }}>
               <Field label="Type">
                 <Textfield
                   value={setPieceType}
                   placeholder="corner, free-kick…"
-                  onChange={(e) => setSetPieceType(e.target.value)}
+                  onChange={(e) => setSetPieceType(e)}
                 />
               </Field>
             </Box>
-            <Box style={{ minWidth: 180 }}>
+            <Box xcss={{ minWidth: "180px" }}>
               <Field label="Diagram reference">
                 <Textfield
                   value={diagramRef}
-                  onChange={(e) => setDiagramRef(e.target.value)}
+                  onChange={(e) => setDiagramRef(e)}
                 />
               </Field>
             </Box>

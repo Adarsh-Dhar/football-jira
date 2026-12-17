@@ -27,6 +27,7 @@ interface Tables {
   fixt_event_outbox: Row[];
   fixt_reference_data: Row[];
   comp_competition_rules: Row[];
+  squad_players: Row[];
 }
 
 let idCounter = 0;
@@ -54,6 +55,8 @@ const TABLE_NAMES = [
   "fixt_reference_data",
   // Shared competition-rules table read by squad-size validation.
   "comp_competition_rules",
+  // Squad-module roster read for position-vs-slot validation.
+  "squad_players",
 ] as const;
 
 type TableName = (typeof TABLE_NAMES)[number];
@@ -88,6 +91,7 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
     submitted_at: null,
   },
   comp_competition_rules: { status: "active", competition_id: null, rule_data: null },
+  squad_players: {},
   fixt_match_reports: { status: "draft", summary: null, score: null },
   fixt_audit_logs: {},
   fixt_event_outbox: {
@@ -125,6 +129,7 @@ export class FakeSqlClient implements SqlClient {
     fixt_event_outbox: [],
     fixt_reference_data: [],
     comp_competition_rules: [],
+    squad_players: [],
   };
 
   /** Every statement executed, for assertions. */

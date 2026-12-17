@@ -12,6 +12,9 @@ export interface SquadSelectionRow {
   eligibility_snapshot: unknown;
   created_at: string | Date;
   updated_at: string | Date;
+  /** Joined display fields - only populated by list/findById. */
+  player_name?: string | null;
+  fixture_name?: string | null;
 }
 
 export interface SquadSelectionListOptions {
@@ -39,6 +42,8 @@ export function toSquadSelection(row: SquadSelectionRow) {
     playerId: row.player_id,
     selectionType: row.selection_type ?? undefined,
     status: row.status,
+    playerName: row.player_name ?? undefined,
+    fixtureName: row.fixture_name ?? undefined,
     eligibilitySnapshot: row.eligibility_snapshot ?? undefined,
     eligibility: summarizeEligibilitySnapshot(row.eligibility_snapshot),
     createdAt: iso(row.created_at),
@@ -47,6 +52,22 @@ export function toSquadSelection(row: SquadSelectionRow) {
 }
 
 export type SquadSelection = ReturnType<typeof toSquadSelection>;
+
+/**
+ * List/detail reads join the player and fixture tables so callers get
+ * human-readable names instead of bare foreign keys. Both joins are
+ * LEFT JOINs: a selection must still surface even if the referenced
+ * player or fixture row is missing.
+ */
+const SELECTION_SELECT = `
+  SELECT s.*,
+         p.full_name AS player_name,
+         f.opponent || ' · ' || to_char(f.kickoff_at, 'DD Mon YYYY') AS fixture_name
+  FROM squad_selections s
+  LEFT JOIN squad_players p
+    ON p.club_id = s.club_id AND p.id = s.player_id
+  LEFT JOIN fixt_fixtures f
+    ON f.club_id = s.club_id AND f.id = s.fixture_id`;
 
 export class SquadSelectionRepository {
   constructor(private readonly db: SqlClient) {}
@@ -86,8 +107,8 @@ export class SquadSelectionRepository {
     selectionId: string,
   ): Promise<SquadSelectionRow | null> {
     const result = await this.db.query<SquadSelectionRow>(
-      `SELECT * FROM squad_selections
-       WHERE club_id = $1 AND id = $2`,
+      `${SELECTION_SELECT}
+       WHERE s.club_id = $1 AND s.id = $2`,
       [clubId, selectionId],
     );
     return result.rows[0] ?? null;
@@ -136,7 +157,7 @@ export class SquadSelectionRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SquadSelectionRow>(
-        `SELECT s.* FROM squad_selections s
+        `${SELECTION_SELECT}
          WHERE ${where}
          ORDER BY s.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

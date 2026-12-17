@@ -1,28 +1,9 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Heading,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Heading, Inline, Pressable, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 import InjuryCaseDetail from "./InjuryCaseDetail";
 
 const INJURIES_PATH = "/modules/injury-management-rehabilitation/injuries";
@@ -122,8 +103,14 @@ export default function MedicalWorkspace({ roles = [] }) {
                   (s) => ({ label: s.replace(/_/g, " "), value: s }),
                 ),
               ]}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              value={optionValue([
+                { label: "Open cases", value: "open" },
+                { label: "All cases", value: "all" },
+                ...["reported", "assessing", "rehabilitating", "modified_training", "recovered"].map(
+                  (s) => ({ label: s.replace(/_/g, " "), value: s }),
+                ),
+              ], statusFilter)}
+              onChange={(e) => setStatusFilter((e?.value ?? ""))}
             />
             <Button appearance="primary" onClick={() => setShowForm((v) => !v)}>
               {showForm ? "Cancel" : "Register injury"}
@@ -132,15 +119,15 @@ export default function MedicalWorkspace({ roles = [] }) {
         }
       >
         <Inline shouldWrap space="space.300" alignBlock="start">
-          <Box xcss={softPanelStyles} style={{ flex: 1, minWidth: 140 }}>
+          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
             <Text size="small" color="color.text.subtle">Open cases</Text>
             <Heading as="h4">{stats.open}</Heading>
           </Box>
-          <Box xcss={softPanelStyles} style={{ flex: 1, minWidth: 140 }}>
+          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
             <Text size="small" color="color.text.subtle">Recovered</Text>
             <Heading as="h4">{stats.recovered}</Heading>
           </Box>
-          <Box xcss={softPanelStyles} style={{ flex: 1, minWidth: 140 }}>
+          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
             <Text size="small" color="color.text.subtle">Total recorded</Text>
             <Heading as="h4">{stats.total}</Heading>
           </Box>
@@ -154,21 +141,21 @@ export default function MedicalWorkspace({ roles = [] }) {
               <Field label="Player *">
                 <Select
                   options={[{ label: "Select a player…", value: "" }, ...playerOptions]}
-                  value={form.playerId}
-                  onChange={(e) => setForm((f) => ({ ...f, playerId: e.target.value }))}
+                  value={optionValue([{ label: "Select a player…", value: "" }, ...playerOptions], form.playerId)}
+                  onChange={(e) => setForm((f) => ({ ...f, playerId: (e?.value ?? "") }))}
                 />
               </Field>
               <Field label="Occurred on *">
                 <Textfield
                   type="date"
                   value={form.occurredOn}
-                  onChange={(e) => setForm((f) => ({ ...f, occurredOn: e.target.value }))}
+                  onChange={(e) => setForm((f) => ({ ...f, occurredOn: e }))}
                 />
               </Field>
               <Field label="Body location / description">
                 <Textfield
                   value={form.location}
-                  onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+                  onChange={(e) => setForm((f) => ({ ...f, location: e }))}
                 />
               </Field>
               <Inline space="space.100">
@@ -195,27 +182,25 @@ export default function MedicalWorkspace({ roles = [] }) {
             {visible.map((injury) => (
               <Box
                 key={injury.id}
-                xcss={softPanelStyles}
-                style={{
-                  cursor: "pointer",
-                  outline: selectedId === injury.id ? "2px solid #1868DB" : undefined,
+                xcss={{
+                  ...softPanelStyles,
+                  boxShadow: selectedId === injury.id ? "0 0 0 2px #1868DB" : undefined,
                 }}
               >
-                <Stack
-                  space="space.050"
-                  onClick={() => setSelectedId(injury.id)}
-                >
-                  <Inline spread="space-between" alignBlock="center">
-                    <Text weight="semibold">
-                      {safeText(injury.playerName || "Unknown player", 60)}
+                <Pressable onClick={() => setSelectedId(injury.id)}>
+                  <Stack space="space.050">
+                    <Inline spread="space-between" alignBlock="center">
+                      <Text weight="semibold">
+                        {safeText(injury.playerName || "Unknown player", 60)}
+                      </Text>
+                      <StatusBadge status={injury.status} />
+                    </Inline>
+                    <Text size="small" color="color.text.subtle">
+                      Occurred {formatDate(injury.occurredOn)}
+                      {injury.location ? ` · ${safeText(injury.location, 60)}` : ""}
                     </Text>
-                    <StatusBadge status={injury.status} />
-                  </Inline>
-                  <Text size="small" color="color.text.subtle">
-                    Occurred {formatDate(injury.occurredOn)}
-                    {injury.location ? ` · ${safeText(injury.location, 60)}` : ""}
-                  </Text>
-                </Stack>
+                  </Stack>
+                </Pressable>
               </Box>
             ))}
           </Stack>

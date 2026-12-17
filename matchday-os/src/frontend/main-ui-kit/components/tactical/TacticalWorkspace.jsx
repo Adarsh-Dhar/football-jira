@@ -1,29 +1,11 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  TextArea,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 import FormationSelector from "./FormationSelector";
+import { positionCodes } from "../shared/position-utils";
 import PlayerRoleEditor from "./PlayerRoleEditor";
 import SetPieceEditor from "./SetPieceEditor";
 import TacticalBoard from "./TacticalBoard";
@@ -46,6 +28,42 @@ function positionForSlot(slot, rowCount) {
   if (slot.row === 1) return "DEF";
   if (slot.row === rowCount) return "FWD";
   return "MID";
+}
+
+/**
+ * Coarse grouping of player position codes onto the tactical
+ * board's GK/DEF/MID/FWD lines. Mirrors the team-sheet slot rules:
+ * a recorded position must map to the slot's line.
+ */
+const POSITION_GROUPS = {
+  GK: "GK",
+  RB: "DEF",
+  CB: "DEF",
+  LB: "DEF",
+  RWB: "DEF",
+  LWB: "DEF",
+  CDM: "MID",
+  CM: "MID",
+  CAM: "MID",
+  RM: "MID",
+  LM: "MID",
+  RW: "FWD",
+  LW: "FWD",
+  ST: "FWD",
+};
+
+/**
+ * Whether a squad player may occupy a pitch slot. The goalkeeper
+ * slot requires a recorded GK position; outfield slots accept a
+ * player whose position maps to the slot's line group, and players
+ * with no recorded position may fill any outfield slot.
+ */
+function playerFitsSlot(player, slot, rowCount) {
+  const group = positionForSlot(slot, rowCount);
+  const codes = positionCodes(player?.position);
+  if (group === "GK") return codes.includes("GK");
+  if (codes.length === 0) return true;
+  return codes.some((code) => POSITION_GROUPS[code] === group);
 }
 
 /**
@@ -90,6 +108,14 @@ export default function TacticalWorkspace() {
   }, [players.items]);
 
   const slots = useMemo(() => buildSlots(formation), [formation]);
+  // Outfield row count feeding positionForSlot's DEF/MID/FWD split;
+  // falls back to the default formation exactly like buildSlots.
+  const outfieldRowCount = useMemo(
+    () =>
+      (parseFormation(formation) ?? parseFormation(DEFAULT_FORMATION) ?? [])
+        .length,
+    [formation],
+  );
   const starterIds = useMemo(
     () => Object.values(assignments).filter(Boolean),
     [assignments],
@@ -177,6 +203,14 @@ export default function TacticalWorkspace() {
       setError("That player is already in the lineup.");
       return;
     }
+    const slot = slots.find((s) => s.key === slotKey);
+    const player = playersById.get(selectedPlayerId);
+    if (slot && player && !playerFitsSlot(player, slot, outfieldRowCount)) {
+      setError(
+        `${safeText(player.fullName || player.name, 30)}'s position cannot play this slot.`,
+      );
+      return;
+    }
     setAssignments((prev) => ({ ...prev, [slotKey]: selectedPlayerId }));
     setSelectedSlot(slotKey);
     setError("");
@@ -204,9 +238,18 @@ export default function TacticalWorkspace() {
   function promoteFromBench(index) {
     const entry = bench[index];
     if (!entry) return;
-    const emptySlot = slots.find((s) => !assignments[s.key]);
+    const player = playersById.get(entry.playerId);
+    const emptySlot = slots.find(
+      (s) =>
+        !assignments[s.key] &&
+        (!player || playerFitsSlot(player, s, outfieldRowCount)),
+    );
     if (!emptySlot) {
-      setError("No empty starting slot available.");
+      setError(
+        slots.some((s) => !assignments[s.key])
+          ? `${safeText(player?.fullName || player?.name || "Player", 30)}'s position cannot play any open slot.`
+          : "No empty starting slot available.",
+      );
       return;
     }
     setAssignments((prev) => ({ ...prev, [emptySlot.key]: entry.playerId }));
@@ -222,14 +265,13 @@ export default function TacticalWorkspace() {
   }
 
   function buildPayload() {
-    const outfieldRows = parseFormation(formation) ?? [];
     const starters = slots.map((slot) => {
       const playerId = assignments[slot.key];
       if (!playerId) return null;
       const meta = roles[playerId] || {};
       return {
         playerId,
-        position: positionForSlot(slot, outfieldRows.length),
+        position: positionForSlot(slot, outfieldRowCount),
         ...slotCoordinates(slot),
         ...(meta.role ? { role: meta.role } : {}),
         ...(meta.instructions ? { instructions: meta.instructions } : {}),
@@ -331,7 +373,7 @@ export default function TacticalWorkspace() {
         ) : null}
 
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ minWidth: 220 }}>
+          <Box xcss={{ minWidth: "220px" }}>
             <Field label="Game plan">
               <Select
                 options={[
@@ -341,21 +383,27 @@ export default function TacticalWorkspace() {
                     value: p.id,
                   })),
                 ]}
-                value={gamePlanId}
+                value={optionValue([
+                  { label: "New game plan…", value: "" },
+                  ...plans.items.map((p) => ({
+                    label: `${safeText(p.title, 50)} (${p.status})`,
+                    value: p.id,
+                  })),
+                ], gamePlanId)}
                 onChange={(e) => {
-                  setGamePlanId(e.target.value);
+                  setGamePlanId((e?.value ?? ""));
                   resetEditor();
                 }}
               />
             </Field>
           </Box>
           {!gamePlanId ? (
-            <Box style={{ minWidth: 200 }}>
+            <Box xcss={{ minWidth: "200px" }}>
               <Field label="New plan title">
                 <Textfield
                   value={newPlanTitle}
                   placeholder="e.g. vs Rivals - home"
-                  onChange={(e) => setNewPlanTitle(e.target.value)}
+                  onChange={(e) => setNewPlanTitle(e)}
                 />
               </Field>
             </Box>
@@ -364,7 +412,7 @@ export default function TacticalWorkspace() {
 
         {gamePlanId ? (
           <Inline shouldWrap space="space.200" alignBlock="end">
-            <Box style={{ minWidth: 220 }}>
+            <Box xcss={{ minWidth: "220px" }}>
               <Field label="Existing lineup">
                 <Select
                   options={[
@@ -374,10 +422,16 @@ export default function TacticalWorkspace() {
                       value: l.id,
                     })),
                   ]}
-                  value={lineupId}
+                  value={optionValue([
+                    { label: "Start a new lineup", value: "" },
+                    ...lineups.items.map((l) => ({
+                      label: `Lineup ${String(l.id).slice(0, 8)} (${l.status})`,
+                      value: l.id,
+                    })),
+                  ], lineupId)}
                   onChange={(e) => {
                     const found = lineups.items.find(
-                      (l) => l.id === e.target.value,
+                      (l) => l.id === (e?.value ?? ""),
                     );
                     if (found) loadLineup(found);
                     else resetEditor();
@@ -525,7 +579,7 @@ export default function TacticalWorkspace() {
 
           <Panel title="Captain & notes">
             <Inline shouldWrap space="space.200" alignBlock="end">
-              <Box style={{ minWidth: 220 }}>
+              <Box xcss={{ minWidth: "220px" }}>
                 <Field label="Captain">
                   <Select
                     options={[
@@ -538,9 +592,18 @@ export default function TacticalWorkspace() {
                         value: id,
                       })),
                     ]}
-                    value={captainId}
+                    value={optionValue([
+                      { label: "No captain", value: "" },
+                      ...starterIds.map((id) => ({
+                        label: safeText(
+                          playersById.get(id)?.fullName || id,
+                          50,
+                        ),
+                        value: id,
+                      })),
+                    ], captainId)}
                     isDisabled={!editable}
-                    onChange={(e) => setCaptainId(e.target.value)}
+                    onChange={(e) => setCaptainId((e?.value ?? ""))}
                   />
                 </Field>
               </Box>
@@ -549,7 +612,7 @@ export default function TacticalWorkspace() {
               <TextArea
                 value={notes}
                 isDisabled={!editable}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={(e) => setNotes(e)}
               />
             </Field>
           </Panel>

@@ -1,5 +1,5 @@
 import React from "react";
-import { Inline, Stack, Text } from "@forge/react";
+import { Box, Inline, Stack, Text } from "@forge/react";
 
 import { Panel, safeText, useApiList } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
@@ -30,17 +30,19 @@ export default function PublicationCalendar() {
           const linked = entry.contentId ? contentById[entry.contentId] : null;
           return (
             <Inline key={entry.id} space="space.200" alignBlock="center">
-              <Text size="small" color="color.text.subtle" style={{ minWidth: 130 }}>
-                {safeText(String(entry.startsAt || entry.publishAt || "").slice(0, 16).replace("T", " "), 30)}
-              </Text>
-              <Stack space="space.025" style={{ flex: 1 }}>
+              <Box xcss={{ minWidth: "130px" }}>
+                <Text size="small" color="color.text.subtle">
+                  {safeText(String(entry.startsAt || entry.publishAt || "").slice(0, 16).replace("T", " "), 30)}
+                </Text>
+              </Box>
+              <Box xcss={{ flexGrow: 1 }}><Stack space="space.025">
                 <Text size="small">{safeText(entry.title, 100)}</Text>
                 {linked ? (
                   <Text size="small" color="color.text.subtle">
                     {safeText(linked.title, 80)} · {safeText(linked.contentType || "", 30)}
                   </Text>
                 ) : null}
-              </Stack>
+              </Stack></Box>
               {entry.status ? <StatusBadge status={entry.status} /> : null}
               {linked?.status ? <StatusBadge status={linked.status} /> : null}
             </Inline>

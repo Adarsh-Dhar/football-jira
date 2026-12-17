@@ -1,24 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  Box,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-} from "@forge/react";
+import { Box, Inline, SectionMessage, Select, Stack, Text } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const PLAYERS_PATH = "/modules/squad-player-coordination/players";
 const PROFILE_PATH = (id) =>
@@ -62,8 +47,8 @@ export default function Player360({ initialPlayerId, roles = [] }) {
       >
         <Select
           options={[{ label: "Select a player…", value: "" }, ...options]}
-          value={playerId}
-          onChange={(e) => setPlayerId(e.target.value)}
+          value={optionValue([{ label: "Select a player…", value: "" }, ...options], playerId)}
+          onChange={(e) => setPlayerId((e?.value ?? ""))}
         />
         <LoadingOrError loading={players.loading} error={players.error} />
       </Panel>

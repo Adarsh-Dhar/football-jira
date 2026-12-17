@@ -1,5 +1,5 @@
 import React from "react";
-import { Inline, Stack, Text } from "@forge/react";
+import { Box, Inline, Stack, Text } from "@forge/react";
 
 import { Panel, safeText, useApiList } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
@@ -57,12 +57,12 @@ export default function AssetLibrary() {
         </Text>
         {docs.items.slice(0, 6).map((doc) => (
           <Inline key={doc.id} space="space.100" alignBlock="center">
-            <Stack space="space.025" style={{ flex: 1 }}>
+            <Box xcss={{ flexGrow: 1 }}><Stack space="space.025">
               <Text size="small">{safeText(doc.title, 100)}</Text>
               <Text size="small" color="color.text.subtle">
                 {safeText(doc.storageKey || doc.category || "", 120)}
               </Text>
-            </Stack>
+            </Stack></Box>
             {doc.status ? <StatusBadge status={doc.status} /> : null}
           </Inline>
         ))}

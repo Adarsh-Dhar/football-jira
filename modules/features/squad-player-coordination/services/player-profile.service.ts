@@ -13,8 +13,15 @@ const UNDEFINED_TABLE = "42P01";
 const UNDEFINED_COLUMN = "42703";
 
 function isMissingSchemaObject(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code;
-  return code === UNDEFINED_TABLE || code === UNDEFINED_COLUMN;
+  // DatabaseClient wraps driver errors in HttpError, so the Postgres
+  // SQLSTATE only survives on the cause chain - walk it.
+  let cur: unknown = error;
+  while (cur !== null && typeof cur === "object") {
+    const code = (cur as { code?: unknown }).code;
+    if (code === UNDEFINED_TABLE || code === UNDEFINED_COLUMN) return true;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 interface ProfileSection {
@@ -45,6 +52,13 @@ interface ProfileSection {
    */
   fields: readonly string[];
   limit: number;
+  /**
+   * Column used for the newest-first ordering. Defaults to
+   * `created_at`; tables that audit with a domain timestamp instead
+   * (e.g. attendance_records.recorded_at) set it explicitly so the
+   * ORDER BY never references a missing column.
+   */
+  orderBy?: string;
 }
 
 /**
@@ -386,6 +400,9 @@ const PROFILE_SECTIONS: readonly ProfileSection[] = [
   {
     key: "academyIdentity",
     table: "academy_players",
+    // academy_players has no player_id column: promoted players share
+    // the squad player's id directly, so the join column is `id`.
+    playerColumn: "id",
     permission: "academy.players.read",
     fields: [
       "id",
@@ -471,6 +488,9 @@ const PROFILE_SECTIONS: readonly ProfileSection[] = [
     permission: "academy.attendance.read",
     fields: ["id", "session_id", "status", "recorded_at", "updated_at"],
     limit: 20,
+    // attendance_records has no created_at; recorded_at is its
+    // event timestamp.
+    orderBy: "recorded_at",
   },
   // Recruitment - linked through recruit_targets.squad_player_id,
   // populated when a signed target is converted into this player.
@@ -506,7 +526,7 @@ export class PlayerProfileService {
       const result = await this.db.query<Record<string, unknown>>(
         `SELECT ${spec.fields.join(", ")} FROM ${spec.table}
          WHERE club_id = $1 AND ${playerColumn} = $2
-         ORDER BY created_at DESC
+         ORDER BY ${spec.orderBy ?? "created_at"} DESC
          LIMIT $3`,
         [clubId, playerId, spec.limit],
       );

@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { Box, Inline, Select, Text, Textfield } from "@forge/react";
 
-import { Field } from "../shared/ui";
+import {Field, optionValue} from "../shared/ui";
 import {
   FORMATION_PRESETS,
   parseFormation,
@@ -34,7 +34,7 @@ export default function FormationSelector({
 
   return (
     <Inline shouldWrap space="space.200" alignBlock="end">
-      <Box style={{ minWidth: 200 }}>
+      <Box xcss={{ minWidth: "200px" }}>
         <Field label="Formation">
           <Select
             options={[
@@ -43,17 +43,22 @@ export default function FormationSelector({
                 ? [{ label: value, value }]
                 : []),
             ]}
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
+            value={optionValue([
+              ...options,
+              ...(value && !options.some((o) => o.value === value)
+                ? [{ label: value, value }]
+                : []),
+            ], value)}
+            onChange={(e) => onChange((e?.value ?? ""))}
           />
         </Field>
       </Box>
-      <Box style={{ minWidth: 160 }}>
+      <Box xcss={{ minWidth: "160px" }}>
         <Field label="Custom (e.g. 4-2-3-1)">
           <Textfield
             value={isPreset ? "" : value}
             placeholder="4-2-3-1"
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => onChange(e)}
           />
         </Field>
       </Box>

@@ -1,5 +1,5 @@
 import React from "react";
-import { Inline, Stack, Text } from "@forge/react";
+import { Box, Inline, Stack, Text } from "@forge/react";
 
 import { safeText } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
@@ -28,9 +28,11 @@ export default function BoardReportViewer({ row: record }) {
         {fields.map(([label, value]) =>
           value && value !== "? → ?" ? (
             <Inline key={label} space="space.100" alignBlock="center">
-              <Text size="small" color="color.text.subtle" style={{ minWidth: 90 }}>
-                {label}
-              </Text>
+              <Box xcss={{ minWidth: "90px" }}>
+                <Text size="small" color="color.text.subtle">
+                  {label}
+                </Text>
+              </Box>
               <Text size="small">{safeText(String(value), 300)}</Text>
             </Inline>
           ) : null,

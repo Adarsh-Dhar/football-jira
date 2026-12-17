@@ -352,6 +352,21 @@ describe("MatchdaySquadService", () => {
 
   const PLAYER_B = "22222222-2222-4222-8222-222222222222";
 
+  /** Recorded squad_players positions used by slot validation. */
+  function seedPositions(
+    db: FakeSqlClient,
+    positions: Record<string, string>,
+  ) {
+    db.seed(
+      "squad_players",
+      Object.entries(positions).map(([id, position]) => ({
+        id,
+        club_id: CLUB,
+        position,
+      })),
+    );
+  }
+
   function seedCompetitionFixture(db: FakeSqlClient) {
     db.seed("fixt_competitions", [
       {
@@ -388,6 +403,9 @@ describe("MatchdaySquadService", () => {
     service: MatchdaySquadService,
     db: FakeSqlClient,
   ) {
+    // The test formation is GK + ST, so the players' recorded
+    // positions must match the slots they hold at finalisation.
+    seedPositions(db, { [PLAYER]: "GK", [PLAYER_B]: "ST" });
     const a = await service.create(CLUB, "user-1", {
       fixtureId: "fx-1",
       playerId: PLAYER,
@@ -578,6 +596,8 @@ describe("MatchdaySquadService", () => {
   it("assigns a squad row to a slot and vacates the previous occupant", async () => {
     const db = new FakeSqlClient();
     seedFixture(db);
+    // Both players can keep goal for this test's GK slot.
+    seedPositions(db, { [PLAYER]: "GK", [PLAYER_B]: "GK" });
     const service = squadService(db, checker());
     const a = await service.create(CLUB, "user-1", {
       fixtureId: "fx-1",
@@ -587,6 +607,9 @@ describe("MatchdaySquadService", () => {
       fixtureId: "fx-1",
       playerId: PLAYER_B,
     });
+    // Pitch slots only accept approved selections.
+    await service.approve(CLUB, "approver-1", a.id);
+    await service.approve(CLUB, "approver-1", b.id);
     await service.saveTeamSheet(CLUB, "user-1", {
       fixtureId: "fx-1",
       formation: "test",
@@ -708,5 +731,186 @@ describe("MatchdaySquadService", () => {
         error.code ===
           FIXTURE_ERROR_CODES.MATCHDAY_SQUAD_INVALID_TRANSITION,
     );
+  });
+
+  // -------------------------------------- position vs slot -----
+
+  it("rejects assigning a player to a slot their position cannot play", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    seedPositions(db, { [PLAYER]: "ST", [PLAYER_B]: "GK" });
+    const service = squadService(db, checker());
+    const striker = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER,
+    });
+    const keeper = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER_B,
+    });
+    await service.approve(CLUB, "approver-1", striker.id);
+    await service.approve(CLUB, "approver-1", keeper.id);
+    await service.saveTeamSheet(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      formation: "test",
+    });
+
+    // A striker cannot keep goal.
+    await assert.rejects(
+      () =>
+        service.assignTeamSheetSlot(CLUB, "user-1", "GK", {
+          fixtureId: "fx-1",
+          squadRowId: striker.id,
+        }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        String(error.message).includes("cannot play"),
+    );
+    // The goalkeeper fits the same slot.
+    const result = await service.assignTeamSheetSlot(
+      CLUB,
+      "user-1",
+      "GK",
+      { fixtureId: "fx-1", squadRowId: keeper.id },
+    );
+    assert.equal(result.assigned?.playerId, PLAYER_B);
+  });
+
+  it("rejects finalization when a starter sits in a slot their position cannot play", async () => {
+    const db = new FakeSqlClient();
+    seedCompetitionFixture(db);
+    // Player A is recorded as a striker but holds the GK slot -
+    // written before the slot gate existed, so only finalisation
+    // can catch it.
+    seedPositions(db, { [PLAYER]: "ST", [PLAYER_B]: "ST" });
+    const service = squadService(db, checker());
+    await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER,
+      role: "GK",
+    });
+    await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER_B,
+      role: "ST",
+    });
+    await service.saveTeamSheet(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      formation: "test",
+    });
+
+    await assert.rejects(
+      () => service.finalizeTeamSheet(CLUB, "approver-1", "fx-1"),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        String(error.message).includes("cannot play"),
+    );
+    assert.equal(
+      db.tables.fixt_matchday_team_sheets[0]?.status,
+      "draft",
+    );
+  });
+
+  it("rejects role writes that are not playable formation slots", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    seedPositions(db, { [PLAYER]: "ST", [PLAYER_B]: "GK" });
+    const service = squadService(db, checker());
+    const striker = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER,
+    });
+    const keeper = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER_B,
+    });
+    await service.saveTeamSheet(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      formation: "test",
+    });
+
+    // 'CB' is not part of the test formation at all.
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", striker.id, { role: "CB" }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        String(error.message).includes("not part of"),
+    );
+    // 'GK' is a real slot but a striker cannot play it.
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", striker.id, { role: "GK" }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        String(error.message).includes("cannot play"),
+    );
+    // The keeper can take the same slot through the role path.
+    const updated = await service.update(CLUB, "user-1", keeper.id, {
+      role: "GK",
+    });
+    assert.equal(updated.role, "GK");
+    assert.equal(updated.classification, "starter");
+  });
+
+  it("rejects assigning a pending (unapproved) player to a slot", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    seedPositions(db, { [PLAYER]: "GK" });
+    const service = squadService(db, checker());
+    const pending = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER,
+    });
+    await service.saveTeamSheet(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      formation: "test",
+    });
+
+    await assert.rejects(
+      () =>
+        service.assignTeamSheetSlot(CLUB, "user-1", "GK", {
+          fixtureId: "fx-1",
+          squadRowId: pending.id,
+        }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        String(error.message).includes("must be approved"),
+    );
+
+    // Once approved the same assignment succeeds.
+    await service.approve(CLUB, "approver-1", pending.id);
+    const result = await service.assignTeamSheetSlot(
+      CLUB,
+      "user-1",
+      "GK",
+      { fixtureId: "fx-1", squadRowId: pending.id },
+    );
+    assert.equal(result.assigned?.playerId, PLAYER);
+  });
+
+  it("rejects approving a starter whose position cannot play their slot", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    seedPositions(db, { [PLAYER]: "ST" });
+    const service = squadService(db, checker());
+    // Striker written into the GK slot before the sheet existed.
+    const striker = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      playerId: PLAYER,
+      role: "GK",
+    });
+    await service.saveTeamSheet(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      formation: "test",
+    });
+
+    await assert.rejects(
+      () => service.approve(CLUB, "approver-1", striker.id),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        String(error.message).includes("cannot play"),
+    );
+    assert.equal(striker.approvalStatus, "pending");
   });
 });

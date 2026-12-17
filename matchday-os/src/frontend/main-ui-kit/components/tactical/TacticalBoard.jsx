@@ -1,12 +1,5 @@
 import React from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  Stack,
-  Text,
-  xcss,
-} from "@forge/react";
+import { Box, Button, Inline, Stack, Text, xcss } from "@forge/react";
 
 import { safeText } from "../shared/text";
 

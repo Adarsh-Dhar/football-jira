@@ -1,7 +1,7 @@
 import React from "react";
-import { Inline, Stack, Text } from "@forge/react";
+import { Box, Inline, Stack, Text } from "@forge/react";
 
-import { Panel, safeText, useApiList } from "../shared/ui";
+import { Panel, capitalize, safeText, useApiList } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
 
 const MKT = "/modules/media-marketing-club-communications";
@@ -31,8 +31,8 @@ export default function ContentApprovalPanel() {
           </Stack>
           {Object.entries(pipeline).map(([status, count]) => (
             <Stack key={status} space="space.050">
-              <Text size="small" color="color.text.subtle" style={{ textTransform: "capitalize" }}>
-                {status}
+              <Text size="small" color="color.text.subtle">
+                {capitalize(status)}
               </Text>
               <Text weight="semibold">{count}</Text>
             </Stack>
@@ -40,14 +40,14 @@ export default function ContentApprovalPanel() {
         </Inline>
         {pending.slice(0, 8).map((approval) => (
           <Inline key={approval.id} space="space.200" alignBlock="center">
-            <Stack space="space.025" style={{ flex: 1 }}>
+            <Box xcss={{ flexGrow: 1 }}><Stack space="space.025">
               <Text size="small">{safeText(approval.title, 100)}</Text>
               <Text size="small" color="color.text.subtle">
                 {approval.approverName || approval.approverId
                   ? `approver ${safeText(approval.approverName || approval.approverId, 60)}`
                   : ""}
               </Text>
-            </Stack>
+            </Stack></Box>
             {approval.status ? <StatusBadge status={approval.status} /> : null}
           </Inline>
         ))}

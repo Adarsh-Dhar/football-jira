@@ -1,7 +1,7 @@
 import React from "react";
-import { Inline, Stack, Text } from "@forge/react";
+import { Box, Inline, Stack, Text } from "@forge/react";
 
-import { Panel, safeText, useApiList } from "../shared/ui";
+import { Panel, capitalize, safeText, useApiList } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
 
 const RISK = "/modules/security-safety-risk-management";
@@ -55,10 +55,10 @@ export default function RiskRegisterBoard() {
         <Inline shouldWrap space="space.200">
           {LEVELS.map((band) => (
             <Stack key={band} space="space.050">
-              <Text size="small" color="color.text.subtle" style={{ textTransform: "capitalize" }}>
-                {band}
+              <Text size="small" color="color.text.subtle">
+                {capitalize(band)}
               </Text>
-              <Text weight="semibold" style={{ color: band === "critical" ? "#C9372C" : undefined }}>
+              <Text weight="semibold" color={band === "critical" ? "color.text.danger" : undefined}>
                 {counts[band]}
               </Text>
             </Stack>
@@ -66,7 +66,7 @@ export default function RiskRegisterBoard() {
         </Inline>
         {scored.slice(0, 8).map((risk) => (
           <Inline key={risk.id} space="space.200" alignBlock="center">
-            <Stack space="space.025" style={{ minWidth: 220 }}>
+            <Box xcss={{ minWidth: "220px" }}><Stack space="space.025">
               <Text size="small">{safeText(risk.title, 80)}</Text>
               <Text size="small" color="color.text.subtle">
                 L{risk.likelihood} × I{risk.impact} = {risk.rating}
@@ -75,7 +75,7 @@ export default function RiskRegisterBoard() {
                   ? ` · due ${safeText(risk.dueOn || risk.mitigationDueOn, 20)}`
                   : ""}
               </Text>
-            </Stack>
+            </Stack></Box>
             <StatusBadge status={risk.band} />
           </Inline>
         ))}

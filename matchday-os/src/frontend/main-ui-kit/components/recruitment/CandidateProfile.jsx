@@ -1,27 +1,9 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 import ScoutReportDetail from "./ScoutReportDetail";
 import RecruitmentApprovalPanel from "./RecruitmentApprovalPanel";
 import { TARGETS_PATH } from "./RecruitmentPipeline";
@@ -201,15 +183,18 @@ export default function CandidateProfile({
                 recruitment history appears in Player 360.
               </Text>
               <Inline shouldWrap space="space.200" alignBlock="end">
-                <Box style={{ minWidth: 220 }}>
+                <Box xcss={{ minWidth: "220px" }}>
                   <Field label="Squad player">
                     <Select
                       options={[
                         { label: "Select a player…", value: "" },
                         ...playerOptions,
                       ]}
-                      value={linkPlayerId}
-                      onChange={(e) => setLinkPlayerId(e.target.value)}
+                      value={optionValue([
+                        { label: "Select a player…", value: "" },
+                        ...playerOptions,
+                      ], linkPlayerId)}
+                      onChange={(e) => setLinkPlayerId((e?.value ?? ""))}
                     />
                   </Field>
                 </Box>
@@ -268,22 +253,22 @@ export default function CandidateProfile({
         <Box xcss={softPanelStyles}>
           <Stack space="space.100">
             <Inline shouldWrap space="space.200" alignBlock="end">
-              <Box style={{ minWidth: 200 }}>
+              <Box xcss={{ minWidth: "200px" }}>
                 <Field label="Report title">
                   <Textfield
                     value={reportForm.title}
                     onChange={(e) =>
-                      setReportForm((f) => ({ ...f, title: e.target.value }))
+                      setReportForm((f) => ({ ...f, title: e }))
                     }
                   />
                 </Field>
               </Box>
-              <Box style={{ minWidth: 260 }}>
+              <Box xcss={{ minWidth: "260px" }}>
                 <Field label="Summary">
                   <Textfield
                     value={reportForm.summary}
                     onChange={(e) =>
-                      setReportForm((f) => ({ ...f, summary: e.target.value }))
+                      setReportForm((f) => ({ ...f, summary: e }))
                     }
                   />
                 </Field>
@@ -357,23 +342,23 @@ export default function CandidateProfile({
           </Stack>
         )}
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ minWidth: 200 }}>
+          <Box xcss={{ minWidth: "200px" }}>
             <Field label="Trial title">
               <Textfield
                 value={trialForm.title}
                 onChange={(e) =>
-                  setTrialForm((f) => ({ ...f, title: e.target.value }))
+                  setTrialForm((f) => ({ ...f, title: e }))
                 }
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 150 }}>
+          <Box xcss={{ minWidth: "150px" }}>
             <Field label="Starts on">
               <Textfield
                 type="date"
                 value={trialForm.startsOn}
                 onChange={(e) =>
-                  setTrialForm((f) => ({ ...f, startsOn: e.target.value }))
+                  setTrialForm((f) => ({ ...f, startsOn: e }))
                 }
               />
             </Field>
@@ -448,22 +433,22 @@ export default function CandidateProfile({
           </Stack>
         )}
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ minWidth: 200 }}>
+          <Box xcss={{ minWidth: "200px" }}>
             <Field label="Check title">
               <Textfield
                 value={ddForm.title}
                 onChange={(e) =>
-                  setDdForm((f) => ({ ...f, title: e.target.value }))
+                  setDdForm((f) => ({ ...f, title: e }))
                 }
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 240 }}>
+          <Box xcss={{ minWidth: "240px" }}>
             <Field label="Findings">
               <Textfield
                 value={ddForm.findings}
                 onChange={(e) =>
-                  setDdForm((f) => ({ ...f, findings: e.target.value }))
+                  setDdForm((f) => ({ ...f, findings: e }))
                 }
               />
             </Field>
@@ -538,23 +523,23 @@ export default function CandidateProfile({
           </Stack>
         )}
         <Inline shouldWrap space="space.200" alignBlock="end">
-          <Box style={{ minWidth: 200 }}>
+          <Box xcss={{ minWidth: "200px" }}>
             <Field label="Request title">
               <Textfield
                 value={medForm.title}
                 onChange={(e) =>
-                  setMedForm((f) => ({ ...f, title: e.target.value }))
+                  setMedForm((f) => ({ ...f, title: e }))
                 }
               />
             </Field>
           </Box>
-          <Box style={{ minWidth: 200 }}>
+          <Box xcss={{ minWidth: "200px" }}>
             <Field label="Scheduled at">
               <Textfield
                 type="datetime-local"
                 value={medForm.scheduledAt}
                 onChange={(e) =>
-                  setMedForm((f) => ({ ...f, scheduledAt: e.target.value }))
+                  setMedForm((f) => ({ ...f, scheduledAt: e }))
                 }
               />
             </Field>

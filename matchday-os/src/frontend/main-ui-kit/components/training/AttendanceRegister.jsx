@@ -1,26 +1,9 @@
 import React, { useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Inline,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-} from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Select, Stack, Text } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  Field,
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const SESSIONS_PATH = "/modules/coaching-training-management/sessions";
 const ATTENDANCE_PATH = "/modules/coaching-training-management/attendance";
@@ -149,9 +132,9 @@ export default function AttendanceRegister() {
       <Field label="Session">
         <Select
           options={[{ label: "Select a session…", value: "" }, ...sessionOptions]}
-          value={sessionId}
+          value={optionValue([{ label: "Select a session…", value: "" }, ...sessionOptions], sessionId)}
           onChange={(e) => {
-            setSessionId(e.target.value);
+            setSessionId((e?.value ?? ""));
             setSelections({});
             setSaved(false);
           }}
@@ -185,17 +168,20 @@ export default function AttendanceRegister() {
                       </Text>
                       {record ? <StatusBadge status={record.status} /> : null}
                     </Inline>
-                    <Box style={{ minWidth: 160 }}>
+                    <Box xcss={{ minWidth: "160px" }}>
                       <Select
                         options={[
                           { label: "—", value: "" },
                           ...STATUS_OPTIONS,
                         ]}
-                        value={selections[player.id] || ""}
+                        value={optionValue([
+                          { label: "—", value: "" },
+                          ...STATUS_OPTIONS,
+                        ], selections[player.id] || "")}
                         onChange={(e) =>
                           setSelections((prev) => ({
                             ...prev,
-                            [player.id]: e.target.value,
+                            [player.id]: (e?.value ?? ""),
                           }))
                         }
                       />

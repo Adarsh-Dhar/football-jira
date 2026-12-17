@@ -1,39 +1,12 @@
 import React, { useState } from "react";
-import {
-  Box,
-  Button,
-  Checkbox,
-  Inline,
-  Label,
-  Link,
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
-  ModalTitle,
-  ModalTransition,
-  SectionMessage,
-  Select,
-  Stack,
-  Text,
-  TextArea,
-  Textfield,
-} from "@forge/react";
+import { Box, Button, Checkbox, Inline, Label, Link, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 
 import { apiRequest, extractCollection } from "../../api";
 import ConfirmActionModal from "../shared/ConfirmActionModal";
 import EntitySelect from "../shared/EntitySelect";
 import ActivityTimeline from "../shared/ActivityTimeline";
 import StatusBadge from "../shared/StatusBadge";
-import {
-  LoadingOrError,
-  Panel,
-  formatDate,
-  normaliseError,
-  safeText,
-  softPanelStyles,
-  useApiList,
-} from "../shared/ui";
+import {LoadingOrError, Panel, formatDate, normaliseError, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 /**
  * DepartmentWorkspace is the shared operational-dashboard engine
@@ -314,7 +287,7 @@ function CreateRecordModal({ queue, record, open, onClose, onCreated }) {
                         placeholder={field.placeholder}
                         value={value ?? ""}
                         onChange={(e) =>
-                          setValues((v) => ({ ...v, [field.key]: e.target.value }))
+                          setValues((v) => ({ ...v, [field.key]: e }))
                         }
                       />
                     ) : field.type === "select" ? (
@@ -350,7 +323,7 @@ function CreateRecordModal({ queue, record, open, onClose, onCreated }) {
                         label={field.label}
                         isChecked={Boolean(value)}
                         onChange={(e) =>
-                          setValues((v) => ({ ...v, [field.key]: e.target.checked }))
+                          setValues((v) => ({ ...v, [field.key]: e.isChecked }))
                         }
                       />
                     ) : (
@@ -360,7 +333,7 @@ function CreateRecordModal({ queue, record, open, onClose, onCreated }) {
                         placeholder={field.placeholder}
                         value={value ?? ""}
                         onChange={(e) =>
-                          setValues((v) => ({ ...v, [field.key]: e.target.value }))
+                          setValues((v) => ({ ...v, [field.key]: e }))
                         }
                       />
                     )}
@@ -544,12 +517,12 @@ function RecordAttachments({ queue, row }) {
         <Textfield
           placeholder="Document title"
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => setTitle(e)}
         />
         <Textfield
           placeholder="Storage key"
           value={storageKey}
-          onChange={(e) => setStorageKey(e.target.value)}
+          onChange={(e) => setStorageKey(e)}
         />
         <Button
           appearance="subtle"
@@ -669,7 +642,7 @@ function QueuePanel({ queue }) {
             <Textfield
               placeholder={queue.search.placeholder || "Search…"}
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => setSearch(e)}
             />
           ) : null}
           {(queue.filters ?? []).map((filter) => (
@@ -866,7 +839,7 @@ export default function DepartmentWorkspace({ title, subtitle, queues, panels })
         {queues.map((queue) => (
           <Box
             key={queue.path + queue.title}
-            style={{ minWidth: 280, flex: "1 1 320px" }}
+            xcss={{ minWidth: "280px", flexGrow: 1 }}
           >
             <QueuePanel queue={queue} />
           </Box>
