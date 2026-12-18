@@ -224,7 +224,7 @@ export default function ExpenseReimbursementPanel() {
                 <Field label="Amount">
                   <Textfield
                     value={amount}
-                    onChange={(e) => setAmount(e)}
+                    onChange={(e) => setAmount(e.target.value)}
                     placeholder="0.00"
                   />
                 </Field>
@@ -238,14 +238,14 @@ export default function ExpenseReimbursementPanel() {
                 <Field label="Reference (optional)">
                   <Textfield
                     value={reference}
-                    onChange={(e) => setReference(e)}
+                    onChange={(e) => setReference(e.target.value)}
                     placeholder="Bank reference / transaction id"
                   />
                 </Field>
                 <Field label="Payment date (optional)">
                   <Textfield
                     value={paidOn}
-                    onChange={(e) => setPaidOn(e)}
+                    onChange={(e) => setPaidOn(e.target.value)}
                     placeholder="YYYY-MM-DD"
                   />
                 </Field>

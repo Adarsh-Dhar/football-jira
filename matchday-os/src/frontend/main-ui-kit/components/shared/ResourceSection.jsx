@@ -213,7 +213,7 @@ export default function ResourceSection({
         <Textfield
           placeholder="Filter loaded records"
           value={search}
-          onChange={(event) => setSearch(event)}
+          onChange={(event) => setSearch(event.target.value)}
         />
 
         {error ? <SectionMessage appearance="warning">{error}</SectionMessage> : null}
@@ -375,7 +375,7 @@ function GenericCreatePanel({ resource, resourceLabel, onClose, onCreated }) {
         </Text>
         <TextArea
           value={payload}
-          onChange={(event) => setPayload(event)}
+          onChange={(event) => setPayload(event.target.value)}
           resize="vertical"
         />
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
@@ -448,7 +448,7 @@ function GenericEditPanel({ resource, resourceLabel, record, onClose, onUpdated 
         </Text>
         <TextArea
           value={payload}
-          onChange={(event) => setPayload(event)}
+          onChange={(event) => setPayload(event.target.value)}
           resize="vertical"
         />
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}

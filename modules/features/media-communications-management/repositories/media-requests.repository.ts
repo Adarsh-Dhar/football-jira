@@ -37,7 +37,7 @@ export function toMediaRequests(row: MediaRequestsRow) {
     outlet: row.outlet ?? undefined,
     requestedBy: row.requested_by ?? undefined,
     dueAt: iso(row.due_at) ?? undefined,
-    requesterName: row.requester_name ?? undefined,
+    requesterName: row.requested_by ?? row.requester_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -81,11 +81,11 @@ export class MediaRequestsRepository {
     clubId: string,
     media_requestsId: string,
   ): Promise<MediaRequestsRow | null> {
+    // requested_by is a free-text requester label (e.g. a journalist
+    // name), not a staff foreign key, so no hr_staff join is needed.
     const result = await this.db.query<MediaRequestsRow>(
-      `SELECT r.*, s.full_name AS requester_name
+      `SELECT r.*
        FROM media_media_requests r
-       LEFT JOIN hr_staff s
-             ON s.club_id = r.club_id AND s.id = r.requested_by
        WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, media_requestsId],
     );
@@ -109,10 +109,8 @@ export class MediaRequestsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<MediaRequestsRow>(
-        `SELECT r.*, s.full_name AS requester_name
+        `SELECT r.*
          FROM media_media_requests r
-       LEFT JOIN hr_staff s
-                      ON s.club_id = r.club_id AND s.id = r.requested_by
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

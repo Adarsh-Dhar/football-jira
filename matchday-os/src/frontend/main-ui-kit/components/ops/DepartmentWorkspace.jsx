@@ -287,7 +287,7 @@ function CreateRecordModal({ queue, record, open, onClose, onCreated }) {
                         placeholder={field.placeholder}
                         value={value ?? ""}
                         onChange={(e) =>
-                          setValues((v) => ({ ...v, [field.key]: e }))
+                          setValues((v) => ({ ...v, [field.key]: e.target.value }))
                         }
                       />
                     ) : field.type === "select" ? (
@@ -323,7 +323,11 @@ function CreateRecordModal({ queue, record, open, onClose, onCreated }) {
                         label={field.label}
                         isChecked={Boolean(value)}
                         onChange={(e) =>
-                          setValues((v) => ({ ...v, [field.key]: e.isChecked }))
+                          setValues((v) => ({
+                            ...v,
+                            [field.key]:
+                              e?.target?.checked ?? e?.currentTarget?.checked ?? false,
+                          }))
                         }
                       />
                     ) : (
@@ -333,7 +337,7 @@ function CreateRecordModal({ queue, record, open, onClose, onCreated }) {
                         placeholder={field.placeholder}
                         value={value ?? ""}
                         onChange={(e) =>
-                          setValues((v) => ({ ...v, [field.key]: e }))
+                          setValues((v) => ({ ...v, [field.key]: e.target.value }))
                         }
                       />
                     )}
@@ -517,12 +521,12 @@ function RecordAttachments({ queue, row }) {
         <Textfield
           placeholder="Document title"
           value={title}
-          onChange={(e) => setTitle(e)}
+          onChange={(e) => setTitle(e.target.value)}
         />
         <Textfield
           placeholder="Storage key"
           value={storageKey}
-          onChange={(e) => setStorageKey(e)}
+          onChange={(e) => setStorageKey(e.target.value)}
         />
         <Button
           appearance="subtle"
@@ -642,7 +646,7 @@ function QueuePanel({ queue }) {
             <Textfield
               placeholder={queue.search.placeholder || "Search…"}
               value={search}
-              onChange={(e) => setSearch(e)}
+              onChange={(e) => setSearch(e.target.value)}
             />
           ) : null}
           {(queue.filters ?? []).map((filter) => (

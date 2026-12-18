@@ -38,7 +38,7 @@ export default function PlayerRoleEditor({
             value={role || ""}
             isDisabled={disabled}
             placeholder="e.g. Ball-playing midfielder"
-            onChange={(e) => onRoleChange(e)}
+            onChange={(e) => onRoleChange(e.target.value)}
           />
         </Field>
       </Box>
@@ -47,7 +47,7 @@ export default function PlayerRoleEditor({
           value={instructions || ""}
           isDisabled={disabled}
           placeholder="e.g. Stay wide, cross early"
-          onChange={(e) => onInstructionsChange(e)}
+          onChange={(e) => onInstructionsChange(e.target.value)}
         />
       </Field>
     </Stack>

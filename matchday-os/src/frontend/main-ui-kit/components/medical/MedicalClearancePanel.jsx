@@ -94,7 +94,7 @@ export default function MedicalClearancePanel({ injury, roles = [], onChanged })
               <Textfield
                 type="date"
                 value={clearedOn}
-                onChange={(e) => setClearedOn(e)}
+                onChange={(e) => setClearedOn(e.target.value)}
               />
             </Field>
             <Inline space="space.100">

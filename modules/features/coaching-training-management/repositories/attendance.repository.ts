@@ -86,12 +86,18 @@ export class AttendanceRepository {
     attendanceId: string,
   ): Promise<AttendanceRow | null> {
     const result = await this.db.query<AttendanceRow>(
-      `SELECT a.*, s.title AS session_name, p.full_name AS player_name
+      `SELECT a.*,
+              s.title AS session_name,
+              COALESCE(p.full_name,
+                       NULLIF(TRIM(ap.first_name || ' ' || ap.last_name), ''))
+                AS player_name
        FROM coach_attendance a
        LEFT JOIN coach_sessions s
              ON s.club_id = a.club_id AND s.id = a.session_id
        LEFT JOIN squad_players p
              ON p.club_id = a.club_id AND p.id = a.player_id
+       LEFT JOIN academy_players ap
+             ON ap.club_id = a.club_id AND ap.id = a.player_id
        WHERE a.club_id = $1 AND a.id = $2`,
       [clubId, attendanceId],
     );
@@ -140,12 +146,18 @@ export class AttendanceRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<AttendanceRow>(
-        `SELECT a.*, s.title AS session_name, p.full_name AS player_name
+        `SELECT a.*,
+                s.title AS session_name,
+                COALESCE(p.full_name,
+                         NULLIF(TRIM(ap.first_name || ' ' || ap.last_name), ''))
+                  AS player_name
          FROM coach_attendance a
          LEFT JOIN coach_sessions s
                ON s.club_id = a.club_id AND s.id = a.session_id
          LEFT JOIN squad_players p
                ON p.club_id = a.club_id AND p.id = a.player_id
+         LEFT JOIN academy_players ap
+               ON ap.club_id = a.club_id AND ap.id = a.player_id
          WHERE ${where}
          ORDER BY a.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

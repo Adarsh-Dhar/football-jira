@@ -74,7 +74,7 @@ export default function AskAIChat() {
           <Textfield
             label="Your question"
             value={question}
-            onChange={(e) => setQuestion(e)}
+            onChange={(e) => setQuestion(e.target.value)}
             placeholder="e.g. Which fixtures are played this week?"
           />
           {error ? (

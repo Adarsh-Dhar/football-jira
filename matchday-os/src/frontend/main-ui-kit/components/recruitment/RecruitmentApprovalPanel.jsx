@@ -127,7 +127,7 @@ export default function RecruitmentApprovalPanel({ targetId, onChanged }) {
               <Textfield
                 value={title}
                 placeholder="e.g. Sign player - medical & contract sign-off"
-                onChange={(e) => setTitle(e)}
+                onChange={(e) => setTitle(e.target.value)}
               />
             </Field>
           </Box>

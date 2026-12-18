@@ -48,6 +48,45 @@ describe("SessionService", () => {
     assert.equal(events[0]!.event_type, "coach.session.created");
   });
 
+  it("lists upcoming planned sessions in ascending date order", async () => {
+    const db = new FakeSqlClient();
+    seedSession(db, {
+      id: "past",
+      session_date: "2026-12-17",
+      status: "planned",
+    });
+    seedSession(db, {
+      id: "far",
+      session_date: "2026-12-25",
+      status: "planned",
+    });
+    seedSession(db, {
+      id: "near",
+      session_date: "2026-12-19",
+      status: "planned",
+    });
+    seedSession(db, {
+      id: "completed",
+      session_date: "2026-12-20",
+      status: "completed",
+    });
+    const service = new SessionService(db);
+
+    const result = await service.list(CLUB, {
+      status: "planned",
+      from: "2026-12-18",
+      sort: "asc",
+      page: 1,
+      pageSize: 10,
+    });
+
+    assert.deepEqual(
+      result.data.map((session) => session.id),
+      ["near", "far"],
+    );
+    assert.equal(result.meta.total, 2);
+  });
+
   it("cancels a planned session and emits a cancelled event", async () => {
     const db = new FakeSqlClient();
     seedSession(db);

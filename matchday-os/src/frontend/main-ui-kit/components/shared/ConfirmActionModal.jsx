@@ -49,7 +49,7 @@ export default function ConfirmActionModal({
                   <Text>Reason (optional)</Text>
                   <TextArea
                     value={reason}
-                    onChange={(event) => setReason(event)}
+                    onChange={(event) => setReason(event.target.value)}
                     placeholder="Explain the decision…"
                   />
                 </>

@@ -182,7 +182,7 @@ export default function EntitySelect({
       <Textfield
         placeholder={`Search ${label.replace(/…$/, "").toLowerCase()}`}
         value={search}
-        onChange={(event) => setSearch(event)}
+        onChange={(event) => setSearch(event.target.value)}
         isDisabled={loading && !options.length}
       />
       {loading ? <Spinner size="small" /> : null}

@@ -148,7 +148,7 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
                 name={field.name}
                 value={values[field.name] || ""}
                 placeholder={field.placeholder}
-                onChange={(event) => update(field.name, event)}
+                onChange={(event) => update(field.name, event.target.value)}
               />
             ) : field.type === "select" ? (
               <Select
@@ -177,7 +177,7 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
                 placeholder={field.placeholder}
                 value={values[field.name] || ""}
                 isRequired={Boolean(field.required)}
-                onChange={(event) => update(field.name, event)}
+                onChange={(event) => update(field.name, event.target.value)}
               />
             )}
           </Stack>

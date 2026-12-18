@@ -132,7 +132,7 @@ export default function FitnessTestingPanel() {
             <Field label="Test name">
               <Textfield
                 value={testName}
-                onChange={(e) => setTestName(e)}
+                onChange={(e) => setTestName(e.target.value)}
               />
             </Field>
           </Box>
@@ -141,7 +141,7 @@ export default function FitnessTestingPanel() {
               <Textfield
                 type="date"
                 value={scheduledOn}
-                onChange={(e) => setScheduledOn(e)}
+                onChange={(e) => setScheduledOn(e.target.value)}
               />
             </Field>
           </Box>
@@ -230,7 +230,7 @@ export default function FitnessTestingPanel() {
               <Textfield
                 type="number"
                 value={resultValue}
-                onChange={(e) => setResultValue(e)}
+                onChange={(e) => setResultValue(e.target.value)}
               />
             </Field>
           </Box>

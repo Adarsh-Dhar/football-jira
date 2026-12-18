@@ -159,13 +159,13 @@ export default function MedicalWorkspace({ roles = [] }) {
                 <Textfield
                   type="date"
                   value={form.occurredOn}
-                  onChange={(e) => setForm((f) => ({ ...f, occurredOn: e }))}
+                  onChange={(e) => setForm((f) => ({ ...f, occurredOn: e.target.value }))}
                 />
               </Field>
               <Field label="Body location / description">
                 <Textfield
                   value={form.location}
-                  onChange={(e) => setForm((f) => ({ ...f, location: e }))}
+                  onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
                 />
               </Field>
               <Inline space="space.100">

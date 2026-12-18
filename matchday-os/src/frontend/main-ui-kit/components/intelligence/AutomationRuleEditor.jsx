@@ -100,7 +100,7 @@ export default function AutomationRuleEditor() {
               label="Definition (JSON)"
               value={definition}
               onChange={(e) => {
-                setDefinition(e);
+                setDefinition(e.target.value);
                 setDirty(true);
               }}
               placeholder='{"conditions":{},"action":{"type":"send_notification","params":{}}}'

@@ -170,7 +170,7 @@ function TasksPanel() {
           <Textfield
             placeholder="New task title…"
             value={title}
-            onChange={(e) => setTitle(e)}
+            onChange={(e) => setTitle(e.target.value)}
           />
         </Box>
         <Box xcss={{ minWidth: "200px" }}>
@@ -184,7 +184,7 @@ function TasksPanel() {
           <Textfield
             placeholder="Due date (YYYY-MM-DD)"
             value={dueOn}
-            onChange={(e) => setDueOn(e)}
+            onChange={(e) => setDueOn(e.target.value)}
           />
         </Box>
         <Button appearance="primary" isDisabled={!title.trim()} onClick={createTask}>
@@ -451,16 +451,16 @@ function CalendarPanel() {
       <LoadingOrError loading={events.loading} error={events.error} />
       <Inline shouldWrap space="space.100" alignBlock="end">
         <Box xcss={{ flexGrow: 1, minWidth: "180px" }}>
-          <Textfield placeholder="Event title…" value={title} onChange={(e) => setTitle(e)} />
+          <Textfield placeholder="Event title…" value={title} onChange={(e) => setTitle(e.target.value)} />
         </Box>
         <Box xcss={{ minWidth: "140px" }}>
-          <Textfield placeholder="Starts (YYYY-MM-DD)" value={startsAt} onChange={(e) => setStartsAt(e)} />
+          <Textfield placeholder="Starts (YYYY-MM-DD)" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
         </Box>
         <Box xcss={{ minWidth: "140px" }}>
-          <Textfield placeholder="Ends (optional)" value={endsAt} onChange={(e) => setEndsAt(e)} />
+          <Textfield placeholder="Ends (optional)" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
         </Box>
         <Box xcss={{ minWidth: "140px" }}>
-          <Textfield placeholder="Location" value={location} onChange={(e) => setLocation(e)} />
+          <Textfield placeholder="Location" value={location} onChange={(e) => setLocation(e.target.value)} />
         </Box>
         <Select
           options={EVENT_TYPES.map((t) => ({ label: t, value: t }))}
@@ -500,18 +500,18 @@ function CalendarPanel() {
                   <Stack space="space.100">
                     <Inline shouldWrap space="space.100">
                       <Box xcss={{ flexGrow: 1, minWidth: "160px" }}>
-                        <Textfield value={edit.title || ""} onChange={(e) => setEdit({ ...edit, title: e })} />
+                        <Textfield value={edit.title || ""} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
                       </Box>
                       <Box xcss={{ minWidth: "130px" }}>
-                        <Textfield placeholder="Starts" value={edit.startsAt || ""} onChange={(e) => setEdit({ ...edit, startsAt: e })} />
+                        <Textfield placeholder="Starts" value={edit.startsAt || ""} onChange={(e) => setEdit({ ...edit, startsAt: e.target.value })} />
                       </Box>
                       <Box xcss={{ minWidth: "130px" }}>
-                        <Textfield placeholder="Ends" value={edit.endsAt || ""} onChange={(e) => setEdit({ ...edit, endsAt: e })} />
+                        <Textfield placeholder="Ends" value={edit.endsAt || ""} onChange={(e) => setEdit({ ...edit, endsAt: e.target.value })} />
                       </Box>
                     </Inline>
                     <Inline shouldWrap space="space.100" alignBlock="end">
                       <Box xcss={{ minWidth: "140px" }}>
-                        <Textfield placeholder="Location" value={edit.location || ""} onChange={(e) => setEdit({ ...edit, location: e })} />
+                        <Textfield placeholder="Location" value={edit.location || ""} onChange={(e) => setEdit({ ...edit, location: e.target.value })} />
                       </Box>
                       <Select
                         options={EVENT_TYPES.map((t) => ({ label: t, value: t }))}
@@ -737,7 +737,7 @@ function NotificationDelivery() {
               placeholder="you@club.com"
               value={addresses.email}
               onChange={(e) =>
-                setAddresses((v) => ({ ...v, email: e }))
+                setAddresses((v) => ({ ...v, email: e.target.value }))
               }
             />
           </Field>
@@ -755,7 +755,7 @@ function NotificationDelivery() {
               placeholder="Device or push token"
               value={addresses.push}
               onChange={(e) =>
-                setAddresses((v) => ({ ...v, push: e }))
+                setAddresses((v) => ({ ...v, push: e.target.value }))
               }
             />
           </Field>
@@ -937,7 +937,7 @@ function DocumentsPanel() {
           />
         </Box>
         <Box xcss={{ minWidth: "160px" }}>
-          <Textfield placeholder="Filter by category…" value={categoryFilter} onChange={(e) => setCategoryFilter(e)} />
+          <Textfield placeholder="Filter by category…" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} />
         </Box>
       </Inline>
       <Stack space="space.100">
@@ -1034,12 +1034,12 @@ function DocumentDetail({ doc, onChanged, setError }) {
             <Inline shouldWrap space="space.100">
               <Box xcss={{ flexGrow: 1, minWidth: "160px" }}>
                 <Field label="Title">
-                  <Textfield value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e })} />
+                  <Textfield value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />
                 </Field>
               </Box>
               <Box xcss={{ flexGrow: 1, minWidth: "140px" }}>
                 <Field label="Category">
-                  <Textfield value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e })} />
+                  <Textfield value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })} />
                 </Field>
               </Box>
               <Box xcss={{ minWidth: "140px" }}>
@@ -1172,7 +1172,7 @@ function ApprovalsPanel({ roles }) {
       <LoadingOrError loading={approvals.loading} error={approvals.error} />
       <Inline shouldWrap space="space.100" alignBlock="end">
         <Box xcss={{ flexGrow: 1, minWidth: "200px" }}>
-          <Textfield placeholder="New approval request…" value={title} onChange={(e) => setTitle(e)} />
+          <Textfield placeholder="New approval request…" value={title} onChange={(e) => setTitle(e.target.value)} />
         </Box>
         <Button appearance="primary" isDisabled={!title.trim()} onClick={request}>Request</Button>
         <Select
@@ -1387,7 +1387,7 @@ function AuditPanel() {
                 value={filters.action}
                 placeholder="e.g. documents.upload"
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, action: e }))
+                  setFilters((f) => ({ ...f, action: e.target.value }))
                 }
               />
             </Field>
@@ -1397,7 +1397,7 @@ function AuditPanel() {
               <Textfield
                 value={filters.actorId}
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, actorId: e }))
+                  setFilters((f) => ({ ...f, actorId: e.target.value }))
                 }
               />
             </Field>
@@ -1408,7 +1408,7 @@ function AuditPanel() {
                 value={filters.resourceType}
                 placeholder="e.g. documents"
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, resourceType: e }))
+                  setFilters((f) => ({ ...f, resourceType: e.target.value }))
                 }
               />
             </Field>
@@ -1418,7 +1418,7 @@ function AuditPanel() {
               <Textfield
                 value={filters.resourceId}
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, resourceId: e }))
+                  setFilters((f) => ({ ...f, resourceId: e.target.value }))
                 }
               />
             </Field>
@@ -1429,7 +1429,7 @@ function AuditPanel() {
                 type="date"
                 value={filters.from}
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, from: e }))
+                  setFilters((f) => ({ ...f, from: e.target.value }))
                 }
               />
             </Field>
@@ -1440,7 +1440,7 @@ function AuditPanel() {
                 type="date"
                 value={filters.to}
                 onChange={(e) =>
-                  setFilters((f) => ({ ...f, to: e }))
+                  setFilters((f) => ({ ...f, to: e.target.value }))
                 }
               />
             </Field>

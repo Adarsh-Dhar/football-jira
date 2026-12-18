@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Box, Inline, SectionMessage, Select, Stack, Text } from "@forge/react";
+import { Box, Button, Calendar, Inline, SectionMessage, Select, Stack, Text } from "@forge/react";
 
 import StatusBadge from "../shared/StatusBadge";
 import {Field, LoadingOrError, Panel, formatDate, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
@@ -35,6 +35,39 @@ export default function WorkloadDashboard() {
   const [playerId, setPlayerId] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+
+  // The calendar picks a date window with two clicks: first click
+  // sets the start, second click sets the end (dates before the
+  // start swap so the range always reads from <= to).
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const rangeDates = useMemo(() => {
+    if (!from || !to) return [];
+    const out = [];
+    const cursor = new Date(`${from}T00:00:00Z`);
+    const end = new Date(`${to}T00:00:00Z`);
+    while (cursor <= end && out.length < 400) {
+      out.push(cursor.toISOString().slice(0, 10));
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return out;
+  }, [from, to]);
+  const focusDate = to || from || todayIso;
+  const [focusYear, focusMonth] = focusDate.split("-").map(Number);
+
+  function pickDate(iso) {
+    if (!iso) return;
+    if (!from || to) {
+      setFrom(iso);
+      setTo("");
+      return;
+    }
+    if (iso < from) {
+      setTo(from);
+      setFrom(iso);
+    } else {
+      setTo(iso);
+    }
+  }
 
   const playerOptions = useMemo(
     () => [
@@ -124,59 +157,39 @@ export default function WorkloadDashboard() {
               />
             </Field>
           </Box>
-          <Box xcss={{ minWidth: "150px" }}>
-            <Field label="From">
-              <Select
-                options={[
-                  { label: "Any date", value: "" },
-                  ...[...new Set(
-                    metricsQuery.items.map((o) => o.sessionDate),
-                  )]
-                    .filter(Boolean)
-                    .sort()
-                    .reverse()
-                    .map((d) => ({ label: d, value: d })),
-                ]}
-                value={optionValue([
-                  { label: "Any date", value: "" },
-                  ...[...new Set(
-                    metricsQuery.items.map((o) => o.sessionDate),
-                  )]
-                    .filter(Boolean)
-                    .sort()
-                    .reverse()
-                    .map((d) => ({ label: d, value: d })),
-                ], from)}
-                onChange={(e) => setFrom((e?.value ?? ""))}
-              />
-            </Field>
-          </Box>
-          <Box xcss={{ minWidth: "150px" }}>
-            <Field label="To">
-              <Select
-                options={[
-                  { label: "Any date", value: "" },
-                  ...[...new Set(
-                    metricsQuery.items.map((o) => o.sessionDate),
-                  )]
-                    .filter(Boolean)
-                    .sort()
-                    .map((d) => ({ label: d, value: d })),
-                ]}
-                value={optionValue([
-                  { label: "Any date", value: "" },
-                  ...[...new Set(
-                    metricsQuery.items.map((o) => o.sessionDate),
-                  )]
-                    .filter(Boolean)
-                    .sort()
-                    .map((d) => ({ label: d, value: d })),
-                ], to)}
-                onChange={(e) => setTo((e?.value ?? ""))}
-              />
-            </Field>
-          </Box>
+          {from || to ? (
+            <Box xcss={{ alignSelf: "flex-end" }}>
+              <Button
+                appearance="subtle"
+                onClick={() => {
+                  setFrom("");
+                  setTo("");
+                }}
+              >
+                Clear dates
+              </Button>
+            </Box>
+          ) : null}
         </Inline>
+
+        <Box xcss={{ maxWidth: "300px" }}>
+          <Field label="Date range — click a start date, then an end date">
+            <Calendar
+              selected={[from, to].filter(Boolean)}
+              previouslySelected={rangeDates}
+              onSelect={(e) => pickDate(e?.iso)}
+              today={todayIso}
+              defaultYear={focusYear}
+              defaultMonth={focusMonth}
+              weekStartDay={1}
+            />
+          </Field>
+          <Text size="small" color="color.text.subtle">
+            {from
+              ? `From ${formatDate(from)}${to ? ` to ${formatDate(to)}` : " — pick an end date"}`
+              : "No date filter — showing all recorded measurements."}
+          </Text>
+        </Box>
 
         {metricsQuery.items.length === 0 && !metricsQuery.loading ? (
           <Text color="color.text.subtle" size="small">

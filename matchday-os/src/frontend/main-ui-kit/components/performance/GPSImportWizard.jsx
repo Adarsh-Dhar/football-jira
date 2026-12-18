@@ -120,7 +120,7 @@ export default function GPSImportWizard({ onCommitted }) {
             <Field label="Data source">
               <Textfield
                 value={source}
-                onChange={(e) => setSource(e)}
+                onChange={(e) => setSource(e.target.value)}
               />
             </Field>
           </Box>
@@ -128,7 +128,7 @@ export default function GPSImportWizard({ onCommitted }) {
             <Field label="File name (optional)">
               <Textfield
                 value={filename}
-                onChange={(e) => setFilename(e)}
+                onChange={(e) => setFilename(e.target.value)}
               />
             </Field>
           </Box>
@@ -137,7 +137,7 @@ export default function GPSImportWizard({ onCommitted }) {
         <Field label={`CSV content (${GPS_CSV_HEADER})`}>
           <TextArea
             value={csvText}
-            onChange={(e) => handleCsvChange(e)}
+            onChange={(e) => handleCsvChange(e.target.value)}
             placeholder={GPS_CSV_HEADER}
           />
         </Field>

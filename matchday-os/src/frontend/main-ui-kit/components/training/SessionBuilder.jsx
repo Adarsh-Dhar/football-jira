@@ -10,16 +10,37 @@ const PLANS_PATH = "/modules/coaching-training-management/session-plans";
 const DRILLS_PATH = "/modules/coaching-training-management/drills";
 const GROUPS_PATH = "/modules/coaching-training-management/training-groups";
 
+// Session dates are date-only values, so "today" must be built in the
+// user's local timezone rather than UTC to avoid hiding same-day sessions.
+function localIsoDate() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function compareSessions(a, b) {
+  return (
+    String(a.sessionDate ?? "").localeCompare(String(b.sessionDate ?? "")) ||
+    String(a.startTime ?? "").localeCompare(String(b.startTime ?? "")) ||
+    safeText(a.title, 80).localeCompare(safeText(b.title, 80))
+  );
+}
+
 /**
- * SessionBuilder is the visual training-session editor: pick a
- * session, build an ordered drill list from the club's drill
- * library (durations, player groups, coaching notes), see the total
- * duration, save the plan as a draft and submit it for approval.
- * The drills payload is the ordered array the backend validates
- * against coach_drills - no more pasted JSON.
+ * SessionBuilder is the visual training-session editor: pick an
+ * upcoming planned session, build an ordered drill list from the
+ * club's drill library (durations, player groups, coaching notes),
+ * see the total duration, save the plan as a draft and submit it for
+ * approval. The drills payload is the ordered array the backend
+ * validates against coach_drills - no more pasted JSON.
  */
 export default function SessionBuilder({ roles = [] }) {
-  const sessions = useApiList(SESSIONS_PATH, { pageSize: 200 });
+  const today = localIsoDate();
+  const sessions = useApiList(
+    `${SESSIONS_PATH}?status=planned&from=${today}&sort=asc`,
+    { pageSize: 200 },
+  );
   const drills = useApiList(`${DRILLS_PATH}?status=active`, { pageSize: 200 });
   const groups = useApiList(`${GROUPS_PATH}?pageSize=100`);
   const [sessionId, setSessionId] = useState("");
@@ -199,10 +220,13 @@ export default function SessionBuilder({ roles = [] }) {
     }
   }
 
-  const sessionOptions = sessions.items.map((s) => ({
-    label: `${safeText(s.title, 50)} · ${formatDate(s.sessionDate)}`,
-    value: s.id,
-  }));
+  const sessionOptions = sessions.items
+    .filter((s) => s.sessionDate && s.sessionDate >= today)
+    .sort(compareSessions)
+    .map((s) => ({
+      label: `${safeText(s.title, 50)} · ${formatDate(s.sessionDate)}`,
+      value: s.id,
+    }));
 
   return (
     <Panel
@@ -222,6 +246,11 @@ export default function SessionBuilder({ roles = [] }) {
           onChange={(e) => onSessionChange((e?.value ?? ""))}
         />
       </Field>
+      {!sessions.loading && sessionOptions.length === 0 ? (
+        <Text color="color.text.subtle" size="small">
+          No upcoming planned sessions.
+        </Text>
+      ) : null}
 
       {sessionId ? (
         <Stack space="space.200">
@@ -237,7 +266,7 @@ export default function SessionBuilder({ roles = [] }) {
           <Field label="Session objectives">
             <TextArea
               value={objectives}
-              onChange={(e) => setObjectives(e)}
+              onChange={(e) => setObjectives(e.target.value)}
             />
           </Field>
 
@@ -299,7 +328,7 @@ export default function SessionBuilder({ roles = [] }) {
                                   value={String(entry.durationMinutes ?? "")}
                                   onChange={(e) =>
                                     updateEntry(index, {
-                                      durationMinutes: e,
+                                      durationMinutes: e.target.value,
                                     })
                                   }
                                 />
@@ -328,7 +357,7 @@ export default function SessionBuilder({ roles = [] }) {
                                   value={entry.coachingNotes || ""}
                                   onChange={(e) =>
                                     updateEntry(index, {
-                                      coachingNotes: e,
+                                      coachingNotes: e.target.value,
                                     })
                                   }
                                 />

@@ -405,7 +405,7 @@ function StageSection({
                   <Textfield
                     type={f.type === "datetime-local" ? "datetime-local" : f.type === "date" ? "date" : "text"}
                     value={values[f.name] || ""}
-                    onChange={(e) => setField(f.name, e)}
+                    onChange={(e) => setField(f.name, e.target.value)}
                   />
                 )}
               </Field>
@@ -610,7 +610,7 @@ function RehabSessions({ plan, onChanged }) {
           <Textfield
             type="datetime-local"
             value={scheduledAt}
-            onChange={(e) => setScheduledAt(e)}
+            onChange={(e) => setScheduledAt(e.target.value)}
           />
           <Button
             appearance="primary"

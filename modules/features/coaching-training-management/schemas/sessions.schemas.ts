@@ -12,6 +12,9 @@ export const updateSchema = createSchema.partial().extend({
 });
 export const listQuerySchema = z.object({
   status: z.enum(["planned", "completed", "cancelled"]).optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  sort: z.enum(["asc", "desc"]).default("desc"),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

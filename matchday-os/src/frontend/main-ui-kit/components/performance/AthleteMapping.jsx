@@ -81,7 +81,7 @@ export default function AthleteMapping() {
               <Field label="External athlete id">
                 <Textfield
                   value={externalId}
-                  onChange={(e) => setExternalId(e)}
+                  onChange={(e) => setExternalId(e.target.value)}
                 />
               </Field>
             </Box>

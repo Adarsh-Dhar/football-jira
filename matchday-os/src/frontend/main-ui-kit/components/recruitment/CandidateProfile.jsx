@@ -258,7 +258,7 @@ export default function CandidateProfile({
                   <Textfield
                     value={reportForm.title}
                     onChange={(e) =>
-                      setReportForm((f) => ({ ...f, title: e }))
+                      setReportForm((f) => ({ ...f, title: e.target.value }))
                     }
                   />
                 </Field>
@@ -268,7 +268,7 @@ export default function CandidateProfile({
                   <Textfield
                     value={reportForm.summary}
                     onChange={(e) =>
-                      setReportForm((f) => ({ ...f, summary: e }))
+                      setReportForm((f) => ({ ...f, summary: e.target.value }))
                     }
                   />
                 </Field>
@@ -347,7 +347,7 @@ export default function CandidateProfile({
               <Textfield
                 value={trialForm.title}
                 onChange={(e) =>
-                  setTrialForm((f) => ({ ...f, title: e }))
+                  setTrialForm((f) => ({ ...f, title: e.target.value }))
                 }
               />
             </Field>
@@ -358,7 +358,7 @@ export default function CandidateProfile({
                 type="date"
                 value={trialForm.startsOn}
                 onChange={(e) =>
-                  setTrialForm((f) => ({ ...f, startsOn: e }))
+                  setTrialForm((f) => ({ ...f, startsOn: e.target.value }))
                 }
               />
             </Field>
@@ -438,7 +438,7 @@ export default function CandidateProfile({
               <Textfield
                 value={ddForm.title}
                 onChange={(e) =>
-                  setDdForm((f) => ({ ...f, title: e }))
+                  setDdForm((f) => ({ ...f, title: e.target.value }))
                 }
               />
             </Field>
@@ -448,7 +448,7 @@ export default function CandidateProfile({
               <Textfield
                 value={ddForm.findings}
                 onChange={(e) =>
-                  setDdForm((f) => ({ ...f, findings: e }))
+                  setDdForm((f) => ({ ...f, findings: e.target.value }))
                 }
               />
             </Field>
@@ -528,7 +528,7 @@ export default function CandidateProfile({
               <Textfield
                 value={medForm.title}
                 onChange={(e) =>
-                  setMedForm((f) => ({ ...f, title: e }))
+                  setMedForm((f) => ({ ...f, title: e.target.value }))
                 }
               />
             </Field>
@@ -539,7 +539,7 @@ export default function CandidateProfile({
                 type="datetime-local"
                 value={medForm.scheduledAt}
                 onChange={(e) =>
-                  setMedForm((f) => ({ ...f, scheduledAt: e }))
+                  setMedForm((f) => ({ ...f, scheduledAt: e.target.value }))
                 }
               />
             </Field>

@@ -199,6 +199,8 @@ export const FILTER_DEFINITIONS = {
   // ------------------------------------------------------------------
   "coaching-training-management/sessions": [
     statusFilter(["planned", "completed", "cancelled"]),
+    dateFilter("from", "From"),
+    dateFilter("to", "To"),
   ],
   "coaching-training-management/session-plans": [
     statusFilter(["draft", "approved"]),

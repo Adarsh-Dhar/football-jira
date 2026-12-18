@@ -73,7 +73,7 @@ export default function PerformanceReviewPanel({ staffId }) {
                 <TextArea
                   placeholder="Review notes…"
                   value={notes}
-                  onChange={(e) => setNotes(e)}
+                  onChange={(e) => setNotes(e.target.value)}
                 />
                 {formError ? (
                   <SectionMessage appearance="error">{formError}</SectionMessage>

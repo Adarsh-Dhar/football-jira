@@ -58,7 +58,7 @@ export default function FormationSelector({
           <Textfield
             value={isPreset ? "" : value}
             placeholder="4-2-3-1"
-            onChange={(e) => onChange(e)}
+            onChange={(e) => onChange(e.target.value)}
           />
         </Field>
       </Box>

@@ -96,10 +96,15 @@ export class DevelopmentObjectiveRepository {
     objectiveId: string,
   ): Promise<DevelopmentObjectiveRow | null> {
     const result = await this.db.query<DevelopmentObjectiveRow>(
-      `SELECT o.*, p.full_name AS player_name
+      `SELECT o.*,
+              COALESCE(p.full_name,
+                       NULLIF(TRIM(ap.first_name || ' ' || ap.last_name), ''))
+                AS player_name
        FROM coach_development_objectives o
        LEFT JOIN squad_players p
              ON p.club_id = o.club_id AND p.id = o.player_id
+       LEFT JOIN academy_players ap
+             ON ap.club_id = o.club_id AND ap.id = o.player_id
        WHERE o.club_id = $1 AND o.id = $2`,
       [clubId, objectiveId],
     );
@@ -133,10 +138,15 @@ export class DevelopmentObjectiveRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<DevelopmentObjectiveRow>(
-        `SELECT o.*, p.full_name AS player_name
+        `SELECT o.*,
+                COALESCE(p.full_name,
+                         NULLIF(TRIM(ap.first_name || ' ' || ap.last_name), ''))
+                  AS player_name
          FROM coach_development_objectives o
          LEFT JOIN squad_players p
                ON p.club_id = o.club_id AND p.id = o.player_id
+         LEFT JOIN academy_players ap
+               ON ap.club_id = o.club_id AND ap.id = o.player_id
          WHERE ${where}
          ORDER BY o.review_on NULLS LAST, o.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

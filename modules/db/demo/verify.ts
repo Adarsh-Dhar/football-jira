@@ -406,6 +406,11 @@ export async function runVerify(
     `SELECT count(*)::text n FROM fin_purchase_requests WHERE club_id=$1 AND status='rejected'`,
     1,
   );
+  await scenarioCheck(
+    "upcoming planned training session",
+    `SELECT count(*)::text n FROM coach_sessions WHERE club_id=$1 AND status='planned' AND session_date >= CURRENT_DATE`,
+    1,
+  );
 
   // ---- integrations -------------------------------------------------------
   const aiAgents = await count(`SELECT count(*)::text n FROM aiops_agents WHERE club_id=$1`);

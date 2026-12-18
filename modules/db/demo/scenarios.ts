@@ -25,7 +25,7 @@ export interface ScenarioContext {
   infos: Map<string, TableInfo>;
   allTables: Set<string>;
   ids: Map<string, string>;
-  players: { id: string; name: string; role: string }[];
+  players: { id: string; name: string; role: string; position: string }[];
   staff: { id: string; name: string; dept: string }[];
   fixtures: { id: string; label: string; kickoff: string; home: boolean; status: string }[];
   departments: Map<string, string>;
@@ -274,7 +274,7 @@ async function seedPeople(db: Client, ctx: ScenarioContext): Promise<void> {
       nationality: "PT",
       status: lit(ctx, "squad_players", "status", [/^active$/]) ?? "active",
     }, S, i);
-    if (row) ctx.players.push({ id: idOf(row), name, role });
+    if (row) ctx.players.push({ id: idOf(row), name, role, position });
   }
 
   for (let i = 0; i < ctx.players.length; i++) {
@@ -646,11 +646,13 @@ async function seedFixtures(db: Client, ctx: ScenarioContext): Promise<void> {
     }, S, i);
   }
 
-  // Academy training sessions + attendance.
+  // Academy training sessions + attendance. Past sessions keep the
+  // completed-history records; the upcoming block below gives the
+  // session builder planned future work on every reseed.
   for (let i = 0; i < 4; i++) {
     const sess = await ins(db, ctx, "coach_sessions", {
       title: `Academy session — week ${i + 1}`,
-      session_date: `2026-09-${7 + i * 7}`,
+      session_date: day(-49 + i * 7),
       start_time: "16:00",
       location: "Demo Performance Centre",
       focus: "technical",
@@ -673,6 +675,17 @@ async function seedFixtures(db: Client, ctx: ScenarioContext): Promise<void> {
         }, S, j);
       }
     }
+  }
+
+  for (let i = 0; i < 4; i++) {
+    await ins(db, ctx, "coach_sessions", {
+      title: `Academy session — upcoming week ${i + 1}`,
+      session_date: day(1 + i * 3),
+      start_time: "17:30",
+      location: "Demo Performance Centre",
+      focus: "tactical",
+      status: "planned",
+    }, S, i + 4);
   }
 
   // Tactics: formations + game plans + set pieces + roles.
@@ -700,9 +713,59 @@ async function seedFixtures(db: Client, ctx: ScenarioContext): Promise<void> {
     }, S);
     if (plan) {
       const pid = idOf(plan);
+      // Structured lineup payload in the shape the tactical board
+      // writes: starters ordered GK, DEF row, MID row, FWD row for
+      // the 4-3-3 shape so the frontend maps them onto pitch slots
+      // in order. Only available players are selected.
+      const DEF_POS = ["RB", "CB", "LB", "RWB", "LWB"];
+      const MID_POS = ["CDM", "CM", "CAM", "RM", "LM"];
+      const FWD_POS = ["RW", "LW", "ST"];
+      const eligible = ctx.players.filter((p) => p.role === "available");
+      const usedPlayerIds = new Set<string>();
+      const take = (positions: string[] | null, count: number) => {
+        const out: typeof eligible = [];
+        for (const p of eligible) {
+          if (out.length >= count) break;
+          if (usedPlayerIds.has(p.id)) continue;
+          if (positions && !positions.includes(p.position)) continue;
+          usedPlayerIds.add(p.id);
+          out.push(p);
+        }
+        return out;
+      };
+      // Coordinates mirror buildSlots("4-3-3"): GK at y=92, outfield
+      // rows at y=8/43/78 from own goal to the opponent's half.
+      const lineX = (i: number, n: number) =>
+        Math.round(((i + 1) / (n + 1)) * 100);
+      const gk = take(["GK"], 1);
+      const defs = take(DEF_POS, 4);
+      const mids = take(MID_POS, 3);
+      const fwds = take(FWD_POS, 3);
+      const starters = [
+        ...gk.map((p) => ({ playerId: p.id, position: "GK", x: 50, y: 92 })),
+        ...defs.map((p, i) => ({
+          playerId: p.id, position: "DEF", x: lineX(i, defs.length), y: 8,
+        })),
+        ...mids.map((p, i) => ({
+          playerId: p.id, position: "MID", x: lineX(i, mids.length), y: 43,
+        })),
+        ...fwds.map((p, i) => ({
+          playerId: p.id, position: "FWD", x: lineX(i, fwds.length), y: 78,
+        })),
+      ];
+      const substitutes = eligible
+        .filter((p) => !usedPlayerIds.has(p.id))
+        .slice(0, 7)
+        .map((p) => ({ playerId: p.id }));
       await ins(db, ctx, "tact_lineups", {
         game_plan_id: pid,
-        lineup: { formation: "4-3-3", starters: 11 },
+        lineup: {
+          formation: "4-3-3",
+          starters,
+          substitutes,
+          ...(mids[0] ? { captainId: mids[0].id } : {}),
+          notes: "Demo lineup — 4-3-3 vs next opponent.",
+        },
         status: lit(ctx, "tact_lineups", "status") ?? "draft",
       }, S);
       for (let i = 0; i < 4; i++) {
@@ -3127,7 +3190,15 @@ async function seedIntelligence(db: Client, ctx: ScenarioContext): Promise<void>
   await ins(db, ctx, "autom_automation_rules", {
     title: "Auto-flag expiring contracts <90 days",
     trigger_event: "contract.expiry_check",
-    definition: { threshold_days: 90 },
+    definition: {
+      action: {
+        type: "send_notification",
+        params: {
+          title: "Contract expiry check",
+          body: "Review player contracts expiring within 90 days.",
+        },
+      },
+    },
     status: lit(ctx, "autom_automation_rules", "status") ?? "active",
   }, S);
   await ins(db, ctx, "autom_proposed_actions", {

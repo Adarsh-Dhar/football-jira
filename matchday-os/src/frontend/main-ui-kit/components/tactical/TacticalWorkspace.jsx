@@ -147,17 +147,31 @@ export default function TacticalWorkspace() {
   }
 
   function loadLineup(lineup) {
-    const payload =
-      typeof lineup.lineup === "string"
-        ? JSON.parse(lineup.lineup)
-        : lineup.lineup || {};
+    let payload = {};
+    try {
+      payload =
+        typeof lineup.lineup === "string"
+          ? JSON.parse(lineup.lineup)
+          : lineup.lineup || {};
+    } catch {
+      payload = {};
+    }
     setFormation(payload.formation || DEFAULT_FORMATION);
     const nextAssignments = {};
     const nextRoles = {};
     const nextBench = [];
     const currentSlots = buildSlots(payload.formation || DEFAULT_FORMATION);
     const slotList = [...currentSlots];
-    for (const starter of payload.starters || []) {
+    // Legacy/loose payloads may store starters as a count or omit the
+    // arrays entirely - only iterate real arrays of player entries.
+    const starterList = Array.isArray(payload.starters)
+      ? payload.starters
+      : [];
+    const subList = Array.isArray(payload.substitutes)
+      ? payload.substitutes
+      : [];
+    for (const starter of starterList) {
+      if (!starter?.playerId) continue;
       const slot = slotList.find((s) => !nextAssignments[s.key]);
       if (!slot) break;
       nextAssignments[slot.key] = starter.playerId;
@@ -166,7 +180,8 @@ export default function TacticalWorkspace() {
         instructions: starter.instructions || "",
       };
     }
-    for (const sub of payload.substitutes || []) {
+    for (const sub of subList) {
+      if (!sub?.playerId) continue;
       nextBench.push({
         playerId: sub.playerId,
         role: sub.role || "",
@@ -186,6 +201,11 @@ export default function TacticalWorkspace() {
     setLineupStatus(lineup.status);
     setSelectedPlayerId("");
     setSelectedSlot("");
+    if (starterList.length === 0 && subList.length === 0) {
+      setNotice(
+        "This saved lineup has no team-sheet data - build the XI and save to update it.",
+      );
+    }
   }
 
   function handleSlotClick(slotKey) {
@@ -403,7 +423,7 @@ export default function TacticalWorkspace() {
                 <Textfield
                   value={newPlanTitle}
                   placeholder="e.g. vs Rivals - home"
-                  onChange={(e) => setNewPlanTitle(e)}
+                  onChange={(e) => setNewPlanTitle(e.target.value)}
                 />
               </Field>
             </Box>
@@ -612,7 +632,7 @@ export default function TacticalWorkspace() {
               <TextArea
                 value={notes}
                 isDisabled={!editable}
-                onChange={(e) => setNotes(e)}
+                onChange={(e) => setNotes(e.target.value)}
               />
             </Field>
           </Panel>

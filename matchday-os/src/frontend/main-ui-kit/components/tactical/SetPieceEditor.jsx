@@ -69,7 +69,7 @@ export default function SetPieceEditor() {
               <Field label="Name">
                 <Textfield
                   value={name}
-                  onChange={(e) => setName(e)}
+                  onChange={(e) => setName(e.target.value)}
                 />
               </Field>
             </Box>
@@ -78,7 +78,7 @@ export default function SetPieceEditor() {
                 <Textfield
                   value={setPieceType}
                   placeholder="corner, free-kick…"
-                  onChange={(e) => setSetPieceType(e)}
+                  onChange={(e) => setSetPieceType(e.target.value)}
                 />
               </Field>
             </Box>
@@ -86,7 +86,7 @@ export default function SetPieceEditor() {
               <Field label="Diagram reference">
                 <Textfield
                   value={diagramRef}
-                  onChange={(e) => setDiagramRef(e)}
+                  onChange={(e) => setDiagramRef(e.target.value)}
                 />
               </Field>
             </Box>

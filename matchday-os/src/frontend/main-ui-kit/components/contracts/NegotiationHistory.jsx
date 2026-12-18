@@ -95,14 +95,14 @@ export default function NegotiationHistory({ basePath, title = "Negotiation hist
           <TextArea
             placeholder='{"fee": 1500000, "currency": "GBP"}'
             value={offerJson}
-            onChange={(e) => setOfferJson(e)}
+            onChange={(e) => setOfferJson(e.target.value)}
           />
         </Field>
         <Field label="Notes">
           <Textfield
             placeholder="What changed in this round of negotiation…"
             value={notes}
-            onChange={(e) => setNotes(e)}
+            onChange={(e) => setNotes(e.target.value)}
           />
         </Field>
         {formError ? (

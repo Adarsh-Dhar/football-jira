@@ -84,19 +84,19 @@ export default function DrillLibrary() {
             <Field label="Drill name *">
               <Textfield
                 value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e }))}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               />
             </Field>
             <Field label="Category">
               <Textfield
                 value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e }))}
+                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
               />
             </Field>
             <Field label="Description">
               <TextArea
                 value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e }))}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               />
             </Field>
             <Inline space="space.100">

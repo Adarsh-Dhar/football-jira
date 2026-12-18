@@ -57,7 +57,7 @@ export default function FilterBar({ filters = [], values = {}, onChange, onApply
               id={`filter-${filter.name}`}
               type={filter.type === "date" ? "date" : "text"}
               value={values[filter.name] || ""}
-              onChange={(event) => update(filter.name, event)}
+              onChange={(event) => update(filter.name, event.target.value)}
             />
           )}
         </Box>

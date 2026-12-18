@@ -28,6 +28,9 @@ import type {
 
 export interface SessionListQuery {
   status?: string;
+  from?: string;
+  to?: string;
+  sort?: string;
   page?: number;
   pageSize?: number;
 }
@@ -99,6 +102,9 @@ export class SessionService {
 
     const { rows, total } = await this.sessions.list(clubId, {
       status: query.status,
+      from: query.from,
+      to: query.to,
+      sort: query.sort,
       page,
       limit,
     });

@@ -16,6 +16,9 @@ export interface SessionRow {
 
 export interface SessionListOptions {
   status?: string;
+  from?: string;
+  to?: string;
+  sort?: string;
   page: number;
   limit: number;
 }
@@ -116,15 +119,22 @@ export class SessionRepository {
     if (options.status) {
       add("s.status = ?", options.status);
     }
+    if (options.from) {
+      add("s.session_date >= ?::date", options.from);
+    }
+    if (options.to) {
+      add("s.session_date <= ?::date", options.to);
+    }
 
     const where = conditions.join(" AND ");
     const offset = (options.page - 1) * options.limit;
+    const direction = options.sort === "asc" ? "ASC" : "DESC";
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SessionRow>(
         `SELECT s.* FROM coach_sessions s
          WHERE ${where}
-         ORDER BY s.session_date DESC, s.start_time
+         ORDER BY s.session_date ${direction}, s.start_time ASC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, options.limit, offset],
       ),

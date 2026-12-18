@@ -230,7 +230,7 @@ export default function SquadBoard({ onOpenPlayer }) {
             <Textfield
               placeholder="Search players…"
               value={search}
-              onChange={(e) => setSearch(e)}
+              onChange={(e) => setSearch(e.target.value)}
             />
           </Box>
           <Select
