@@ -2,8 +2,12 @@
 //
 // Five manager destinations (Home, Squad, Matchday, Training, Recruitment)
 // group the existing screens by how a football manager works. Back-office
-// pages live in the separate Admin area. Each area has child sections. A section renders
-// one of:
+// pages live in the separate Admin area. Each area has exactly ONE sidebar
+// section; everything else is reached through contextual `views` inside
+// that section, profile drill-downs or expandable panels - never through
+// additional sidebar entries.
+//
+// A section renders one of:
 //   - kind "page":    an existing dedicated page component (pageId)
 //   - kind "records": curated record lists picked from PAGES (picks)
 //   - kind "panel":   a renderer supplied by the shell (dashboard, ...)
@@ -18,33 +22,35 @@ import { canSeePage } from "./permissions";
 import { PAGES } from "./workflow-catalog";
 import { WORKSPACE_MODULES } from "../feature-catalog";
 
-const m = (id) => `${id}/*`;
-
 export const AREAS = [
   {
     id: "home",
     title: "Home",
     sections: [
-      { id: "command-centre", title: "Command Centre", kind: "panel", panel: "dashboard" },
-      { id: "my-actions", title: "My Actions", kind: "actions" },
-      { id: "calendar", title: "Calendar", kind: "panel", panel: "calendar" },
-      { id: "briefings", title: "Briefings", kind: "panel", panel: "briefings" },
-      { id: "reports", title: "Reports & Insights", kind: "panel", panel: "reports" },
+      // The shell's "home" renderer stacks the command centre, My
+      // Actions, calendar, briefings and reports into one overview.
+      { id: "overview", title: "Overview", kind: "panel", panel: "home" },
     ],
   },
   {
     id: "squad",
     title: "Squad",
     sections: [
-      // SquadPage = squad board + Player 360 (profile, availability, medical,
-      // contract, performance, welfare and discipline in one call).
-      { id: "squad", title: "Squad & Player Profiles", kind: "page", pageId: "squad", access: "squad" },
-      { id: "medical", title: "Medical & Injuries", kind: "page", pageId: "medical", access: "medical" },
       {
-        id: "availability", title: "Availability & Eligibility", access: "squad",
+        id: "squad",
+        title: "Squad",
+        // The section is visible when the role may see ANY of its
+        // views; each view still applies its own narrower gate, so a
+        // medical user sees Squad › Medical and nothing else.
+        access: ["squad", "medical", "eligibility", "player-relations", "contracts", "people-academy"],
         views: [
+          // SquadPage = squad board + Player 360 (profile, availability,
+          // medical, contract, performance, welfare and discipline in
+          // one permission-aware profile call).
+          { id: "profiles", label: "Squad & Player 360", kind: "page", pageId: "squad", access: "squad" },
+          { id: "medical", label: "Medical & injuries", kind: "page", pageId: "medical", access: "medical" },
           {
-            id: "availability", label: "Availability & selections", kind: "records",
+            id: "availability", label: "Availability", kind: "records", access: "squad",
             description: "Availability, squad memberships and selections.",
             picks: [
               "squad-player-coordination/availability",
@@ -53,13 +59,8 @@ export const AREAS = [
             ],
           },
           { id: "eligibility", label: "Eligibility & suspensions", kind: "page", pageId: "eligibility", access: "eligibility" },
-        ],
-      },
-      {
-        id: "development", title: "Development & Performance", access: "squad",
-        views: [
           {
-            id: "development", label: "Development objectives", kind: "records",
+            id: "development", label: "Development", kind: "records", access: "squad",
             description: "Development objectives, performance objectives and review meetings.",
             picks: [
               "coaching-training-management/development-objectives",
@@ -67,14 +68,8 @@ export const AREAS = [
               "player-performance-sports-science/review-meetings",
             ],
           },
-          { id: "performance", label: "Fitness, GPS & workload", kind: "page", pageId: "performance", access: "performance" },
-        ],
-      },
-      { id: "contracts", title: "Contracts & Registration", kind: "page", pageId: "contracts", access: "contracts" },
-      {
-        id: "discipline", title: "Welfare & Discipline", access: "player-relations",
-        views: [
-          { id: "welfare", label: "Welfare & relations", kind: "page", pageId: "player-relations" },
+          { id: "contracts", label: "Contracts & registration", kind: "page", pageId: "contracts", access: "contracts" },
+          { id: "welfare", label: "Welfare & relations", kind: "page", pageId: "player-relations", access: "player-relations" },
           {
             id: "discipline", label: "Discipline", kind: "records",
             description: "Incidents, sanctions, cards, suspensions, appeals and disciplinary notices.",
@@ -86,9 +81,9 @@ export const AREAS = [
               "match-officials-competition-administration/disciplinary-notices",
             ],
           },
+          { id: "academy", label: "Academy", kind: "records", access: "people-academy", description: "Youth teams, coaches, guardians and development.", picks: ["academy-youth-development/*"] },
         ],
       },
-      { id: "academy", title: "Academy", kind: "records", access: "people-academy", description: "Youth teams, coaches, guardians and development.", picks: ["academy-youth-development/*"] },
     ],
   },
   {
@@ -96,26 +91,28 @@ export const AREAS = [
     title: "Matchday",
     sections: [
       {
-        id: "match-centre", title: "Match Centre", access: "matchweek",
+        id: "match-centre",
+        title: "Match Centre",
+        access: "matchweek",
         views: [
-          { id: "fixture-centre", label: "Fixture Centre", kind: "fixture-centre" },
-          { id: "matchweek", label: "Matchweek & selection", kind: "page", pageId: "matchweek" },
+          // FixtureCentre is the integrated fixture workspace: one
+          // fixture, six contextual tabs (overview, team, tactics,
+          // preparation, operations, report) plus the underlying
+          // module records.
+          { id: "fixture-centre", label: "Fixture workspace", kind: "fixture-centre" },
+          { id: "matchweek", label: "Matchweek workspace", kind: "page", pageId: "matchweek" },
+          { id: "tactics", label: "Tactics & opposition", kind: "page", pageId: "tactical", access: "tactical" },
+          { id: "records", label: "Matchday records", kind: "records", description: "Fixtures, matchweeks, tasks, squads, reports, tactics, travel, kit and catering records.", picks: [
+            "fixture-matchweek-manager/*",
+            "tactical-strategy-decision-management/*",
+            "matchday-operations-incident-centre/*",
+            "travel-logistics-management/*",
+            "travel-accommodation-relocation/*",
+            "kit-equipment-management/*",
+            "nutrition-catering-management/*",
+          ] },
           { id: "eligibility", label: "Eligibility", kind: "page", pageId: "eligibility", access: "eligibility" },
         ],
-      },
-      { id: "tactics", title: "Tactics & Opposition", kind: "page", pageId: "tactical", access: "tactical" },
-      {
-        id: "operations", title: "Matchday Operations", access: "club-operations",
-        views: [
-          { id: "matchday-ops", label: "Matchday plans & incidents", kind: "records", picks: ["matchday-operations-incident-centre/*"] },
-          { id: "travel", label: "Travel & logistics", kind: "records", picks: ["travel-logistics-management/*", "travel-accommodation-relocation/*"] },
-          { id: "kit-catering", label: "Kit & catering", kind: "records", picks: ["kit-equipment-management/*", "nutrition-catering-management/*"] },
-        ],
-      },
-      {
-        id: "reports", title: "Match Reports", kind: "records", access: "matchweek",
-        description: "Match reports and per-player match summaries.",
-        picks: ["fixture-matchweek-manager/match-reports", "player-performance-sports-science/match-summaries"],
       },
     ],
   },
@@ -123,23 +120,44 @@ export const AREAS = [
     id: "training",
     title: "Training",
     sections: [
-      { id: "training", title: "Planner, Sessions & Attendance", kind: "page", pageId: "training", access: "training" },
-      { id: "performance", title: "Fitness, GPS & Workload", kind: "page", pageId: "performance", access: "performance" },
+      {
+        id: "training",
+        title: "Training & performance",
+        access: "training",
+        views: [
+          // TrainingPage hosts the unified workspace: planner,
+          // sessions, drills, attendance AND fitness/GPS/workload.
+          { id: "workspace", label: "Planner, sessions & performance", kind: "page", pageId: "training" },
+          // Kept as a records-focused view so administrators retain
+          // the generic performance resource screens.
+          { id: "performance-records", label: "Performance records", kind: "page", pageId: "performance", access: "performance" },
+        ],
+      },
     ],
   },
   {
     id: "recruitment",
     title: "Recruitment",
     sections: [
-      { id: "pipeline", title: "Pipeline", kind: "page", pageId: "recruitment", access: "recruitment" },
-      { id: "scouting", title: "Scouting", kind: "records", access: "recruitment", picks: ["recruitment-scouting-talent-identification/scouting-assignments", "recruitment-scouting-talent-identification/scouting-reports", "recruitment-scouting-talent-identification/reports"] },
-      { id: "targets", title: "Targets & Shortlists", kind: "records", access: "recruitment", picks: ["recruitment-scouting-talent-identification/targets", "recruitment-scouting-talent-identification/shortlists"] },
-      { id: "trials", title: "Trials & Due Diligence", kind: "records", access: "recruitment", picks: ["recruitment-scouting-talent-identification/trials", "recruitment-scouting-talent-identification/meetings", "recruitment-scouting-talent-identification/due-diligence", "recruitment-scouting-talent-identification/medical-requests"] },
-      { id: "approvals", title: "Approvals", kind: "records", access: "recruitment", picks: ["recruitment-scouting-talent-identification/approvals"] },
       {
-        id: "transfers", title: "Transfers", kind: "records", access: "contracts",
-        description: "Transfers, registrations and windows (shared with Squad › Contracts & Registration).",
-        picks: ["contracts-transfers-registration/transfers", "contracts-transfers-registration/registrations", "contracts-transfers-registration/transfer-windows"],
+        id: "pipeline",
+        title: "Recruitment pipeline",
+        access: "recruitment",
+        views: [
+          // RecruitmentPage = pipeline board + CandidateProfile
+          // (reports, trials, due diligence, medicals, approvals and
+          // signed-player linking) in one contextual workflow.
+          { id: "pipeline", label: "Pipeline & candidates", kind: "page", pageId: "recruitment" },
+          { id: "scouting", label: "Scouting", kind: "records", picks: ["recruitment-scouting-talent-identification/scouting-assignments", "recruitment-scouting-talent-identification/scouting-reports", "recruitment-scouting-talent-identification/reports"] },
+          { id: "targets", label: "Targets & shortlists", kind: "records", picks: ["recruitment-scouting-talent-identification/targets", "recruitment-scouting-talent-identification/shortlists"] },
+          { id: "trials", label: "Trials & due diligence", kind: "records", picks: ["recruitment-scouting-talent-identification/trials", "recruitment-scouting-talent-identification/meetings", "recruitment-scouting-talent-identification/due-diligence", "recruitment-scouting-talent-identification/medical-requests"] },
+          { id: "approvals", label: "Approvals", kind: "records", picks: ["recruitment-scouting-talent-identification/approvals"] },
+          {
+            id: "transfers", label: "Transfers", kind: "records", access: "contracts",
+            description: "Transfers, registrations and windows (shared with Squad › Contracts & registration).",
+            picks: ["contracts-transfers-registration/transfers", "contracts-transfers-registration/registrations", "contracts-transfers-registration/transfer-windows"],
+          },
+        ],
       },
     ],
   },
@@ -178,7 +196,19 @@ export function getArea(areaId) {
 
 export function sectionVisible(section, roles = []) {
   if (section.allowedRoles && !section.allowedRoles.some((role) => roles.includes(role))) return false;
-  if (section.access && !canSeePage(section.access, roles)) return false;
+  // `access` may be a single page gate or a list (visible when ANY
+  // gate passes); individual views keep their own narrower checks.
+  if (section.access) {
+    const gates = Array.isArray(section.access) ? section.access : [section.access];
+    if (!gates.some((gate) => canSeePage(gate, roles))) return false;
+  }
+  return true;
+}
+
+// A view is visible when the section is visible AND the view's own
+// access gate (if any) passes for the role.
+export function viewVisible(view, roles = []) {
+  if (view.access && !canSeePage(view.access, roles)) return false;
   return true;
 }
 

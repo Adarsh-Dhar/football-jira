@@ -74,7 +74,7 @@ function playerFitsSlot(player, slot, rowCount) {
  * payload is validated server-side (11 starters, one goalkeeper,
  * squad membership, matchday eligibility).
  */
-export default function TacticalWorkspace() {
+export default function TacticalWorkspace({ fixtureId = "" }) {
   const plans = useApiList(PLANS_PATH, { pageSize: 200 });
   const players = useApiList(PLAYERS_PATH, { pageSize: 200 });
   const formations = useApiList(FORMATIONS_PATH, { pageSize: 200 });
@@ -100,6 +100,23 @@ export default function TacticalWorkspace() {
     ? `${LINEUPS_PATH}?gamePlanId=${encodeURIComponent(gamePlanId)}&pageSize=50`
     : null;
   const lineups = useApiList(lineupsPath, { enabled: Boolean(gamePlanId) });
+
+  // When embedded in the Fixture Centre the caller passes the active
+  // fixture: game plans are filtered to that fixture (unlinked plans
+  // stay visible) and new plans are created against it.
+  const planOptions = useMemo(() => {
+    const fid = fixtureId ? String(fixtureId) : "";
+    const visible = fid
+      ? plans.items.filter((p) => !p.fixtureId || String(p.fixtureId) === fid)
+      : plans.items;
+    return [
+      { label: "New game plan…", value: "" },
+      ...visible.map((p) => ({
+        label: `${safeText(p.title, 50)} (${p.status})`,
+        value: p.id,
+      })),
+    ];
+  }, [plans.items, fixtureId]);
 
   const playersById = useMemo(() => {
     const map = new Map();
@@ -319,7 +336,11 @@ export default function TacticalWorkspace() {
     const title = newPlanTitle.trim() || `Matchday plan ${formatDate(new Date().toISOString())}`;
     const payload = await apiRequest(PLANS_PATH, {
       method: "POST",
-      body: { title, formation },
+      body: {
+        title,
+        formation,
+        ...(fixtureId ? { fixtureId: String(fixtureId) } : {}),
+      },
     });
     const created = payload?.data || payload;
     setGamePlanId(created.id);
@@ -396,20 +417,8 @@ export default function TacticalWorkspace() {
           <Box xcss={{ minWidth: "220px" }}>
             <Field label="Game plan">
               <Select
-                options={[
-                  { label: "New game plan…", value: "" },
-                  ...plans.items.map((p) => ({
-                    label: `${safeText(p.title, 50)} (${p.status})`,
-                    value: p.id,
-                  })),
-                ]}
-                value={optionValue([
-                  { label: "New game plan…", value: "" },
-                  ...plans.items.map((p) => ({
-                    label: `${safeText(p.title, 50)} (${p.status})`,
-                    value: p.id,
-                  })),
-                ], gamePlanId)}
+                options={planOptions}
+                value={optionValue(planOptions, gamePlanId)}
                 onChange={(e) => {
                   setGamePlanId((e?.value ?? ""));
                   resetEditor();

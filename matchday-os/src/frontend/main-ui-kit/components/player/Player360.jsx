@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, Inline, SectionMessage, Select, Stack, Text } from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Select, Stack, Text } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
@@ -435,6 +435,65 @@ const SECTIONS = [
 ];
 
 /**
+ * Progressive-disclosure groups. Instead of rendering every panel
+ * vertically, the profile shows one group at a time behind a compact
+ * switcher. Order follows how a manager reviews a player: overview,
+ * medical, performance, development, contract & eligibility, welfare
+ * & discipline, then everything else under More. Permission-restricted
+ * sections still show the backend's "restricted" note when opened.
+ */
+const PROFILE_GROUPS = [
+  {
+    id: "overview",
+    label: "Overview",
+    keys: ["availability", "injuryAvailability", "suspensions", "selections", "matchdaySquads", "memberships"],
+  },
+  {
+    id: "medical",
+    label: "Medical",
+    keys: ["injuries", "injuryClearances", "medicalAppointments"],
+  },
+  {
+    id: "performance",
+    label: "Performance",
+    keys: ["fitnessResults", "trainingLoads", "matchSummaries", "performanceObjectives"],
+  },
+  {
+    id: "development",
+    label: "Development",
+    keys: ["developmentObjectives", "academyDevelopment", "trainingAttendance"],
+  },
+  {
+    id: "contract",
+    label: "Contract & Eligibility",
+    keys: ["contracts", "registrations", "workPermits", "loans", "transfers"],
+  },
+  {
+    id: "welfare",
+    label: "Welfare & Discipline",
+    keys: ["welfareCheckIns", "playerRelations", "disciplineIncidents"],
+  },
+  {
+    id: "more",
+    label: "More",
+    keys: [
+      "tacticalRoles",
+      "emergencyContacts",
+      "academyIdentity",
+      "academyTeams",
+      "academyTransitions",
+      "academyAssessments",
+      "academyAttendance",
+      "recruitmentHistory",
+    ],
+  },
+];
+
+const SECTION_GROUP = new Map(
+  PROFILE_GROUPS.flatMap((group) => group.keys.map((key) => [key, group.id])),
+);
+
+/**
  * Picks the most meaningful timestamp off a raw section row for the
  * unified timeline. Rows are snake_case database records; the first
  * present key wins, preferring event dates over audit timestamps.
@@ -571,6 +630,7 @@ function PlayerDetail({ playerId }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [groupId, setGroupId] = useState("overview");
 
   useEffect(() => {
     let cancelled = false;
@@ -628,9 +688,21 @@ function PlayerDetail({ playerId }) {
         )}
       </Panel>
 
-      <TimelinePanel sections={sections} />
+      {groupId === "overview" ? <TimelinePanel sections={sections} /> : null}
 
-      {SECTIONS.map((section) => (
+      <Inline space="space.100" shouldWrap>
+        {PROFILE_GROUPS.map((group) => (
+          <Button
+            key={group.id}
+            appearance={group.id === groupId ? "primary" : "subtle"}
+            onClick={() => setGroupId(group.id)}
+          >
+            {group.label}
+          </Button>
+        ))}
+      </Inline>
+
+      {SECTIONS.filter((section) => SECTION_GROUP.get(section.key) === groupId).map((section) => (
         <SectionPanel
           key={section.key}
           section={section}

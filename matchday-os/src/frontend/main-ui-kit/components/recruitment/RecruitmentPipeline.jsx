@@ -1,10 +1,11 @@
-import React, { useMemo } from "react";
-import { Box, Button, Inline, Stack, Text } from "@forge/react";
+import React, { useMemo, useState } from "react";
+import { Box, Button, Inline, Select, Stack, Text } from "@forge/react";
 
 import StatusBadge from "../shared/StatusBadge";
 import {
   LoadingOrError,
   Panel,
+  optionValue,
   safeText,
   softPanelStyles,
   useApiList,
@@ -12,6 +13,7 @@ import {
 
 export const TARGETS_PATH =
   "/modules/recruitment-scouting-talent-identification/targets";
+const RECRUIT = "/modules/recruitment-scouting-talent-identification";
 
 const STAGES = [
   { id: "discovered", label: "Discovered" },
@@ -21,15 +23,68 @@ const STAGES = [
   { id: "rejected", label: "Rejected" },
 ];
 
+// Pipeline filter stages. "trial", "due_diligence" and "approval" are
+// DERIVED from linked recruitment records (trials, due-diligence items
+// and pending approvals key on targetId); the persisted target status
+// only knows the five STAGES above.
+const FILTERS = [
+  { id: "all", label: "All stages" },
+  ...STAGES.map((s) => ({ id: s.id, label: s.label })),
+  { id: "trial", label: "Trial" },
+  { id: "due_diligence", label: "Due diligence" },
+  { id: "approval", label: "Approval" },
+];
+
+const PENDING = ["pending", "submitted", "requested", "draft", "proposed", "awaiting_approval", "open"];
+
 /**
- * RecruitmentPipeline presents recruit targets as a stage board.
- * The five persisted target statuses are the pipeline columns;
- * downstream activity (scouting reports, trials, due diligence,
- * approvals) is detailed in the candidate profile. Clicking a card
- * opens that candidate.
+ * Derive the furthest pipeline stage a target has reached from its
+ * linked records. Signed/rejected targets keep their terminal status;
+ * otherwise a pending approval wins, then due diligence, then a trial.
+ */
+export function derivedStage(target, linked = {}) {
+  if (target?.status === "signed" || target?.status === "rejected") {
+    return target.status;
+  }
+  if (linked.pendingApproval) return "approval";
+  if (linked.dueDiligence) return "due_diligence";
+  if (linked.trial) return "trial";
+  return target?.status || "discovered";
+}
+
+/**
+ * RecruitmentPipeline presents recruit targets as a stage board with
+ * a stage filter. The five persisted target statuses are the columns;
+ * trial, due-diligence and approval stages are derived from linked
+ * records. Clicking a card opens that candidate's profile.
  */
 export default function RecruitmentPipeline({ onSelect }) {
   const targets = useApiList(TARGETS_PATH, { pageSize: 500 });
+  const trials = useApiList(`${RECRUIT}/trials`, { pageSize: 200 });
+  const dueDiligence = useApiList(`${RECRUIT}/due-diligence`, { pageSize: 200 });
+  const approvals = useApiList(`${RECRUIT}/approvals`, { pageSize: 200 });
+  const [filter, setFilter] = useState("all");
+
+  // targetId -> linked-record flags, built once per data change.
+  const linkedByTarget = useMemo(() => {
+    const map = new Map();
+    const flag = (targetId, key) => {
+      if (!targetId) return;
+      const entry = map.get(targetId) || {};
+      entry[key] = true;
+      map.set(targetId, entry);
+    };
+    for (const t of trials.items) flag(t.targetId, "trial");
+    for (const d of dueDiligence.items) flag(d.targetId, "dueDiligence");
+    for (const a of approvals.items) {
+      if (PENDING.includes(String(a.status || "").toLowerCase())) {
+        flag(a.targetId, "pendingApproval");
+      }
+    }
+    return map;
+  }, [trials.items, dueDiligence.items, approvals.items]);
+
+  const stageOf = (t) => derivedStage(t, linkedByTarget.get(t.id) || {});
 
   const byStage = useMemo(() => {
     const map = new Map(STAGES.map((s) => [s.id, []]));
@@ -40,17 +95,71 @@ export default function RecruitmentPipeline({ onSelect }) {
     return map;
   }, [targets.items]);
 
+  const filtered = useMemo(() => {
+    if (filter === "all") return null;
+    return targets.items.filter((t) => stageOf(t) === filter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, targets.items, linkedByTarget]);
+
+  const filterOptions = FILTERS.map((f) => ({ label: f.label, value: f.id }));
+
+  function targetCard(t) {
+    const stage = stageOf(t);
+    const derived = !["discovered", "monitoring", "shortlisted", "signed", "rejected"].includes(stage);
+    return (
+      <Box key={t.id} xcss={softPanelStyles}>
+        <Stack space="space.050">
+          <Button appearance="subtle" onClick={() => onSelect(t)}>
+            {safeText(t.title, 50)}
+          </Button>
+          <Text size="small" color="color.text.subtle">
+            {[safeText(t.position, 30), safeText(t.currentClub, 30)]
+              .filter((v) => v !== "—")
+              .join(" · ") || "No details"}
+          </Text>
+          <Inline space="space.100" alignBlock="center">
+            {derived ? <StatusBadge status={stage} /> : null}
+            {t.squadPlayerId ? (
+              <Text size="small" color="color.text.subtle">Linked to squad player</Text>
+            ) : null}
+          </Inline>
+        </Stack>
+      </Box>
+    );
+  }
+
   return (
     <Panel
       title="Recruitment pipeline"
       subtitle="Targets grouped by pipeline stage. Select a candidate to open their profile."
     >
       <LoadingOrError loading={targets.loading} error={targets.error} />
+      <Inline space="space.100" alignBlock="center">
+        <Box xcss={{ minWidth: "200px" }}>
+          <Select
+            id="recruitment-stage-filter"
+            options={filterOptions}
+            value={optionValue(filterOptions, filter)}
+            onChange={(option) => setFilter(option?.value || "all")}
+          />
+        </Box>
+        <Text size="small" color="color.text.subtle">
+          Trial, due-diligence and approval stages are derived from linked records.
+        </Text>
+      </Inline>
       {targets.items.length === 0 && !targets.loading ? (
         <Text color="color.text.subtle" size="small">
-          No recruitment targets yet. Create one from the records tab
+          No recruitment targets yet. Create one from the records view
           or via the scouting resources.
         </Text>
+      ) : filtered ? (
+        filtered.length === 0 ? (
+          <Text color="color.text.subtle" size="small">
+            No targets at this stage.
+          </Text>
+        ) : (
+          <Stack space="space.100">{filtered.map(targetCard)}</Stack>
+        )
       ) : (
         <Inline shouldWrap space="space.150" alignBlock="start">
           {STAGES.map((stage) => (
@@ -65,28 +174,7 @@ export default function RecruitmentPipeline({ onSelect }) {
                   </Text>
                   <StatusBadge status={stage.id} />
                 </Inline>
-                {(byStage.get(stage.id) || []).map((t) => (
-                  <Box key={t.id} xcss={softPanelStyles}>
-                    <Stack space="space.050">
-                      <Button
-                        appearance="subtle"
-                        onClick={() => onSelect(t)}
-                      >
-                        {safeText(t.title, 50)}
-                      </Button>
-                      <Text size="small" color="color.text.subtle">
-                        {[safeText(t.position, 30), safeText(t.currentClub, 30)]
-                          .filter((v) => v !== "—")
-                          .join(" · ") || "No details"}
-                      </Text>
-                      {t.squadPlayerId ? (
-                        <Text size="small" color="color.text.subtle">
-                          Linked to squad player
-                        </Text>
-                      ) : null}
-                    </Stack>
-                  </Box>
-                ))}
+                {(byStage.get(stage.id) || []).map(targetCard)}
                 {(byStage.get(stage.id) || []).length === 0 ? (
                   <Text size="small" color="color.text.subtle">
                     None

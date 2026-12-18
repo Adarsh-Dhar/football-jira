@@ -29,10 +29,17 @@ const SIGNOFF_DEPARTMENTS = [
  * provisional (unverified) selections, open preparation tasks for
  * the fixture's matchweek and outstanding approvals relevant to it.
  */
-export default function MatchweekWorkspace({ roles = [] }) {
+export default function MatchweekWorkspace({ roles = [], fixtureId: controlledFixtureId, onFixtureChange }) {
   const fixtures = useApiList(FIXTURES_PATH, { pageSize: 100 });
   const matchweeks = useApiList(MATCHWEEKS_PATH, { pageSize: 100 });
-  const [fixtureId, setFixtureId] = useState("");
+  // Fixture Centre owns the selection when it embeds this workspace;
+  // standalone use keeps the internal picker state.
+  const [internalFixtureId, setInternalFixtureId] = useState("");
+  const fixtureId = controlledFixtureId ?? internalFixtureId;
+  const setFixtureId = (value) => {
+    if (onFixtureChange) onFixtureChange(value);
+    else setInternalFixtureId(value);
+  };
   const autoSelected = useRef(false);
 
   // This is a match-PREPARATION view: upcoming fixtures come first

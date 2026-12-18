@@ -20,6 +20,7 @@ import ForgeReconciler, {
 import {
   apiRequest,
   extractCollection,
+  setActiveAccountId,
   setActiveClubId,
   toQueryString,
 } from "./api";
@@ -30,6 +31,7 @@ import {
 } from "./feature-catalog";
 
 import AreaShell from "./components/navigation/AreaShell";
+import MyActions from "./components/navigation/MyActions";
 
 const API = {
   bootstrap: "/forge/bootstrap",
@@ -761,7 +763,7 @@ function RecordDetails({ record, onClose, onEdit }) {
 const App = () => {
   // Navigation: six primary areas -> sections. `viewId`/`ctx` let search
   // results and record links open a specific view or record.
-  const [nav, setNav] = useState({ areaId: "home", sectionId: "command-centre", viewId: null, ctx: {} });
+  const [nav, setNav] = useState({ areaId: "home", sectionId: "overview", viewId: null, ctx: {} });
   function go(areaId, sectionId, viewId = null, ctx = {}) {
     setNav({ areaId, sectionId, viewId, ctx });
   }
@@ -1117,6 +1119,7 @@ const App = () => {
         });
         if (!alive) return;
         setBootstrap(context);
+        setActiveAccountId(context.accountId);
 
         const memberships = context.clubs || [];
         if (!memberships.length) {
@@ -1310,7 +1313,7 @@ const App = () => {
           <Stack space="space.150">
             <Inline spread="space-between" alignBlock="center">
               <Heading as="h3">Club performance indicators</Heading>
-              <Button appearance="subtle" onClick={() => go("home", "reports")}>View reports</Button>
+              <Button appearance="subtle" onClick={() => go("home", "overview")}>View reports</Button>
             </Inline>
             <DataTable
               items={kpis}
@@ -1326,7 +1329,7 @@ const App = () => {
           <Stack space="space.150">
             <Inline spread="space-between" alignBlock="center">
               <Heading as="h3">Management briefings</Heading>
-              <Button appearance="subtle" onClick={() => go("home", "briefings")}>Open briefings</Button>
+              <Button appearance="subtle" onClick={() => go("home", "overview")}>Open briefings</Button>
             </Inline>
             <DataTable
               items={briefings}
@@ -1346,11 +1349,11 @@ const App = () => {
             <Inline shouldWrap space="space.100">
               {[
                 ["Fixtures", "matchday", "match-centre", "fixture-centre"],
-                ["Squad", "squad", "squad", null],
-                ["Injuries", "squad", "medical", null],
-                ["Training", "training", "training", null],
-                ["Tactics", "matchday", "tactics", null],
-                ["Recruitment", "recruitment", "pipeline", null],
+                ["Squad", "squad", "squad", "profiles"],
+                ["Injuries", "squad", "squad", "medical"],
+                ["Training", "training", "training", "workspace"],
+                ["Tactics", "matchday", "match-centre", "tactics"],
+                ["Recruitment", "recruitment", "pipeline", "pipeline"],
               ].map(([label, areaId, sectionId, viewId]) => (
                 <Button key={label} appearance="subtle" onClick={() => go(areaId, sectionId, viewId)}>{label}</Button>
               ))}
@@ -1609,6 +1612,22 @@ const App = () => {
             <DataTable items={widgets} loading={dashboardLoading} emptyText="No widgets have been configured." caption="Widgets" preferredKeys={["title", "widgetType", "status", "createdAt"]} renderAction={renderWidgetAction} />
           </Stack>
         </Box>
+      </Stack>
+    );
+  }
+
+  /**
+   * Home is ONE screen: the daily command centre, the personal action
+   * inbox, the calendar and reports & insights stacked together, so a
+   * manager gets the complete overview without switching sections.
+   */
+  function renderHome() {
+    return (
+      <Stack space="space.300">
+        <MyActions roles={activeClub?.roles || []} onNavigate={go} />
+        {renderDashboard()}
+        {renderCalendar()}
+        {renderReports()}
       </Stack>
     );
   }
@@ -1901,6 +1920,7 @@ const App = () => {
           dashboard={dashboard}
           clubEpochRef={clubEpoch}
           renderers={{
+            home: renderHome,
             dashboard: renderDashboard,
             calendar: renderCalendar,
             briefings: renderBriefings,

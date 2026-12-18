@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Box, Button, Heading, Inline, Label, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import { getFormDefinition } from "../../workflows/form-definitions";
 import EntitySelect from "./EntitySelect";
+import { clearDraft, draftKey, hasDraft, readDraft, saveDraft } from "./draft-store";
 
 const panelStyles = xcss({
   backgroundColor: "elevation.surface.raised",
@@ -66,14 +67,34 @@ function defaultFromRecord(definition, record) {
 export default function FormRenderer({ formId, record, onClose, onCreated, onUpdated }) {
   const definition = getFormDefinition(formId);
   const isEdit = Boolean(record?.id);
+  // Drafts are keyed by club, user, resource and record so unsaved
+  // work survives navigation without leaking between contexts.
+  const key = definition
+    ? draftKey({
+        scope: formId,
+        resource: `${definition.endpoint?.module}/${definition.endpoint?.resource}`,
+        recordId: record?.id,
+      })
+    : null;
   const [values, setValues] = useState(() => {
+    const draft = key ? readDraft(key) : null;
+    if (draft) return draft;
     if (!isEdit || !definition) return {};
     return definition.fromRecord
       ? definition.fromRecord(record)
       : defaultFromRecord(definition, record);
   });
+  const [restoredDraft] = useState(() => Boolean(key && hasDraft(key)));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Two-step cancel: the first click arms the warning, the second
+  // actually discards. Forge webviews cannot rely on window.confirm.
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  // Persist every change so navigating away never loses input.
+  useEffect(() => {
+    if (key) saveDraft(key, values);
+  }, [key, values]);
 
   if (!definition) return null;
 
@@ -112,10 +133,12 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
           method: "PATCH",
           body,
         });
+        if (key) clearDraft(key);
         onUpdated?.(record);
       } else {
         if (!res?.createPath) throw new Error("This resource does not support creation.");
         await apiRequest(res.createPath, { method: "POST", body });
+        if (key) clearDraft(key);
         onCreated?.();
       }
     } catch (submitError) {
@@ -183,13 +206,30 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
           </Stack>
         ))}
 
+        {restoredDraft ? (
+          <SectionMessage appearance="information">
+            Unsaved changes from earlier were restored.
+          </SectionMessage>
+        ) : null}
+        {confirmDiscard ? (
+          <SectionMessage appearance="warning">
+            Discard the unsaved changes in this form?
+          </SectionMessage>
+        ) : null}
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
 
         <Inline space="space.100">
           <Button appearance="primary" isDisabled={saving} onClick={submit}>
             {saving ? "Saving…" : isEdit ? "Save changes" : "Create"}
           </Button>
-          <Button appearance="subtle" onClick={onClose}>Cancel</Button>
+          {confirmDiscard ? (
+            <Button appearance="danger" onClick={onClose}>Discard changes</Button>
+          ) : (
+            <Button appearance="subtle" onClick={() => setConfirmDiscard(true)}>Cancel</Button>
+          )}
+          {confirmDiscard ? (
+            <Button appearance="subtle" onClick={() => setConfirmDiscard(false)}>Keep editing</Button>
+          ) : null}
         </Inline>
       </Stack>
     </Box>

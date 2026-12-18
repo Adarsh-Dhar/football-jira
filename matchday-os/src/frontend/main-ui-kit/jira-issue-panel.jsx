@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { view } from "@forge/bridge";
 import ForgeReconciler, {
   Box,
   Button,
@@ -19,6 +20,20 @@ const App = () => {
   const [notifications, setNotifications] = useState([]);
   const [kpiCount, setKpiCount] = useState(null);
   const [error, setError] = useState("");
+  // When the panel is opened from a Jira issue, surface the issue key
+  // so club records linked to it (jiraIssueKey/jiraKey fields shown in
+  // My Actions) are easy to correlate.
+  const [issueKey, setIssueKey] = useState("");
+
+  useEffect(() => {
+    view
+      .getContext()
+      .then((context) => {
+        const key = context?.extension?.issue?.key || context?.issue?.key || "";
+        if (key) setIssueKey(key);
+      })
+      .catch(() => {});
+  }, []);
 
   async function load() {
     setLoading(true);
@@ -76,6 +91,7 @@ const App = () => {
         ) : null}
         {error ? <SectionMessage appearance="warning">{error}</SectionMessage> : null}
         {club ? <Text weight="semibold">{club.clubName}</Text> : null}
+        {issueKey ? <Lozenge appearance="inprogress">{issueKey}</Lozenge> : null}
         {!loading && !error ? (
           <>
             <Inline space="space.100">

@@ -5,7 +5,7 @@ import { useApiList, formatDate } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
 import { canSeePage } from "../../workflows/permissions";
 import { ACTION_SOURCES, toActionRows } from "./my-actions-utils";
-import { getArea, sectionVisible } from "../../workflows/navigation-catalog";
+import { getArea, sectionVisible, sectionTargets, viewVisible } from "../../workflows/navigation-catalog";
 
 const panelStyles = xcss({
   backgroundColor: "elevation.surface.raised",
@@ -24,10 +24,14 @@ const rowStyles = xcss({
   padding: "space.100",
 });
 
-// An action may live in an Admin-only section; disable Open for roles that cannot see it.
-function canOpen([areaId, sectionId], roles) {
+// An action may live in an Admin-only section or a gated view; disable
+// Open for roles that cannot see the section AND its target view.
+function canOpen([areaId, sectionId, viewId], roles) {
   const section = getArea(areaId)?.sections.find((s) => s.id === sectionId);
-  return Boolean(section && sectionVisible(section, roles));
+  if (!section || !sectionVisible(section, roles)) return false;
+  if (!viewId || !section.views) return true;
+  const view = sectionTargets(section).find((v) => v.id === viewId);
+  return Boolean(view && viewVisible(view, roles));
 }
 
 function useSource(source, roles) {
@@ -87,6 +91,7 @@ export default function MyActions({ roles = [], onNavigate }) {
             <Stack space="space.025">
               <Inline space="space.100" alignBlock="center">
                 <Lozenge appearance="default">{row.source.label}</Lozenge>
+                {row.jiraKey ? <Lozenge appearance="inprogress">{row.jiraKey}</Lozenge> : null}
                 <Text weight="semibold">{row.title}</Text>
               </Inline>
               <Text color="color.text.subtle" size="small">

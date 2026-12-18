@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Box, Button, Heading, Inline, Stack, Text, xcss } from "@forge/react";
 
+import { canSeeRecordsTab } from "../../workflows/permissions";
 import DepartmentPage from "./DepartmentPage";
 
 const panelStyles = xcss({
@@ -28,9 +29,16 @@ export default function DepartmentWorkspacePage({
   title,
   description,
   workspace: Workspace,
+  roles = [],
   ...props
 }) {
+  // The generic "All records" browser is administrator-only, matching
+  // the dedicated pages and NAVIGATION.md. The workspace tab is the
+  // manager-facing surface and stays visible to every allowed role.
+  const tabs = TABS.filter((t) => t.id !== "records" || canSeeRecordsTab(roles));
   const [tab, setTab] = useState("workspace");
+  // If the records tab is hidden and somehow selected, fall back.
+  const activeTab = tabs.some((t) => t.id === tab) ? tab : "workspace";
 
   return (
     <Stack space="space.300">
@@ -41,19 +49,21 @@ export default function DepartmentWorkspacePage({
         </Stack>
       </Box>
 
-      <Inline space="space.100">
-        {TABS.map((t) => (
-          <Button
-            key={t.id}
-            appearance={tab === t.id ? "primary" : "subtle"}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </Button>
-        ))}
-      </Inline>
+      {tabs.length > 1 ? (
+        <Inline space="space.100">
+          {tabs.map((t) => (
+            <Button
+              key={t.id}
+              appearance={activeTab === t.id ? "primary" : "subtle"}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </Button>
+          ))}
+        </Inline>
+      ) : null}
 
-      {tab === "workspace" ? (
+      {activeTab === "workspace" ? (
         <Workspace />
       ) : (
         <DepartmentPage

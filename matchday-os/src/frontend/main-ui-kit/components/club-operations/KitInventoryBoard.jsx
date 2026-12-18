@@ -10,18 +10,25 @@ const KIT = "/modules/kit-equipment-management";
  * KitInventoryBoard is the kit readiness view: stock by category,
  * items in repair, open orders and upcoming matchday kit plans.
  */
-export default function KitInventoryBoard() {
+export default function KitInventoryBoard({ fixtureId = "" }) {
   const items = useApiList(`${KIT}/items`, { pageSize: 200 });
   const orders = useApiList(`${KIT}/orders`, { pageSize: 100 });
   const plans = useApiList(`${KIT}/matchday-kit-plans`, { pageSize: 100 });
   const readiness = useApiList(`${KIT}/readiness-checklists`, { pageSize: 100 });
+
+  const fid = fixtureId ? String(fixtureId) : "";
+  const scopedPlans = fid
+    ? plans.items.filter(
+        (p) => String(p?.fixtureId ?? p?.fixture_id ?? "") === fid,
+      )
+    : plans.items;
 
   const inRepair = items.items.filter((i) => i.status === "repair");
   const inStock = items.items.filter((i) => i.status === "in_stock" || !i.status);
   const openOrders = orders.items.filter((o) =>
     ["requested", "approved", "ordered"].includes(o.status),
   );
-  const upcomingPlans = plans.items.filter((p) =>
+  const upcomingPlans = scopedPlans.filter((p) =>
     ["draft", "confirmed"].includes(p.status),
   );
   const openChecklists = readiness.items.filter((c) => c.status !== "complete" && c.status !== "completed");

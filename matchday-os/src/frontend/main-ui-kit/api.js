@@ -4,6 +4,10 @@ import { invokeRemote } from "@forge/bridge";
 // MATCHDAY OS memberships during /forge/bootstrap. The frontend never
 // decides which clubs a user is allowed to access.
 let activeClubId = null;
+// The authenticated Atlassian account id, set during /forge/bootstrap.
+// Used only to scope client-side UI state (e.g. form drafts); it is
+// never sent as authority - the backend resolves identity itself.
+let activeAccountId = null;
 
 export function setActiveClubId(clubId) {
   activeClubId = clubId || null;
@@ -11,6 +15,14 @@ export function setActiveClubId(clubId) {
 
 export function getActiveClubId() {
   return activeClubId;
+}
+
+export function setActiveAccountId(accountId) {
+  activeAccountId = accountId || null;
+}
+
+export function getActiveAccountId() {
+  return activeAccountId;
 }
 
 function createIdempotencyKey() {

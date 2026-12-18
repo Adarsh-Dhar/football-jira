@@ -11,17 +11,25 @@ const MATCHDAY = "/modules/matchday-operations-incident-centre";
  * upcoming matchday plans, checklist completion progress and open
  * incidents.
  */
-export default function MatchdayOperationsBoard() {
+export default function MatchdayOperationsBoard({ fixtureId = "" }) {
   const plans = useApiList(`${MATCHDAY}/matchday-plans`, { pageSize: 100 });
   const checklist = useApiList(`${MATCHDAY}/checklist-items`, { pageSize: 200 });
   const incidents = useApiList(`${MATCHDAY}/incidents`, { pageSize: 100 });
 
-  const livePlans = plans.items.filter((p) =>
+  // Fixture Centre passes the active fixture: fixture-linked records
+  // are filtered to it; unfiltered views keep every record.
+  const fid = fixtureId ? String(fixtureId) : "";
+  const linkMatch = (item) =>
+    !fid || String(item?.fixtureId ?? item?.fixture_id ?? "") === fid;
+  const scopedPlans = plans.items.filter(linkMatch);
+  const scopedIncidents = incidents.items.filter(linkMatch);
+
+  const livePlans = scopedPlans.filter((p) =>
     ["approved", "live"].includes(p.status),
   );
   const openItems = checklist.items.filter((i) => i.status === "open");
   const doneItems = checklist.items.filter((i) => i.status === "complete" || i.status === "completed");
-  const openIncidents = incidents.items.filter((i) =>
+  const openIncidents = scopedIncidents.filter((i) =>
     ["reported", "triaged"].includes(i.status),
   );
   const completion =

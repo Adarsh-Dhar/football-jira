@@ -70,8 +70,13 @@ describe("navigation catalogue", () => {
   });
 
   it("uses only known access gates", () => {
+    const known = Object.keys(PAGE_PERMISSIONS);
     for (const area of ALL) for (const s of area.sections) {
-      if (s.access) expect(Object.keys(PAGE_PERMISSIONS)).toContain(s.access);
+      const gates = s.access ? (Array.isArray(s.access) ? s.access : [s.access]) : [];
+      for (const gate of gates) expect(known).toContain(gate);
+      for (const v of s.views || []) {
+        if (v.access) expect(known).toContain(v.access);
+      }
     }
   });
 

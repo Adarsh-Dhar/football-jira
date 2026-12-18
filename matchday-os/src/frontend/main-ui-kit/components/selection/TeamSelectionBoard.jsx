@@ -130,10 +130,17 @@ function uniqueRoles(rows) {
  * finalise the whole team sheet, which validates the formation,
  * squad size and eligibility before locking the squad.
  */
-export default function TeamSelectionBoard({ roles = [] }) {
+export default function TeamSelectionBoard({ roles = [], fixtureId: controlledFixtureId, onFixtureChange }) {
   const fixtures = useApiList(FIXTURES_PATH, { pageSize: 100 });
   const players = useApiList(PLAYERS_PATH, { pageSize: 200 });
-  const [fixtureId, setFixtureId] = useState("");
+  // Fixture Centre owns the selection when it embeds this board;
+  // standalone use keeps the internal picker state.
+  const [internalFixtureId, setInternalFixtureId] = useState("");
+  const fixtureId = controlledFixtureId ?? internalFixtureId;
+  const setFixtureId = (value) => {
+    if (onFixtureChange) onFixtureChange(value);
+    else setInternalFixtureId(value);
+  };
   const autoSelected = useRef(false);
   const [formation, setFormation] = useState("4-4-2");
   const [teamSheet, setTeamSheet] = useState(null);

@@ -34,7 +34,8 @@ export default function TrainingPage(props) {
         <Stack space="space.050">
           <Heading as="h2">Training</Heading>
           <Text color="color.text.subtle">
-            Session plans, drill library, attendance and development.
+            Session plans, drill library, attendance, fitness testing,
+            GPS imports, athlete mappings and workload monitoring.
           </Text>
         </Stack>
       </Box>
@@ -59,7 +60,7 @@ export default function TrainingPage(props) {
         <DepartmentPage
           pageId="training"
           title="Training"
-          description="Session builder overview, drill library, attendance and training groups."
+          description="Session builder overview, drill library, attendance, training groups and performance records."
           {...props}
         />
       )}

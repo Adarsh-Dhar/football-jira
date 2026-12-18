@@ -8,13 +8,13 @@ import FixtureCentre from "./FixtureCentre";
 import AskAIChat from "../intelligence/AskAIChat";
 import Player360 from "../player/Player360";
 import { searchClub } from "./global-search";
-import { canSeePage } from "../../workflows/permissions";
 import {
   AREAS,
   ADMIN_AREA,
   defaultLanding,
   getArea,
   sectionVisible,
+  viewVisible,
   visibleAreas,
   visibleSections,
 } from "../../workflows/navigation-catalog";
@@ -105,7 +105,7 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
       case "player360":
         return <Player360 initialPlayerId={nav.ctx?.playerId} roles={roles} />;
       case "fixture-centre":
-        return <FixtureCentre initialFixtureId={nav.ctx?.fixtureId} roles={roles} onNavigate={(a, s, v) => open(a, s, v)} />;
+        return <FixtureCentre initialFixtureId={nav.ctx?.fixtureId} roles={roles} clubEpochRef={clubEpochRef} onNavigate={(a, s, v, c) => open(a, s, v, c)} />;
       default:
         return null;
     }
@@ -123,7 +123,7 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
       );
     }
     if (section.views) {
-      const sectionViews = section.views.filter((v) => !v.access || canSeePage(v.access, roles));
+      const sectionViews = section.views.filter((v) => viewVisible(v, roles));
       if (!sectionViews.length) return null;
       const activeId = views[section.id] || sectionViews[0].id;
       const view = sectionViews.find((v) => v.id === activeId) || sectionViews[0];
@@ -166,7 +166,7 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
                   </Stack>
                   <Button
                     appearance="subtle"
-                    onClick={() => open(source.go[0], source.go[1], source.go[2], source.ctxKey ? { [source.ctxKey]: item.id } : {})}
+                    onClick={() => open(source.go[0], source.go[1], source.go[2], source.ctxKey ? { [source.ctxKey]: item[source.ctxKey] ?? item.id } : {})}
                   >
                     Open
                   </Button>
@@ -238,7 +238,11 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
         </Box>
         <Box xcss={contentPaneStyles}>
           {search ? renderSearch() : (
-            <Stack key={`${area.id}/${section?.id}/${nav.ctx?.playerId || nav.ctx?.fixtureId || ""}`} space="space.100">
+            // No key here on purpose: forcing a remount on every
+            // navigation destroyed in-progress form state. Sections
+            // that need isolation key themselves; drafts are preserved
+            // by the shared draft store (see shared/draft-store.js).
+            <Stack space="space.100">
               {renderSection()}
             </Stack>
           )}

@@ -10,16 +10,23 @@ const NUTRITION = "/modules/nutrition-catering-management";
  * circulation, supplier orders in flight and upcoming matchday
  * catering commitments.
  */
-export default function CateringWorkspace() {
+export default function CateringWorkspace({ fixtureId = "" }) {
   const menus = useApiList(`${NUTRITION}/menus`, { pageSize: 100 });
   const orders = useApiList(`${NUTRITION}/catering-orders`, { pageSize: 100 });
   const matchday = useApiList(`${NUTRITION}/matchday-catering`, { pageSize: 100 });
+
+  const fid = fixtureId ? String(fixtureId) : "";
+  const scopedMatchday = fid
+    ? matchday.items.filter(
+        (c) => String(c?.fixtureId ?? c?.fixture_id ?? "") === fid,
+      )
+    : matchday.items;
 
   const approvedMenus = menus.items.filter((m) => m.status === "approved");
   const openOrders = orders.items.filter((o) =>
     ["requested", "confirmed"].includes(o.status),
   );
-  const upcomingCatering = matchday.items.filter((c) =>
+  const upcomingCatering = scopedMatchday.filter((c) =>
     ["planned", "confirmed"].includes(c.status),
   );
 
