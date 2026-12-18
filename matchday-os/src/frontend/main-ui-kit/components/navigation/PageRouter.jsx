@@ -22,7 +22,7 @@ import TrainingPage from "../../pages/TrainingPage";
 import Sidebar from "./Sidebar";
 import { canSeePage, rolesForPage } from "../../workflows/permissions";
 
-const PAGE_COMPONENTS = {
+export const PAGE_COMPONENTS = {
   management: ManagementPage,
   squad: SquadPage,
   matchweek: MatchweekPage,

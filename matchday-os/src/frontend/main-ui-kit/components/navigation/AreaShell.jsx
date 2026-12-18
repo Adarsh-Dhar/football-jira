@@ -1,0 +1,250 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Box, Button, Heading, Inline, SectionMessage, Spinner, Stack, Text, Textfield, xcss } from "@forge/react";
+
+import { PAGE_COMPONENTS } from "./PageRouter";
+import SectionRecords from "./SectionRecords";
+import MyActions from "./MyActions";
+import FixtureCentre from "./FixtureCentre";
+import AskAIChat from "../intelligence/AskAIChat";
+import Player360 from "../player/Player360";
+import { searchClub } from "./global-search";
+import {
+  AREAS,
+  SETTINGS_AREA,
+  defaultLanding,
+  getArea,
+  sectionVisible,
+  visibleAreas,
+  visibleSections,
+} from "../../workflows/navigation-catalog";
+
+const barStyles = xcss({
+  backgroundColor: "elevation.surface.raised",
+  borderColor: "color.border",
+  borderStyle: "solid",
+  borderWidth: "border.width",
+  borderRadius: "border.radius",
+  padding: "space.100",
+});
+const panelStyles = xcss({
+  backgroundColor: "elevation.surface.raised",
+  borderColor: "color.border",
+  borderStyle: "solid",
+  borderWidth: "border.width",
+  borderRadius: "border.radius",
+  padding: "space.200",
+});
+const sidebarPaneStyles = xcss({ width: "15rem" });
+const contentPaneStyles = xcss({ flexGrow: 1, minWidth: "28rem" });
+const aiPaneStyles = xcss({ width: "24rem" });
+
+/**
+ * AreaShell is the single navigation layer: six destinations in the top
+ * bar, the active area's sections in the sidebar, global search, and a
+ * persistent Matchday Manager AI panel. Sections render the EXISTING page
+ * components, so no workflow is reimplemented here.
+ *
+ * Props:
+ *  - nav / onNavigate(areaId, sectionId, viewId?, ctx?) - owned by the shell
+ *  - renderers - shell render functions for dashboard/calendar/briefings/
+ *    reports/settings/explorer
+ */
+export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {}, clubEpochRef, renderers = {} }) {
+  const [aiOpen, setAiOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState(null); // { term, loading, groups }
+  const [views, setViews] = useState({}); // remembered view per section
+  const landed = useRef(false);
+
+  // Land each role on its most relevant destination once roles load.
+  useEffect(() => {
+    if (landed.current || !roles.length) return;
+    landed.current = true;
+    const landing = defaultLanding(roles);
+    if (landing !== "overview") onNavigate(landing, visibleSections(getArea(landing), roles)[0]?.id);
+  }, [roles.join("|")]);
+
+  // A navigation request may name a view (e.g. Fixture Centre).
+  useEffect(() => {
+    if (nav.viewId) setViews((current) => ({ ...current, [nav.sectionId]: nav.viewId }));
+  }, [nav.areaId, nav.sectionId, nav.viewId]);
+
+  const area = getArea(nav.areaId) || AREAS[0];
+  const sections = visibleSections(area, roles);
+  const section = sections.find((s) => s.id === nav.sectionId) || sections[0];
+
+  async function runSearch() {
+    const term = query.trim();
+    if (term.length < 2) return;
+    setSearch({ term, loading: true, groups: [] });
+    const groups = await searchClub(term, roles);
+    setSearch({ term, loading: false, groups });
+  }
+
+  function open(areaId, sectionId, viewId, ctx) {
+    setSearch(null);
+    onNavigate(areaId, sectionId, viewId, ctx);
+  }
+
+  function renderTarget(target) {
+    const common = { roles, clubEpochRef, dashboard };
+    switch (target.kind) {
+      case "page": {
+        const Page = PAGE_COMPONENTS[target.pageId];
+        return Page ? <Page {...common} /> : <SectionMessage appearance="warning">Unknown page “{target.pageId}”.</SectionMessage>;
+      }
+      case "records":
+        return <SectionRecords title={target.title || section.title} description={target.description || section.description} picks={target.picks} {...common} />;
+      case "panel": {
+        const render = renderers[target.panel];
+        return render ? render() : null;
+      }
+      case "actions":
+        return <MyActions roles={roles} onNavigate={(a, s, v) => open(a, s, v)} />;
+      case "player360":
+        return <Player360 initialPlayerId={nav.ctx?.playerId} roles={roles} />;
+      case "fixture-centre":
+        return <FixtureCentre initialFixtureId={nav.ctx?.fixtureId} roles={roles} onNavigate={(a, s, v) => open(a, s, v)} />;
+      default:
+        return null;
+    }
+  }
+
+  function renderSection() {
+    if (!section || !sectionVisible(section, roles)) {
+      return (
+        <Box xcss={panelStyles}>
+          <Stack space="space.100">
+            <Text weight="semibold">Section unavailable</Text>
+            <Text color="color.text.subtle" size="small">Your club role does not have access to this section. Ask an administrator to grant the required role.</Text>
+          </Stack>
+        </Box>
+      );
+    }
+    if (section.views) {
+      const activeId = views[section.id] || section.views[0].id;
+      const view = section.views.find((v) => v.id === activeId) || section.views[0];
+      return (
+        <Stack space="space.200">
+          <Inline space="space.100">
+            {section.views.map((v) => (
+              <Button key={v.id} appearance={v.id === view.id ? "primary" : "subtle"} onClick={() => setViews((c) => ({ ...c, [section.id]: v.id }))}>
+                {v.label}
+              </Button>
+            ))}
+          </Inline>
+          {renderTarget({ ...view, title: view.label })}
+        </Stack>
+      );
+    }
+    return renderTarget(section);
+  }
+
+  function renderSearch() {
+    return (
+      <Stack space="space.150">
+        <Inline spread="space-between" alignBlock="center">
+          <Heading as="h2">Search results for “{search.term}”</Heading>
+          <Button appearance="subtle" onClick={() => setSearch(null)}>Close search</Button>
+        </Inline>
+        {search.loading ? <Spinner size="medium" /> : null}
+        {!search.loading && !search.groups.length ? (
+          <SectionMessage appearance="information">No authorised records match “{search.term}”.</SectionMessage>
+        ) : null}
+        {search.groups.map(({ source, hits }) => (
+          <Box key={source.id} xcss={panelStyles}>
+            <Stack space="space.100">
+              <Heading as="h4">{source.label}</Heading>
+              {hits.map((item) => (
+                <Inline key={item.id} spread="space-between" alignBlock="center">
+                  <Stack space="space.025">
+                    <Text weight="semibold">{source.labelKeys.map((k) => item[k]).filter(Boolean)[0] || "Record"}</Text>
+                    <Text color="color.text.subtle" size="small">{source.subKeys.map((k) => item[k]).filter(Boolean).join(" · ")}</Text>
+                  </Stack>
+                  <Button
+                    appearance="subtle"
+                    onClick={() => open(source.go[0], source.go[1], source.go[2], source.ctxKey ? { [source.ctxKey]: item.id } : {})}
+                  >
+                    Open
+                  </Button>
+                </Inline>
+              ))}
+            </Stack>
+          </Box>
+        ))}
+      </Stack>
+    );
+  }
+
+  const areas = visibleAreas(roles);
+  const showSettings = true;
+
+  return (
+    <Stack space="space.200">
+      <Box xcss={barStyles}>
+        <Stack space="space.100">
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            {areas.map((a) => (
+              <Button
+                key={a.id}
+                appearance={a.id === area.id ? "primary" : "subtle"}
+                onClick={() => open(a.id, visibleSections(a, roles)[0]?.id)}
+              >
+                {a.title}
+              </Button>
+            ))}
+            {showSettings ? (
+              <Button appearance={area.id === SETTINGS_AREA.id ? "primary" : "subtle"} onClick={() => open(SETTINGS_AREA.id, "general")}>
+                Settings
+              </Button>
+            ) : null}
+            <Button appearance={aiOpen ? "primary" : "default"} onClick={() => setAiOpen(!aiOpen)}>
+              Matchday Manager AI
+            </Button>
+          </Inline>
+          <Inline space="space.100" alignBlock="center">
+            <Textfield
+              id="matchday-global-search"
+              value={query}
+              placeholder="Search players, fixtures, staff, contracts, targets, tasks…"
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <Button appearance="default" isDisabled={query.trim().length < 2} onClick={() => void runSearch()}>Search</Button>
+          </Inline>
+        </Stack>
+      </Box>
+
+      <Inline space="space.200" alignBlock="start" grow="fill">
+        <Box xcss={sidebarPaneStyles}>
+          <Box xcss={panelStyles}>
+            <Stack space="space.100">
+              <Heading as="h3">{area.title}</Heading>
+              {sections.map((s) => (
+                <Button
+                  key={s.id}
+                  appearance={section && s.id === section.id && !search ? "primary" : "subtle"}
+                  onClick={() => open(area.id, s.id)}
+                >
+                  {s.title}
+                </Button>
+              ))}
+              {!sections.length ? <Text color="color.text.subtle" size="small">No sections are available for your role.</Text> : null}
+            </Stack>
+          </Box>
+        </Box>
+        <Box xcss={contentPaneStyles}>{search ? renderSearch() : renderSection()}</Box>
+        {aiOpen ? (
+          <Box xcss={aiPaneStyles}>
+            <Stack space="space.100">
+              <Text color="color.text.subtle" size="small">Context: {area.title} › {section?.title || "—"}</Text>
+              <AskAIChat />
+              <SectionMessage appearance="information">
+                Proposed actions still require human approval in My Actions or Intelligence.
+              </SectionMessage>
+            </Stack>
+          </Box>
+        ) : null}
+      </Inline>
+    </Stack>
+  );
+}

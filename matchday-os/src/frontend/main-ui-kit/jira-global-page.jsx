@@ -11,10 +11,6 @@ import ForgeReconciler, {
   Select,
   Spinner,
   Stack,
-  Tab,
-  TabList,
-  TabPanel,
-  Tabs,
   Text,
   TextArea,
   Textfield,
@@ -33,7 +29,7 @@ import {
   WORKSPACE_MODULES,
 } from "./feature-catalog";
 
-import PageRouter from "./components/navigation/PageRouter";
+import AreaShell from "./components/navigation/AreaShell";
 
 const API = {
   bootstrap: "/forge/bootstrap",
@@ -763,7 +759,12 @@ function RecordDetails({ record, onClose, onEdit }) {
 }
 
 const App = () => {
-  const [tabIndex, setTabIndex] = useState(0);
+  // Navigation: six primary areas -> sections. `viewId`/`ctx` let search
+  // results and record links open a specific view or record.
+  const [nav, setNav] = useState({ areaId: "overview", sectionId: "command-centre", viewId: null, ctx: {} });
+  function go(areaId, sectionId, viewId = null, ctx = {}) {
+    setNav({ areaId, sectionId, viewId, ctx });
+  }
   const [retryCount, setRetryCount] = useState(0);
   const [status, setStatus] = useState("Connecting to MATCHDAY OS…");
   const [bootstrap, setBootstrap] = useState(null);
@@ -777,7 +778,6 @@ const App = () => {
   // that belong to a previous club or request are discarded.
   const clubEpoch = useRef(0);
   const refreshSeq = useRef(0);
-  const [activePageId, setActivePageId] = useState("management");
 
   const [selectedGroupId, setSelectedGroupId] = useState("football");
   const [selectedModuleId, setSelectedModuleId] = useState("fixture-matchweek-manager");
@@ -1310,7 +1310,7 @@ const App = () => {
           <Stack space="space.150">
             <Inline spread="space-between" alignBlock="center">
               <Heading as="h3">Club performance indicators</Heading>
-              <Button appearance="subtle" onClick={() => setTabIndex(4)}>View reports</Button>
+              <Button appearance="subtle" onClick={() => go("overview", "reports")}>View reports</Button>
             </Inline>
             <DataTable
               items={kpis}
@@ -1326,7 +1326,7 @@ const App = () => {
           <Stack space="space.150">
             <Inline spread="space-between" alignBlock="center">
               <Heading as="h3">Management briefings</Heading>
-              <Button appearance="subtle" onClick={() => setTabIndex(3)}>Open briefings</Button>
+              <Button appearance="subtle" onClick={() => go("overview", "briefings")}>Open briefings</Button>
             </Inline>
             <DataTable
               items={briefings}
@@ -1342,31 +1342,17 @@ const App = () => {
         <Box xcss={softPanelStyles}>
           <Stack space="space.100">
             <Heading as="h4">Quick access</Heading>
-            <Text color="color.text.subtle" size="small">Open a connected workspace to browse its backend records.</Text>
+            <Text color="color.text.subtle" size="small">Jump straight to the part of the club you need.</Text>
             <Inline shouldWrap space="space.100">
               {[
-                ["fixture-matchweek-manager", "Fixtures"],
-                ["squad-player-coordination", "Squad"],
-                ["injury-management-rehabilitation", "Injuries"],
-                ["finance-budgets-club-expenditure", "Finance"],
-                ["recruitment-scouting-talent-identification", "Recruitment"],
-                ["academy-youth-development", "Academy"],
-              ].map(([moduleId, label]) => (
-                <Button key={moduleId} appearance="subtle" onClick={() => {
-                  const module = WORKSPACE_MODULES.find((item) => item.id === moduleId);
-                  if (!module) return;
-                  const nav = NAV_GROUPS.find((item) => item.moduleIds.includes(moduleId));
-                  setSelectedGroupId(nav?.id || "football");
-                  setSelectedModuleId(moduleId);
-                  setSelectedResourceId(module.resources[0]?.id || "");
-                  setWorkspaceData(null);
-                  setSelectedRecord(null);
-                  setEditingRecord(null);
-                  setWorkspacePage(1);
-                  setGenericCreateOpen(false);
-                  setWorkspaceError("");
-                  setTabIndex(1);
-                }}>{label}</Button>
+                ["Fixtures", "first-team", "matchweek", "fixture-centre"],
+                ["Squad", "first-team", "squad", "squad"],
+                ["Injuries", "players", "medical", null],
+                ["Finance", "club-office", "finance", null],
+                ["Recruitment", "recruitment", "overview", null],
+                ["Academy", "club-office", "academy", null],
+              ].map(([label, areaId, sectionId, viewId]) => (
+                <Button key={label} appearance="subtle" onClick={() => go(areaId, sectionId, viewId)}>{label}</Button>
               ))}
             </Inline>
           </Stack>
@@ -1908,32 +1894,21 @@ const App = () => {
           </Inline>
         ) : null}
 
-        <Tabs id="matchday-os-primary-navigation" selected={tabIndex} onChange={setTabIndex} shouldUnmountTabPanelOnChange>
-          <TabList>
-            <Tab>Overview</Tab>
-            <Tab>Club pages</Tab>
-            <Tab>Workspaces</Tab>
-            <Tab>Calendar</Tab>
-            <Tab>Briefings</Tab>
-            <Tab>Reports & Insights</Tab>
-            <Tab>Settings</Tab>
-          </TabList>
-          <TabPanel>{renderDashboard()}</TabPanel>
-          <TabPanel>
-            <PageRouter
-              activePageId={activePageId}
-              onSelectPage={setActivePageId}
-              roles={activeClub?.roles || []}
-              dashboard={dashboard}
-              clubEpochRef={clubEpoch}
-            />
-          </TabPanel>
-          <TabPanel>{renderWorkspaces()}</TabPanel>
-          <TabPanel>{renderCalendar()}</TabPanel>
-          <TabPanel>{renderBriefings()}</TabPanel>
-          <TabPanel>{renderReports()}</TabPanel>
-          <TabPanel>{renderSettings()}</TabPanel>
-        </Tabs>
+        <AreaShell
+          nav={nav}
+          onNavigate={go}
+          roles={activeClub?.roles || []}
+          dashboard={dashboard}
+          clubEpochRef={clubEpoch}
+          renderers={{
+            dashboard: renderDashboard,
+            calendar: renderCalendar,
+            briefings: renderBriefings,
+            reports: renderReports,
+            settings: renderSettings,
+            explorer: renderWorkspaces,
+          }}
+        />
 
         <Inline spread="space-between" alignBlock="center">
           <Text color="color.text.subtle" size="small">{status}</Text>
