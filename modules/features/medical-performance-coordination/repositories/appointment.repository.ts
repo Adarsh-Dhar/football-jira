@@ -11,6 +11,8 @@ export interface AppointmentRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join squad_players.
+  player_name?: string | null;
 }
 
 export interface AppointmentListOptions {
@@ -39,6 +41,7 @@ export function toAppointment(row: AppointmentRow) {
     scheduledAt: iso(row.scheduled_at),
     clinicianId: row.clinician_id ?? undefined,
     status: row.status,
+    playerName: row.player_name ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -82,8 +85,11 @@ export class AppointmentRepository {
     appointmentId: string,
   ): Promise<AppointmentRow | null> {
     const result = await this.db.query<AppointmentRow>(
-      `SELECT * FROM medp_appointments
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT x.*, p.full_name AS player_name
+       FROM medp_appointments x
+       LEFT JOIN squad_players p
+         ON p.club_id = x.club_id AND p.id = x.player_id
+       WHERE x.club_id = $1 AND x.id = $2`,
       [clubId, appointmentId],
     );
     return result.rows[0] ?? null;
@@ -93,7 +99,7 @@ export class AppointmentRepository {
     clubId: string,
     options: AppointmentListOptions,
   ): Promise<{ rows: AppointmentRow[]; total: number }> {
-    const conditions = ["club_id = $1"];
+    const conditions = ["x.club_id = $1"];
     const params: unknown[] = [clubId];
 
     const add = (clause: string, value: unknown) => {
@@ -102,13 +108,13 @@ export class AppointmentRepository {
     };
 
     if (options.status) {
-      add("status = ?", options.status);
+      add("x.status = ?", options.status);
     }
     if (options.playerId) {
-      add("player_id = ?", options.playerId);
+      add("x.player_id = ?", options.playerId);
     }
     if (options.clinicianId) {
-      add("clinician_id = ?", options.clinicianId);
+      add("x.clinician_id = ?", options.clinicianId);
     }
 
     const where = conditions.join(" AND ");
@@ -116,14 +122,17 @@ export class AppointmentRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<AppointmentRow>(
-        `SELECT * FROM medp_appointments
+        `SELECT x.*, p.full_name AS player_name
+         FROM medp_appointments x
+         LEFT JOIN squad_players p
+           ON p.club_id = x.club_id AND p.id = x.player_id
          WHERE ${where}
-         ORDER BY scheduled_at
+         ORDER BY x.scheduled_at
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, options.limit, offset],
       ),
       this.db.query<{ count: string }>(
-        `SELECT COUNT(*)::text AS count FROM medp_appointments
+        `SELECT COUNT(*)::text AS count FROM medp_appointments x
          WHERE ${where}`,
         params,
       ),

@@ -9,6 +9,8 @@ export interface AcknowledgementsRow {
   acknowledged_at: string | null;
   created_at: string | Date;
   updated_at: string | Date;
+  document_name?: string | null;
+  staff_name?: string | null;
 }
 
 export interface AcknowledgementsListOptions {
@@ -32,6 +34,8 @@ export function toAcknowledgements(row: AcknowledgementsRow) {
     documentId: row.document_id ?? undefined,
     personId: row.person_id ?? undefined,
     acknowledgedAt: iso(row.acknowledged_at) ?? undefined,
+    documentName: row.document_name ?? undefined,
+    staffName: row.staff_name ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -73,8 +77,13 @@ export class AcknowledgementsRepository {
     acknowledgementsId: string,
   ): Promise<AcknowledgementsRow | null> {
     const result = await this.db.query<AcknowledgementsRow>(
-      `SELECT * FROM sop_acknowledgements
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, doc.title AS document_name, s.full_name AS staff_name
+       FROM sop_acknowledgements r
+       LEFT JOIN sop_documents doc
+             ON doc.club_id = r.club_id AND doc.id = r.document_id
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.person_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, acknowledgementsId],
     );
     return result.rows[0] ?? null;
@@ -94,7 +103,12 @@ export class AcknowledgementsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<AcknowledgementsRow>(
-        `SELECT r.* FROM sop_acknowledgements r
+        `SELECT r.*, doc.title AS document_name, s.full_name AS staff_name
+         FROM sop_acknowledgements r
+       LEFT JOIN sop_documents doc
+                      ON doc.club_id = r.club_id AND doc.id = r.document_id
+                LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.person_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

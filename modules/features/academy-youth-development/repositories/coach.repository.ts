@@ -72,6 +72,7 @@ export function toCoach(row: CoachRow) {
     userId: row.user_id ?? undefined,
     firstName: row.first_name,
     lastName: row.last_name,
+    fullName: `${row.first_name} ${row.last_name}`,
     email: row.email ?? undefined,
     phone: row.phone ?? undefined,
     status: row.status,

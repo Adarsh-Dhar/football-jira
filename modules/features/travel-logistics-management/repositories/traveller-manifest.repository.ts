@@ -10,6 +10,9 @@ export interface TravellerManifestRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  trip_name?: string | null;
+  player_name?: string | null;
+  staff_name?: string | null;
 }
 
 export interface TravellerManifestListOptions {
@@ -34,6 +37,8 @@ export function toTravellerManifest(row: TravellerManifestRow) {
     tripId: row.trip_id ?? undefined,
     personId: row.person_id ?? undefined,
     personType: row.person_type ?? undefined,
+    tripName: row.trip_name ?? undefined,
+    travellerName: row.player_name ?? row.staff_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -76,8 +81,15 @@ export class TravellerManifestRepository {
     traveller_manifestId: string,
   ): Promise<TravellerManifestRow | null> {
     const result = await this.db.query<TravellerManifestRow>(
-      `SELECT * FROM logi_traveller_manifest
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, t.title AS trip_name, p.full_name AS player_name, s.full_name AS staff_name
+       FROM logi_traveller_manifest r
+       LEFT JOIN logi_trips t
+             ON t.club_id = r.club_id AND t.id = r.trip_id
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.person_id
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.person_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, traveller_manifestId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +112,14 @@ export class TravellerManifestRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<TravellerManifestRow>(
-        `SELECT r.* FROM logi_traveller_manifest r
+        `SELECT r.*, t.title AS trip_name, p.full_name AS player_name, s.full_name AS staff_name
+         FROM logi_traveller_manifest r
+       LEFT JOIN logi_trips t
+                      ON t.club_id = r.club_id AND t.id = r.trip_id
+                LEFT JOIN squad_players p
+                      ON p.club_id = r.club_id AND p.id = r.person_id
+                LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.person_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

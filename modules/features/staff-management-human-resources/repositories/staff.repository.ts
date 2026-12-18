@@ -11,6 +11,7 @@ export interface StaffRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  department_name?: string | null;
 }
 
 export interface StaffListOptions {
@@ -36,6 +37,7 @@ export function toStaff(row: StaffRow) {
     fullName: row.full_name ?? undefined,
     jobTitle: row.job_title ?? undefined,
     departmentId: row.department_id ?? undefined,
+    departmentName: row.department_name ?? undefined,
     startOn: row.start_on ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
@@ -81,8 +83,11 @@ export class StaffRepository {
     staffId: string,
   ): Promise<StaffRow | null> {
     const result = await this.db.query<StaffRow>(
-      `SELECT * FROM hr_staff
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, d.name AS department_name
+       FROM hr_staff r
+       LEFT JOIN dept_departments d
+             ON d.club_id = r.club_id AND d.id = r.department_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, staffId],
     );
     return result.rows[0] ?? null;
@@ -109,7 +114,10 @@ export class StaffRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<StaffRow>(
-        `SELECT r.* FROM hr_staff r
+        `SELECT r.*, d.name AS department_name
+         FROM hr_staff r
+         LEFT JOIN dept_departments d
+               ON d.club_id = r.club_id AND d.id = r.department_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

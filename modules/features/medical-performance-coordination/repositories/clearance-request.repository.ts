@@ -10,6 +10,8 @@ export interface ClearanceRequestRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join squad_players.
+  player_name?: string | null;
 }
 
 export interface ClearanceRequestListOptions {
@@ -42,6 +44,7 @@ export function toClearanceRequest(row: ClearanceRequestRow) {
           ? String(row.requested_on).slice(0, 10)
           : undefined,
     status: row.status,
+    playerName: row.player_name ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -83,8 +86,11 @@ export class ClearanceRequestRepository {
     requestId: string,
   ): Promise<ClearanceRequestRow | null> {
     const result = await this.db.query<ClearanceRequestRow>(
-      `SELECT * FROM medp_clearance_requests
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT x.*, p.full_name AS player_name
+       FROM medp_clearance_requests x
+       LEFT JOIN squad_players p
+         ON p.club_id = x.club_id AND p.id = x.subject_id
+       WHERE x.club_id = $1 AND x.id = $2`,
       [clubId, requestId],
     );
     return result.rows[0] ?? null;
@@ -94,7 +100,7 @@ export class ClearanceRequestRepository {
     clubId: string,
     options: ClearanceRequestListOptions,
   ): Promise<{ rows: ClearanceRequestRow[]; total: number }> {
-    const conditions = ["club_id = $1"];
+    const conditions = ["x.club_id = $1"];
     const params: unknown[] = [clubId];
 
     const add = (clause: string, value: unknown) => {
@@ -103,13 +109,13 @@ export class ClearanceRequestRepository {
     };
 
     if (options.status) {
-      add("status = ?", options.status);
+      add("x.status = ?", options.status);
     }
     if (options.subjectId) {
-      add("subject_id = ?", options.subjectId);
+      add("x.subject_id = ?", options.subjectId);
     }
     if (options.requestType) {
-      add("request_type = ?", options.requestType);
+      add("x.request_type = ?", options.requestType);
     }
 
     const where = conditions.join(" AND ");
@@ -117,14 +123,17 @@ export class ClearanceRequestRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ClearanceRequestRow>(
-        `SELECT * FROM medp_clearance_requests
+        `SELECT x.*, p.full_name AS player_name
+         FROM medp_clearance_requests x
+         LEFT JOIN squad_players p
+           ON p.club_id = x.club_id AND p.id = x.subject_id
          WHERE ${where}
-         ORDER BY created_at DESC
+         ORDER BY x.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, options.limit, offset],
       ),
       this.db.query<{ count: string }>(
-        `SELECT COUNT(*)::text AS count FROM medp_clearance_requests
+        `SELECT COUNT(*)::text AS count FROM medp_clearance_requests x
          WHERE ${where}`,
         params,
       ),

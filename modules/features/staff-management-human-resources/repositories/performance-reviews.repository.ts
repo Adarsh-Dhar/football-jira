@@ -10,6 +10,7 @@ export interface PerformanceReviewsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  staff_name?: string | null;
 }
 
 export interface PerformanceReviewsListOptions {
@@ -34,6 +35,7 @@ export function toPerformanceReviews(row: PerformanceReviewsRow) {
     staffId: row.staff_id ?? undefined,
     reviewOn: row.review_on ?? undefined,
     summaryRef: row.summary_ref ?? undefined,
+    staffName: row.staff_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -76,8 +78,11 @@ export class PerformanceReviewsRepository {
     performance_reviewsId: string,
   ): Promise<PerformanceReviewsRow | null> {
     const result = await this.db.query<PerformanceReviewsRow>(
-      `SELECT * FROM hr_performance_reviews
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS staff_name
+       FROM hr_performance_reviews r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.staff_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, performance_reviewsId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +105,10 @@ export class PerformanceReviewsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<PerformanceReviewsRow>(
-        `SELECT r.* FROM hr_performance_reviews r
+        `SELECT r.*, s.full_name AS staff_name
+         FROM hr_performance_reviews r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.staff_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

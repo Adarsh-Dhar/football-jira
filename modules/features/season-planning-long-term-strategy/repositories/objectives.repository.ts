@@ -11,6 +11,7 @@ export interface ObjectivesRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  owner_name?: string | null;
 }
 
 export interface ObjectivesListOptions {
@@ -36,6 +37,7 @@ export function toObjectives(row: ObjectivesRow) {
     seasonId: row.season_id ?? undefined,
     departmentId: row.department_id ?? undefined,
     ownerId: row.owner_id ?? undefined,
+    ownerName: row.owner_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +82,11 @@ export class ObjectivesRepository {
     objectivesId: string,
   ): Promise<ObjectivesRow | null> {
     const result = await this.db.query<ObjectivesRow>(
-      `SELECT * FROM season_objectives
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS owner_name
+       FROM season_objectives r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.owner_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, objectivesId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class ObjectivesRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ObjectivesRow>(
-        `SELECT r.* FROM season_objectives r
+        `SELECT r.*, s.full_name AS owner_name
+         FROM season_objectives r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.owner_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

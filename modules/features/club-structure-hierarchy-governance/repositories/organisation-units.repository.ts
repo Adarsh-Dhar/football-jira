@@ -10,6 +10,7 @@ export interface OrganisationUnitsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  parent_name?: string | null;
 }
 
 export interface OrganisationUnitsListOptions {
@@ -34,6 +35,7 @@ export function toOrganisationUnits(row: OrganisationUnitsRow) {
     name: row.name ?? undefined,
     unitType: row.unit_type ?? undefined,
     parentId: row.parent_id ?? undefined,
+    parentName: row.parent_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -76,8 +78,11 @@ export class OrganisationUnitsRepository {
     organisation_unitsId: string,
   ): Promise<OrganisationUnitsRow | null> {
     const result = await this.db.query<OrganisationUnitsRow>(
-      `SELECT * FROM gov_organisation_units
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.name AS parent_name
+       FROM gov_organisation_units r
+       LEFT JOIN gov_organisation_units p
+             ON p.club_id = r.club_id AND p.id = r.parent_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, organisation_unitsId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +105,10 @@ export class OrganisationUnitsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<OrganisationUnitsRow>(
-        `SELECT r.* FROM gov_organisation_units r
+        `SELECT r.*, p.name AS parent_name
+         FROM gov_organisation_units r
+       LEFT JOIN gov_organisation_units p
+                      ON p.club_id = r.club_id AND p.id = r.parent_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

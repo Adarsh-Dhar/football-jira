@@ -599,6 +599,10 @@ export default function TeamSelectionBoard({ roles = [] }) {
                   const player = playerName.get(row.playerId);
                   const elig = row.eligibility;
                   const provisional = elig?.provisional === true;
+                  // The stored eligibility snapshot tells us up front
+                  // whether approval can succeed; the backend re-checks
+                  // live on approve, so a missing snapshot stays enabled.
+                  const canApprove = elig?.canFinalize !== false;
                   const classification = classificationOf(row);
                   return (
                     <Box key={row.id} xcss={softPanelStyles}>
@@ -621,6 +625,14 @@ export default function TeamSelectionBoard({ roles = [] }) {
                               Provisional — verification incomplete
                               {elig?.unchecked?.length
                                 ? `: ${elig.unchecked.join(", ")}`
+                                : ""}
+                            </Text>
+                          ) : null}
+                          {elig?.canFinalize === false ? (
+                            <Text size="small" color="color.text.subtle">
+                              Cannot be approved
+                              {elig?.blockerMessages?.length
+                                ? ` — ${elig.blockerMessages.join("; ")}`
                                 : ""}
                             </Text>
                           ) : null}
@@ -657,7 +669,7 @@ export default function TeamSelectionBoard({ roles = [] }) {
                             <>
                               <Button
                                 appearance="primary"
-                                isDisabled={busyId === row.id}
+                                isDisabled={busyId === row.id || !canApprove}
                                 onClick={() => decide(row.id, "approve")}
                               >
                                 Approve

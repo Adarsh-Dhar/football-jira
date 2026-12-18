@@ -10,6 +10,7 @@ export interface DeclarationsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  staff_name?: string | null;
 }
 
 export interface DeclarationsListOptions {
@@ -34,6 +35,7 @@ export function toDeclarations(row: DeclarationsRow) {
     declarantId: row.declarant_id ?? undefined,
     declarationType: row.declaration_type ?? undefined,
     description: row.description ?? undefined,
+    staffName: row.staff_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -76,8 +78,11 @@ export class DeclarationsRepository {
     declarationsId: string,
   ): Promise<DeclarationsRow | null> {
     const result = await this.db.query<DeclarationsRow>(
-      `SELECT * FROM ethics_declarations
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS staff_name
+       FROM ethics_declarations r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.declarant_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, declarationsId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +105,10 @@ export class DeclarationsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<DeclarationsRow>(
-        `SELECT r.* FROM ethics_declarations r
+        `SELECT r.*, s.full_name AS staff_name
+         FROM ethics_declarations r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.declarant_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

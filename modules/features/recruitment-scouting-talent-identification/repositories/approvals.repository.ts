@@ -11,6 +11,7 @@ export interface ApprovalsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  approver_name?: string | null;
 }
 
 export interface ApprovalsListOptions {
@@ -36,6 +37,7 @@ export function toApprovals(row: ApprovalsRow) {
     targetId: row.target_id ?? undefined,
     approverId: row.approver_id ?? undefined,
     decidedAt: iso(row.decided_at) ?? undefined,
+    approverName: row.approver_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +82,11 @@ export class ApprovalsRepository {
     approvalsId: string,
   ): Promise<ApprovalsRow | null> {
     const result = await this.db.query<ApprovalsRow>(
-      `SELECT * FROM recruit_approvals
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS approver_name
+       FROM recruit_approvals r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.approver_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, approvalsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class ApprovalsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ApprovalsRow>(
-        `SELECT r.* FROM recruit_approvals r
+        `SELECT r.*, s.full_name AS approver_name
+         FROM recruit_approvals r
+         LEFT JOIN hr_staff s
+               ON s.club_id = r.club_id AND s.id = r.approver_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

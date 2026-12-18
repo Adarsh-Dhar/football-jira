@@ -10,6 +10,7 @@ export interface DisruptionsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  trip_name?: string | null;
 }
 
 export interface DisruptionsListOptions {
@@ -34,6 +35,7 @@ export function toDisruptions(row: DisruptionsRow) {
     tripId: row.trip_id ?? undefined,
     description: row.description ?? undefined,
     reportedAt: iso(row.reported_at) ?? undefined,
+    tripName: row.trip_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -76,8 +78,11 @@ export class DisruptionsRepository {
     disruptionsId: string,
   ): Promise<DisruptionsRow | null> {
     const result = await this.db.query<DisruptionsRow>(
-      `SELECT * FROM logi_disruptions
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, t.title AS trip_name
+       FROM logi_disruptions r
+       LEFT JOIN logi_trips t
+             ON t.club_id = r.club_id AND t.id = r.trip_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, disruptionsId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +105,10 @@ export class DisruptionsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<DisruptionsRow>(
-        `SELECT r.* FROM logi_disruptions r
+        `SELECT r.*, t.title AS trip_name
+         FROM logi_disruptions r
+       LEFT JOIN logi_trips t
+                      ON t.club_id = r.club_id AND t.id = r.trip_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface SquadAlertRow {
   id: string;
@@ -11,6 +12,8 @@ export interface SquadAlertRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 export interface SquadAlertListOptions {
@@ -40,6 +43,7 @@ export function toSquadAlert(row: SquadAlertRow) {
     alertType: row.alert_type,
     raisedAt: iso(row.raised_at) ?? undefined,
     status: row.status,
+    playerName: joinedPlayerName(row),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -86,8 +90,10 @@ export class SquadAlertRepository {
     alertId: string,
   ): Promise<SquadAlertRow | null> {
     const result = await this.db.query<SquadAlertRow>(
-      `SELECT * FROM elig_squad_alerts
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT a.*, p.full_name AS player_name FROM elig_squad_alerts a
+       LEFT JOIN squad_players p
+             ON p.club_id = a.club_id AND p.id = a.player_id
+       WHERE a.club_id = $1 AND a.id = $2`,
       [clubId, alertId],
     );
     return result.rows[0] ?? null;
@@ -139,7 +145,9 @@ export class SquadAlertRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SquadAlertRow>(
-        `SELECT a.* FROM elig_squad_alerts a
+        `SELECT a.*, p.full_name AS player_name FROM elig_squad_alerts a
+         LEFT JOIN squad_players p
+             ON p.club_id = a.club_id AND p.id = a.player_id
          WHERE ${where}
          ORDER BY a.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

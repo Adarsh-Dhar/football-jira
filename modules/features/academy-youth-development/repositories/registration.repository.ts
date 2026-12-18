@@ -18,6 +18,8 @@ export interface RegistrationRow {
   details: unknown;
   created_at: string | Date;
   updated_at: string | Date;
+  player_first_name?: string | null;
+  player_last_name?: string | null;
 }
 
 export interface RegistrationListOptions {
@@ -55,6 +57,7 @@ export function toRegistration(row: RegistrationRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id,
+    playerName: row.player_first_name ? `${row.player_first_name} ${row.player_last_name ?? ""}`.trim() : undefined,
     season: row.season,
     category: row.category,
     status: row.status,
@@ -183,7 +186,10 @@ export class RegistrationRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<RegistrationRow>(
-        `SELECT r.* FROM registrations r
+        `SELECT r.*, ap.first_name AS player_first_name, ap.last_name AS player_last_name
+         FROM registrations r
+         LEFT JOIN academy_players ap
+               ON ap.club_id = r.club_id AND ap.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

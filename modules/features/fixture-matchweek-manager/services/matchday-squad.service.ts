@@ -36,6 +36,7 @@ import {
 import type {
   MatchdayEligibilityChecker,
 } from "../../../shared/eligibility/matchday-eligibility.ts";
+import { summarizeEligibilitySnapshot } from "../../../shared/eligibility/matchday-eligibility.ts";
 import { invalidInput } from "../errors/index.ts";
 import { createMatchdaySquadEvent } from "../events/index.ts";
 import {
@@ -334,7 +335,27 @@ export class MatchdaySquadService {
       limit,
     });
 
-    return paginatedResult(rows.map(toMatchdaySquad), total, page, limit);
+    // Eligibility is evaluated live for every returned row rather than
+    // trusting the stored snapshot: seeded rows and rows written
+    // before eligibility persistence have no usable snapshot, and a
+    // stored verdict goes stale when suspensions/injuries/contracts
+    // change after selection. The approve endpoint re-checks anyway,
+    // so a failed evaluation here just falls back to the snapshot.
+    const evaluated = await Promise.all(
+      rows.map(async (row) => {
+        const squad = toMatchdaySquad(row);
+        try {
+          const result = await this.eligibility.evaluate(clubId, row.player_id, {
+            fixtureId: row.fixture_id,
+          });
+          return { ...squad, eligibility: summarizeEligibilitySnapshot(result) };
+        } catch {
+          return squad;
+        }
+      }),
+    );
+
+    return paginatedResult(evaluated, total, page, limit);
   }
 
   async get(clubId: string, selectionId: string) {

@@ -361,6 +361,21 @@ export class FakeSqlClient implements SqlClient {
       );
     }
 
+    // LEFT JOIN enrichment (squad_players / squad_squads for display
+    // names) on other resources: the fake has no joined tables, so
+    // strip join clauses and extra select columns. WHERE clauses
+    // only reference the base-table alias, which filterRows
+    // already understands. Runs after the selections emulation
+    // above, which handles its own joins.
+    if (/SELECT \w+\.\*,/.test(sql) && sql.includes(" LEFT JOIN ")) {
+      sql = sql
+        .replace(/SELECT (\w+)\.\*,[\s\S]*?\bFROM\b/, "SELECT $1.* FROM")
+        .replace(
+          /\s+LEFT JOIN\s+\w+\s+\w+\s+ON\s+[\w.=\s]+?(?=\s+LEFT JOIN|\s+WHERE)/g,
+          "",
+        );
+    }
+
     // Paged list queries: SELECT x.* FROM t x WHERE ... ORDER BY ... LIMIT $n OFFSET $m
     const listMatch = sql.match(
       /^SELECT \w+\.\* FROM (\w+) \w+ WHERE (.+?) ORDER BY .+ LIMIT \$(\d+) OFFSET \$(\d+)$/,
@@ -393,7 +408,7 @@ export class FakeSqlClient implements SqlClient {
 
     // Simple equality lookups
     const simple = sql.match(
-      /^SELECT \* FROM (\w+) WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT .+)?$/,
+      /^SELECT (?:\w+\.)?\* FROM (\w+)(?: \w+)? WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT (?:\d+|\$\d+))?$/,
     );
     if (simple) {
       const table = simple[1] as TableName;

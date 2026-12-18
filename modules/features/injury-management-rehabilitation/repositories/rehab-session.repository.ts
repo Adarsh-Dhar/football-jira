@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedInjuryName, joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface RehabSessionRow {
   id: string;
@@ -9,6 +10,10 @@ export interface RehabSessionRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  rehab_plan_name?: string | null;
+  player_name?: string | null;
+  injury_occurred_on?: string | Date | null;
 }
 
 function iso(value: string | Date | null | undefined): string | null {
@@ -32,6 +37,9 @@ export function toRehabSession(row: RehabSessionRow) {
     rehabPlanId: row.rehab_plan_id,
     scheduledAt: iso(row.scheduled_at),
     status: row.status,
+    rehabPlanName: row.rehab_plan_name ?? undefined,
+    playerName: joinedPlayerName(row),
+    injuryName: joinedInjuryName(row),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -78,8 +86,14 @@ input.clubId,
     rehabSessionId: string,
   ): Promise<RehabSessionRow | null> {
     const result = await this.db.query<RehabSessionRow>(
-      `SELECT * FROM injury_rehab_sessions
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT x.*, rp.title AS rehab_plan_name, p.full_name AS player_name, ij.occurred_on AS injury_occurred_on FROM injury_rehab_sessions x
+       LEFT JOIN injury_rehab_plans rp
+           ON rp.club_id = x.club_id AND rp.id = x.rehab_plan_id
+         LEFT JOIN injury_injuries ij
+           ON ij.club_id = rp.club_id AND ij.id = rp.injury_id
+         LEFT JOIN squad_players p
+           ON p.club_id = ij.club_id AND p.id = ij.player_id
+       WHERE x.club_id = $1 AND x.id = $2`,
       [clubId, rehabSessionId],
     );
     return result.rows[0] ?? null;
@@ -105,7 +119,13 @@ input.clubId,
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<RehabSessionRow>(
-        `SELECT x.* FROM injury_rehab_sessions x
+        `SELECT x.*, rp.title AS rehab_plan_name, p.full_name AS player_name, ij.occurred_on AS injury_occurred_on FROM injury_rehab_sessions x
+         LEFT JOIN injury_rehab_plans rp
+           ON rp.club_id = x.club_id AND rp.id = x.rehab_plan_id
+         LEFT JOIN injury_injuries ij
+           ON ij.club_id = rp.club_id AND ij.id = rp.injury_id
+         LEFT JOIN squad_players p
+           ON p.club_id = ij.club_id AND p.id = ij.player_id
          WHERE ${where}
          ORDER BY x.scheduled_at DESC, x.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

@@ -11,6 +11,9 @@ export interface IncidentsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
+  category_name?: string | null;
 }
 
 export interface IncidentsListOptions {
@@ -33,6 +36,8 @@ export function toIncidents(row: IncidentsRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id ?? undefined,
+    playerName: row.player_name ?? undefined,
+    categoryName: row.category_name ?? undefined,
     categoryId: row.category_id ?? undefined,
     occurredOn: row.occurred_on ?? undefined,
     description: row.description ?? undefined,
@@ -80,8 +85,13 @@ export class IncidentsRepository {
     incidentsId: string,
   ): Promise<IncidentsRow | null> {
     const result = await this.db.query<IncidentsRow>(
-      `SELECT * FROM disc_incidents
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name, cat.name AS category_name
+       FROM disc_incidents r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+       LEFT JOIN disc_categories cat
+             ON cat.club_id = r.club_id AND cat.id = r.category_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, incidentsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +114,12 @@ export class IncidentsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<IncidentsRow>(
-        `SELECT r.* FROM disc_incidents r
+        `SELECT r.*, p.full_name AS player_name, cat.name AS category_name
+         FROM disc_incidents r
+         LEFT JOIN squad_players p
+               ON p.club_id = r.club_id AND p.id = r.player_id
+         LEFT JOIN disc_categories cat
+               ON cat.club_id = r.club_id AND cat.id = r.category_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

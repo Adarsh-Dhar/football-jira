@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedCompetitionName } from "../utils/joined-names.utils.ts";
 
 export interface FixtureRow {
   id: string;
@@ -12,6 +13,8 @@ export interface FixtureRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  competition_name?: string | null;
 }
 
 export interface FixtureListOptions {
@@ -38,6 +41,7 @@ export function toFixture(row: FixtureRow) {
     id: row.id,
     clubId: row.club_id,
     competitionId: row.competition_id ?? undefined,
+    competitionName: joinedCompetitionName(row),
     opponent: row.opponent,
     kickoffAt: iso(row.kickoff_at),
     venue: row.venue ?? undefined,
@@ -88,8 +92,11 @@ export class FixtureRepository {
     fixtureId: string,
   ): Promise<FixtureRow | null> {
     const result = await this.db.query<FixtureRow>(
-      `SELECT * FROM fixt_fixtures
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT f.*, c.name AS competition_name
+       FROM fixt_fixtures f
+       LEFT JOIN fixt_competitions c
+             ON c.club_id = f.club_id AND c.id = f.competition_id
+       WHERE f.club_id = $1 AND f.id = $2`,
       [clubId, fixtureId],
     );
     return result.rows[0] ?? null;
@@ -129,7 +136,10 @@ export class FixtureRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<FixtureRow>(
-        `SELECT f.* FROM fixt_fixtures f
+        `SELECT f.*, c.name AS competition_name
+         FROM fixt_fixtures f
+         LEFT JOIN fixt_competitions c
+               ON c.club_id = f.club_id AND c.id = f.competition_id
          WHERE ${where}
          ORDER BY f.kickoff_at
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

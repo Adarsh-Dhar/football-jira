@@ -11,6 +11,8 @@ export interface TravelDocumentsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  player_name?: string | null;
+  staff_name?: string | null;
 }
 
 export interface TravelDocumentsListOptions {
@@ -36,6 +38,7 @@ export function toTravelDocuments(row: TravelDocumentsRow) {
     personId: row.person_id ?? undefined,
     docType: row.doc_type ?? undefined,
     expiresOn: row.expires_on ?? undefined,
+    travellerName: row.player_name ?? row.staff_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +83,13 @@ export class TravelDocumentsRepository {
     travel_documentsId: string,
   ): Promise<TravelDocumentsRow | null> {
     const result = await this.db.query<TravelDocumentsRow>(
-      `SELECT * FROM logi_travel_documents
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name, s.full_name AS staff_name
+       FROM logi_travel_documents r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.person_id
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.person_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, travel_documentsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +112,12 @@ export class TravelDocumentsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<TravelDocumentsRow>(
-        `SELECT r.* FROM logi_travel_documents r
+        `SELECT r.*, p.full_name AS player_name, s.full_name AS staff_name
+         FROM logi_travel_documents r
+       LEFT JOIN squad_players p
+                      ON p.club_id = r.club_id AND p.id = r.person_id
+                LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.person_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

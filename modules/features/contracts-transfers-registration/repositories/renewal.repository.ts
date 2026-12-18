@@ -10,6 +10,7 @@ export interface RenewalRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  contract_name?: string | null;
 }
 
 export interface RenewalListOptions {
@@ -37,6 +38,7 @@ export function toRenewal(row: RenewalRow) {
     clubId: row.club_id,
     title: row.title,
     contractId: optIso(row.contract_id),
+    contractName: row.contract_name ?? undefined,
     dueOn: optIso(row.due_on),
     status: row.status,
     createdAt: iso(row.created_at),
@@ -80,8 +82,11 @@ export class RenewalRepository {
     renewalId: string,
   ): Promise<RenewalRow | null> {
     const result = await this.db.query<RenewalRow>(
-      `SELECT * FROM ctr_renewals
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, c.title AS contract_name
+       FROM ctr_renewals r
+       LEFT JOIN ctr_contracts c
+             ON c.club_id = r.club_id AND c.id = r.contract_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, renewalId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class RenewalRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<RenewalRow>(
-        `SELECT r.* FROM ctr_renewals r
+        `SELECT r.*, c.title AS contract_name
+         FROM ctr_renewals r
+         LEFT JOIN ctr_contracts c
+               ON c.club_id = r.club_id AND c.id = r.contract_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

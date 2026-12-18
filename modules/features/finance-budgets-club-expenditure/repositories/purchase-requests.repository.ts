@@ -12,6 +12,7 @@ export interface PurchaseRequestsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  requester_name?: string | null;
 }
 
 export interface PurchaseRequestsListOptions {
@@ -38,6 +39,7 @@ export function toPurchaseRequests(row: PurchaseRequestsRow) {
     requesterId: row.requester_id ?? undefined,
     budgetId: row.budget_id ?? undefined,
     currency: row.currency ?? undefined,
+    requesterName: row.requester_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -84,8 +86,11 @@ export class PurchaseRequestsRepository {
     purchase_requestsId: string,
   ): Promise<PurchaseRequestsRow | null> {
     const result = await this.db.query<PurchaseRequestsRow>(
-      `SELECT * FROM fin_purchase_requests
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS requester_name
+       FROM fin_purchase_requests r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.requester_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, purchase_requestsId],
     );
     return result.rows[0] ?? null;
@@ -108,7 +113,10 @@ export class PurchaseRequestsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<PurchaseRequestsRow>(
-        `SELECT r.* FROM fin_purchase_requests r
+        `SELECT r.*, s.full_name AS requester_name
+         FROM fin_purchase_requests r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.requester_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

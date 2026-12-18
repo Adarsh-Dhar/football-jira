@@ -9,6 +9,7 @@ export interface TrainingRecordsRow {
   completed_on: string | null;
   created_at: string | Date;
   updated_at: string | Date;
+  staff_name?: string | null;
 }
 
 export interface TrainingRecordsListOptions {
@@ -32,6 +33,7 @@ export function toTrainingRecords(row: TrainingRecordsRow) {
     staffId: row.staff_id ?? undefined,
     course: row.course ?? undefined,
     completedOn: row.completed_on ?? undefined,
+    staffName: row.staff_name ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -73,8 +75,11 @@ export class TrainingRecordsRepository {
     training_recordsId: string,
   ): Promise<TrainingRecordsRow | null> {
     const result = await this.db.query<TrainingRecordsRow>(
-      `SELECT * FROM hr_training_records
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS staff_name
+       FROM hr_training_records r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.staff_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, training_recordsId],
     );
     return result.rows[0] ?? null;
@@ -94,7 +99,10 @@ export class TrainingRecordsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<TrainingRecordsRow>(
-        `SELECT r.* FROM hr_training_records r
+        `SELECT r.*, s.full_name AS staff_name
+         FROM hr_training_records r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.staff_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

@@ -10,6 +10,7 @@ export interface ItinerariesRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  trip_name?: string | null;
 }
 
 export interface ItinerariesListOptions {
@@ -34,6 +35,7 @@ export function toItineraries(row: ItinerariesRow) {
     tripId: row.trip_id ?? undefined,
     title: row.title ?? undefined,
     items: row.items ?? undefined,
+    tripName: row.trip_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -76,8 +78,11 @@ export class ItinerariesRepository {
     itinerariesId: string,
   ): Promise<ItinerariesRow | null> {
     const result = await this.db.query<ItinerariesRow>(
-      `SELECT * FROM logi_itineraries
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, t.title AS trip_name
+       FROM logi_itineraries r
+       LEFT JOIN logi_trips t
+             ON t.club_id = r.club_id AND t.id = r.trip_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, itinerariesId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +105,10 @@ export class ItinerariesRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ItinerariesRow>(
-        `SELECT r.* FROM logi_itineraries r
+        `SELECT r.*, t.title AS trip_name
+         FROM logi_itineraries r
+       LEFT JOIN logi_trips t
+                      ON t.club_id = r.club_id AND t.id = r.trip_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

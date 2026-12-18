@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedCoachName, joinedSessionName } from "../utils/joined-names.utils.ts";
 
 export interface CoachAssignmentRow {
   id: string;
@@ -10,6 +11,9 @@ export interface CoachAssignmentRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  session_name?: string | null;
+  coach_name?: string | null;
 }
 
 export interface CoachAssignmentListOptions {
@@ -34,7 +38,9 @@ export function toCoachAssignment(row: CoachAssignmentRow) {
     id: row.id,
     clubId: row.club_id,
     sessionId: row.session_id,
+    sessionName: joinedSessionName(row),
     coachId: row.coach_id,
+    coachName: joinedCoachName(row),
     role: row.role ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
@@ -80,8 +86,14 @@ export class CoachAssignmentRepository {
     assignmentId: string,
   ): Promise<CoachAssignmentRow | null> {
     const result = await this.db.query<CoachAssignmentRow>(
-      `SELECT * FROM coach_coach_assignments
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT c.*, s.title AS session_name,
+              TRIM(co.first_name || ' ' || co.last_name) AS coach_name
+       FROM coach_coach_assignments c
+       LEFT JOIN coach_sessions s
+             ON s.club_id = c.club_id AND s.id = c.session_id
+       LEFT JOIN academy_coaches co
+             ON co.club_id = c.club_id AND co.id = c.coach_id
+       WHERE c.club_id = $1 AND c.id = $2`,
       [clubId, assignmentId],
     );
     return result.rows[0] ?? null;
@@ -134,7 +146,13 @@ export class CoachAssignmentRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<CoachAssignmentRow>(
-        `SELECT c.* FROM coach_coach_assignments c
+        `SELECT c.*, s.title AS session_name,
+                TRIM(co.first_name || ' ' || co.last_name) AS coach_name
+         FROM coach_coach_assignments c
+         LEFT JOIN coach_sessions s
+               ON s.club_id = c.club_id AND s.id = c.session_id
+         LEFT JOIN academy_coaches co
+               ON co.club_id = c.club_id AND co.id = c.coach_id
          WHERE ${where}
          ORDER BY c.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

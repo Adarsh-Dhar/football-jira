@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedFixtureName } from "../utils/joined-names.utils.ts";
 
 export interface KickoffChangeRow {
   id: string;
@@ -11,6 +12,9 @@ export interface KickoffChangeRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  fixture_opponent?: string | null;
+  fixture_kickoff_at?: string | Date | null;
 }
 
 export interface KickoffChangeListOptions {
@@ -34,6 +38,7 @@ export function toKickoffChange(row: KickoffChangeRow) {
     id: row.id,
     clubId: row.club_id,
     fixtureId: row.fixture_id,
+    fixtureName: joinedFixtureName(row),
     previousKickoff: iso(row.previous_kickoff) ?? undefined,
     newKickoff: iso(row.new_kickoff),
     reason: row.reason ?? undefined,
@@ -81,8 +86,11 @@ export class KickoffChangeRepository {
     changeId: string,
   ): Promise<KickoffChangeRow | null> {
     const result = await this.db.query<KickoffChangeRow>(
-      `SELECT * FROM fixt_kickoff_changes
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT k.*, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+       FROM fixt_kickoff_changes k
+       LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = k.club_id AND fx.id = k.fixture_id
+       WHERE k.club_id = $1 AND k.id = $2`,
       [clubId, changeId],
     );
     return result.rows[0] ?? null;
@@ -126,7 +134,10 @@ export class KickoffChangeRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<KickoffChangeRow>(
-        `SELECT k.* FROM fixt_kickoff_changes k
+        `SELECT k.*, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+         FROM fixt_kickoff_changes k
+         LEFT JOIN fixt_fixtures fx
+               ON fx.club_id = k.club_id AND fx.id = k.fixture_id
          WHERE ${where}
          ORDER BY k.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

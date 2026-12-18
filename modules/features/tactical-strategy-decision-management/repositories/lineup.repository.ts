@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedFixtureName, joinedGamePlanName } from "../utils/joined-names.utils.ts";
 
 export interface LineupRow {
   id: string;
@@ -9,6 +10,10 @@ export interface LineupRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  game_plan_title?: string | null;
+  fixture_opponent?: string | null;
+  fixture_kickoff_at?: string | Date | null;
 }
 
 export interface LineupListOptions {
@@ -32,6 +37,8 @@ export function toLineup(row: LineupRow) {
     id: row.id,
     clubId: row.club_id,
     gamePlanId: row.game_plan_id,
+    gamePlanName: joinedGamePlanName(row),
+    fixtureName: joinedFixtureName(row),
     lineup:
       typeof row.lineup === "string"
         ? (JSON.parse(row.lineup) as unknown)
@@ -78,8 +85,14 @@ export class LineupRepository {
     lineupId: string,
   ): Promise<LineupRow | null> {
     const result = await this.db.query<LineupRow>(
-      `SELECT * FROM tact_lineups
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT l.*, gp.title AS game_plan_title,
+              fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+       FROM tact_lineups l
+       LEFT JOIN tact_game_plans gp
+             ON gp.club_id = l.club_id AND gp.id = l.game_plan_id
+       LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = gp.club_id AND fx.id = gp.fixture_id
+       WHERE l.club_id = $1 AND l.id = $2`,
       [clubId, lineupId],
     );
     return result.rows[0] ?? null;
@@ -122,7 +135,13 @@ export class LineupRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<LineupRow>(
-        `SELECT l.* FROM tact_lineups l
+        `SELECT l.*, gp.title AS game_plan_title,
+                fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+         FROM tact_lineups l
+         LEFT JOIN tact_game_plans gp
+               ON gp.club_id = l.club_id AND gp.id = l.game_plan_id
+         LEFT JOIN fixt_fixtures fx
+               ON fx.club_id = gp.club_id AND fx.id = gp.fixture_id
          WHERE ${where}
          ORDER BY l.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

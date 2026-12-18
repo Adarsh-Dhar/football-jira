@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedCoachName } from "../utils/joined-names.utils.ts";
 
 export interface TrainingGroupRow {
   id: string;
@@ -10,6 +11,8 @@ export interface TrainingGroupRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  coach_name?: string | null;
 }
 
 export interface TrainingGroupListOptions {
@@ -34,6 +37,7 @@ export function toTrainingGroup(row: TrainingGroupRow) {
     clubId: row.club_id,
     name: row.name,
     coachId: row.coach_id ?? undefined,
+    coachName: joinedCoachName(row),
     description: row.description ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
@@ -77,8 +81,11 @@ export class TrainingGroupRepository {
     groupId: string,
   ): Promise<TrainingGroupRow | null> {
     const result = await this.db.query<TrainingGroupRow>(
-      `SELECT * FROM coach_training_groups
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT g.*, TRIM(c.first_name || ' ' || c.last_name) AS coach_name
+       FROM coach_training_groups g
+       LEFT JOIN academy_coaches c
+             ON c.club_id = g.club_id AND c.id = g.coach_id
+       WHERE g.club_id = $1 AND g.id = $2`,
       [clubId, groupId],
     );
     return result.rows[0] ?? null;
@@ -108,7 +115,10 @@ export class TrainingGroupRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<TrainingGroupRow>(
-        `SELECT g.* FROM coach_training_groups g
+        `SELECT g.*, TRIM(c.first_name || ' ' || c.last_name) AS coach_name
+         FROM coach_training_groups g
+         LEFT JOIN academy_coaches c
+               ON c.club_id = g.club_id AND c.id = g.coach_id
          WHERE ${where}
          ORDER BY g.name
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

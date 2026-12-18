@@ -12,6 +12,7 @@ export interface ScoutingAssignmentsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  scout_name?: string | null;
 }
 
 export interface ScoutingAssignmentsListOptions {
@@ -38,6 +39,7 @@ export function toScoutingAssignments(row: ScoutingAssignmentsRow) {
     targetId: row.target_id ?? undefined,
     fixtureId: row.fixture_id ?? undefined,
     dueOn: row.due_on ?? undefined,
+    scoutName: row.scout_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -84,8 +86,11 @@ export class ScoutingAssignmentsRepository {
     scouting_assignmentsId: string,
   ): Promise<ScoutingAssignmentsRow | null> {
     const result = await this.db.query<ScoutingAssignmentsRow>(
-      `SELECT * FROM recruit_scouting_assignments
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS scout_name
+       FROM recruit_scouting_assignments r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.scout_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, scouting_assignmentsId],
     );
     return result.rows[0] ?? null;
@@ -108,7 +113,10 @@ export class ScoutingAssignmentsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ScoutingAssignmentsRow>(
-        `SELECT r.* FROM recruit_scouting_assignments r
+        `SELECT r.*, s.full_name AS scout_name
+         FROM recruit_scouting_assignments r
+         LEFT JOIN hr_staff s
+               ON s.club_id = r.club_id AND s.id = r.scout_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

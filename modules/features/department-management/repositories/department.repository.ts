@@ -11,6 +11,8 @@ export interface DepartmentRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  head_name?: string | null;
+  parent_name?: string | null;
 }
 
 export interface DepartmentListOptions {
@@ -38,6 +40,8 @@ export function toDepartment(row: DepartmentRow) {
     code: row.code,
     headId: row.head_id ?? undefined,
     parentId: row.parent_id ?? undefined,
+    headName: row.head_name ?? undefined,
+    parentName: row.parent_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -131,7 +135,12 @@ export class DepartmentRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<DepartmentRow>(
-        `SELECT d.* FROM dept_departments d
+        `SELECT d.*, h.full_name AS head_name, pd.name AS parent_name
+         FROM dept_departments d
+         LEFT JOIN hr_staff h
+               ON h.club_id = d.club_id AND h.id = d.head_id
+         LEFT JOIN dept_departments pd
+               ON pd.club_id = d.club_id AND pd.id = d.parent_id
          WHERE ${where}
          ORDER BY d.name, d.id
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

@@ -11,6 +11,8 @@ export interface MediaRequestsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 export interface MediaRequestsListOptions {
@@ -36,6 +38,7 @@ export function toMediaRequests(row: MediaRequestsRow) {
     requestType: row.request_type ?? undefined,
     requestedFor: iso(row.requested_for) ?? undefined,
     playerId: row.player_id ?? undefined,
+    playerName: row.player_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +83,11 @@ export class MediaRequestsRepository {
     media_requestsId: string,
   ): Promise<MediaRequestsRow | null> {
     const result = await this.db.query<MediaRequestsRow>(
-      `SELECT * FROM ppr_media_requests
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM ppr_media_requests r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, media_requestsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +110,10 @@ export class MediaRequestsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<MediaRequestsRow>(
-        `SELECT r.* FROM ppr_media_requests r
+        `SELECT r.*, p.full_name AS player_name
+         FROM ppr_media_requests r
+         LEFT JOIN squad_players p
+               ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

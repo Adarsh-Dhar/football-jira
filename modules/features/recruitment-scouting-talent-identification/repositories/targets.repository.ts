@@ -12,6 +12,7 @@ export interface TargetsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  player_name?: string | null;
 }
 
 export interface TargetsListOptions {
@@ -38,6 +39,7 @@ export function toTargets(row: TargetsRow) {
     currentClub: row.current_club ?? undefined,
     providerRef: row.provider_ref ?? undefined,
     squadPlayerId: row.squad_player_id ?? undefined,
+    playerName: row.player_name ?? row.title ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -82,8 +84,11 @@ export class TargetsRepository {
     targetsId: string,
   ): Promise<TargetsRow | null> {
     const result = await this.db.query<TargetsRow>(
-      `SELECT * FROM recruit_targets
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM recruit_targets r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.squad_player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, targetsId],
     );
     return result.rows[0] ?? null;
@@ -106,7 +111,10 @@ export class TargetsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<TargetsRow>(
-        `SELECT r.* FROM recruit_targets r
+        `SELECT r.*, p.full_name AS player_name
+         FROM recruit_targets r
+         LEFT JOIN squad_players p
+               ON p.club_id = r.club_id AND p.id = r.squad_player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

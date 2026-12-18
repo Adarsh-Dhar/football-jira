@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface ObjectiveRow {
   id: string;
@@ -10,6 +11,8 @@ export interface ObjectiveRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name: string | null;
 }
 
 export interface ObjectiveListOptions {
@@ -38,6 +41,7 @@ export function toObjective(row: ObjectiveRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id,
+    playerName: joinedPlayerName(row),
     title: row.title,
     reviewOn: isoDate(row.review_on) ?? undefined,
     status: row.status,
@@ -82,8 +86,11 @@ export class ObjectiveRepository {
     objectiveId: string,
   ): Promise<ObjectiveRow | null> {
     const result = await this.db.query<ObjectiveRow>(
-      `SELECT * FROM perf_objectives
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT o.*, p.full_name AS player_name
+       FROM perf_objectives o
+       LEFT JOIN squad_players p
+             ON p.club_id = o.club_id AND p.id = o.player_id
+       WHERE o.club_id = $1 AND o.id = $2`,
       [clubId, objectiveId],
     );
     return result.rows[0] ?? null;
@@ -113,7 +120,10 @@ export class ObjectiveRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ObjectiveRow>(
-        `SELECT o.* FROM perf_objectives o
+        `SELECT o.*, p.full_name AS player_name
+         FROM perf_objectives o
+         LEFT JOIN squad_players p
+               ON p.club_id = o.club_id AND p.id = o.player_id
          WHERE ${where}
          ORDER BY o.review_on ASC NULLS LAST, o.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

@@ -304,6 +304,22 @@ export class FakeSqlClient implements SqlClient {
       return this.ok([{ count: String(rows.length) }]);
     }
 
+    // LEFT JOIN enrichment (fixt_competitions / fixt_matchweeks /
+    // fixt_fixtures / squad_players for display names): the fake has
+    // no joined tables, so strip join clauses and extra select
+    // columns. Only `alias.*, <joined cols>` selects are rewritten;
+    // the eligibility engine's explicit-column fixture lookup below
+    // keeps its joins. WHERE clauses only reference the base-table
+    // alias, which filterRows already understands.
+    if (/SELECT \w+\.\*,/.test(sql) && sql.includes(" LEFT JOIN ")) {
+      sql = sql
+        .replace(/SELECT (\w+)\.\*,[\s\S]*?\bFROM\b/, "SELECT $1.* FROM")
+        .replace(
+          /\s+LEFT JOIN\s+\w+\s+\w+\s+ON\s+[\w.=\s]+?(?=\s+LEFT JOIN|\s+WHERE)/g,
+          "",
+        );
+    }
+
     // Paged list queries: SELECT x.* FROM t x WHERE ... ORDER BY ... LIMIT $n OFFSET $m
     const listMatch = sql.match(
       /^SELECT \w+\.\* FROM (\w+) \w+ WHERE (.+?) ORDER BY .+ LIMIT \$(\d+) OFFSET \$(\d+)$/,
@@ -322,7 +338,7 @@ export class FakeSqlClient implements SqlClient {
 
     // Simple equality lookups
     const simple = sql.match(
-      /^SELECT \* FROM (\w+) WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT \d+)?$/,
+      /^SELECT (?:\w+\.)?\* FROM (\w+)(?: \w+)? WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT (?:\d+|\$\d+))?$/,
     );
     if (simple) {
       const table = simple[1] as TableName;

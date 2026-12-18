@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface DevelopmentObjectiveRow {
   id: string;
@@ -10,6 +11,8 @@ export interface DevelopmentObjectiveRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 export interface DevelopmentObjectiveListOptions {
@@ -44,6 +47,7 @@ export function toDevelopmentObjective(row: DevelopmentObjectiveRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id,
+    playerName: joinedPlayerName(row),
     objective: row.objective,
     reviewOn: dateOnly(row.review_on) ?? undefined,
     status: row.status,
@@ -92,8 +96,11 @@ export class DevelopmentObjectiveRepository {
     objectiveId: string,
   ): Promise<DevelopmentObjectiveRow | null> {
     const result = await this.db.query<DevelopmentObjectiveRow>(
-      `SELECT * FROM coach_development_objectives
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT o.*, p.full_name AS player_name
+       FROM coach_development_objectives o
+       LEFT JOIN squad_players p
+             ON p.club_id = o.club_id AND p.id = o.player_id
+       WHERE o.club_id = $1 AND o.id = $2`,
       [clubId, objectiveId],
     );
     return result.rows[0] ?? null;
@@ -126,7 +133,10 @@ export class DevelopmentObjectiveRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<DevelopmentObjectiveRow>(
-        `SELECT o.* FROM coach_development_objectives o
+        `SELECT o.*, p.full_name AS player_name
+         FROM coach_development_objectives o
+         LEFT JOIN squad_players p
+               ON p.club_id = o.club_id AND p.id = o.player_id
          WHERE ${where}
          ORDER BY o.review_on NULLS LAST, o.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

@@ -11,6 +11,9 @@ export interface SquadMembershipRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
+  squad_name?: string | null;
 }
 
 export interface SquadMembershipListOptions {
@@ -41,6 +44,8 @@ export function toSquadMembership(row: SquadMembershipRow) {
     clubId: row.club_id,
     squadId: row.squad_id,
     playerId: row.player_id,
+    playerName: row.player_name ?? undefined,
+    squadName: row.squad_name ?? undefined,
     joinedOn: isoDate(row.joined_on) ?? undefined,
     depthOrder: row.depth_order ?? 0,
     status: row.status,
@@ -90,8 +95,13 @@ export class SquadMembershipRepository {
     membershipId: string,
   ): Promise<SquadMembershipRow | null> {
     const result = await this.db.query<SquadMembershipRow>(
-      `SELECT * FROM squad_memberships
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT m.*, p.full_name AS player_name, s.name AS squad_name
+       FROM squad_memberships m
+       LEFT JOIN squad_players p
+             ON p.club_id = m.club_id AND p.id = m.player_id
+       LEFT JOIN squad_squads s
+             ON s.club_id = m.club_id AND s.id = m.squad_id
+       WHERE m.club_id = $1 AND m.id = $2`,
       [clubId, membershipId],
     );
     return result.rows[0] ?? null;
@@ -151,7 +161,12 @@ export class SquadMembershipRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SquadMembershipRow>(
-        `SELECT m.* FROM squad_memberships m
+        `SELECT m.*, p.full_name AS player_name, s.name AS squad_name
+         FROM squad_memberships m
+         LEFT JOIN squad_players p
+               ON p.club_id = m.club_id AND p.id = m.player_id
+         LEFT JOIN squad_squads s
+               ON s.club_id = m.club_id AND s.id = m.squad_id
          WHERE ${where}
          ORDER BY m.joined_on DESC NULLS LAST, m.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

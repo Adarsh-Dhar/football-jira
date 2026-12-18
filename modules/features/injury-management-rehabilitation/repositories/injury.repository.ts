@@ -11,6 +11,9 @@ export interface InjuryRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join squad_players.
+  player_name?: string | null;
+  player_squad_number?: number | null;
 }
 
 function iso(value: string | Date | null | undefined): string | null {
@@ -36,6 +39,8 @@ export function toInjury(row: InjuryRow) {
     location: row.location,
     classificationRef: row.classification_ref,
     status: row.status,
+    playerName: row.player_name ?? undefined,
+    playerSquadNumber: row.player_squad_number ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -86,8 +91,11 @@ input.clubId,
     injuryId: string,
   ): Promise<InjuryRow | null> {
     const result = await this.db.query<InjuryRow>(
-      `SELECT * FROM injury_injuries
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT x.*, p.full_name AS player_name, p.squad_number AS player_squad_number
+       FROM injury_injuries x
+       LEFT JOIN squad_players p
+         ON p.club_id = x.club_id AND p.id = x.player_id
+       WHERE x.club_id = $1 AND x.id = $2`,
       [clubId, injuryId],
     );
     return result.rows[0] ?? null;
@@ -113,7 +121,10 @@ input.clubId,
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<InjuryRow>(
-        `SELECT x.* FROM injury_injuries x
+        `SELECT x.*, p.full_name AS player_name, p.squad_number AS player_squad_number
+         FROM injury_injuries x
+         LEFT JOIN squad_players p
+           ON p.club_id = x.club_id AND p.id = x.player_id
          WHERE ${where}
          ORDER BY x.occurred_on DESC, x.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

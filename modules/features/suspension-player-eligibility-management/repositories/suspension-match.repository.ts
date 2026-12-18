@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedSuspensionName, joinedFixtureName, joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface SuspensionMatchRow {
   id: string;
@@ -9,6 +10,11 @@ export interface SuspensionMatchRow {
   served: boolean | null;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
+  suspension_competition?: string | null;
+  fixture_opponent?: string | null;
+  fixture_kickoff_at?: string | Date | null;
 }
 
 export interface SuspensionMatchListOptions {
@@ -35,6 +41,9 @@ export function toSuspensionMatch(row: SuspensionMatchRow) {
     suspensionId: row.suspension_id,
     fixtureId: row.fixture_id,
     served: row.served ?? false,
+    suspensionName: joinedSuspensionName(row),
+    fixtureName: joinedFixtureName(row),
+    playerName: joinedPlayerName(row),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -76,8 +85,14 @@ export class SuspensionMatchRepository {
     matchId: string,
   ): Promise<SuspensionMatchRow | null> {
     const result = await this.db.query<SuspensionMatchRow>(
-      `SELECT * FROM elig_suspension_matches
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT m.*, p.full_name AS player_name, su.competition AS suspension_competition, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at FROM elig_suspension_matches m
+       LEFT JOIN elig_suspensions su
+             ON su.club_id = m.club_id AND su.id = m.suspension_id
+           LEFT JOIN squad_players p
+             ON p.club_id = su.club_id AND p.id = su.player_id
+           LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = m.club_id AND fx.id = m.fixture_id
+       WHERE m.club_id = $1 AND m.id = $2`,
       [clubId, matchId],
     );
     return result.rows[0] ?? null;
@@ -125,7 +140,13 @@ export class SuspensionMatchRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SuspensionMatchRow>(
-        `SELECT m.* FROM elig_suspension_matches m
+        `SELECT m.*, p.full_name AS player_name, su.competition AS suspension_competition, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at FROM elig_suspension_matches m
+         LEFT JOIN elig_suspensions su
+             ON su.club_id = m.club_id AND su.id = m.suspension_id
+           LEFT JOIN squad_players p
+             ON p.club_id = su.club_id AND p.id = su.player_id
+           LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = m.club_id AND fx.id = m.fixture_id
          WHERE ${where}
          ORDER BY m.created_at
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

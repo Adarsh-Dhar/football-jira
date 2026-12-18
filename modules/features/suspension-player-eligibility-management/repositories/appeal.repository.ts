@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedSuspensionName, joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface AppealRow {
   id: string;
@@ -10,6 +11,9 @@ export interface AppealRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
+  suspension_competition?: string | null;
 }
 
 export interface AppealListOptions {
@@ -46,6 +50,8 @@ export function toAppeal(row: AppealRow) {
     deadlineOn: isoDate(row.deadline_on) ?? undefined,
     filedOn: isoDate(row.filed_on) ?? undefined,
     status: row.status,
+    suspensionName: joinedSuspensionName(row),
+    playerName: joinedPlayerName(row),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -89,8 +95,12 @@ export class AppealRepository {
     appealId: string,
   ): Promise<AppealRow | null> {
     const result = await this.db.query<AppealRow>(
-      `SELECT * FROM elig_appeals
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT a.*, p.full_name AS player_name, su.competition AS suspension_competition FROM elig_appeals a
+       LEFT JOIN elig_suspensions su
+             ON su.club_id = a.club_id AND su.id = a.suspension_id
+           LEFT JOIN squad_players p
+             ON p.club_id = su.club_id AND p.id = su.player_id
+       WHERE a.club_id = $1 AND a.id = $2`,
       [clubId, appealId],
     );
     return result.rows[0] ?? null;
@@ -135,7 +145,11 @@ export class AppealRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<AppealRow>(
-        `SELECT a.* FROM elig_appeals a
+        `SELECT a.*, p.full_name AS player_name, su.competition AS suspension_competition FROM elig_appeals a
+         LEFT JOIN elig_suspensions su
+             ON su.club_id = a.club_id AND su.id = a.suspension_id
+           LEFT JOIN squad_players p
+             ON p.club_id = su.club_id AND p.id = su.player_id
          WHERE ${where}
          ORDER BY a.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

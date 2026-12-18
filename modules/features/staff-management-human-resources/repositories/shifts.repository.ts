@@ -10,6 +10,7 @@ export interface ShiftsRow {
   end_time: string | null;
   created_at: string | Date;
   updated_at: string | Date;
+  staff_name?: string | null;
 }
 
 export interface ShiftsListOptions {
@@ -34,6 +35,7 @@ export function toShifts(row: ShiftsRow) {
     shiftDate: row.shift_date ?? undefined,
     startTime: row.start_time ?? undefined,
     endTime: row.end_time ?? undefined,
+    staffName: row.staff_name ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -77,8 +79,11 @@ export class ShiftsRepository {
     shiftsId: string,
   ): Promise<ShiftsRow | null> {
     const result = await this.db.query<ShiftsRow>(
-      `SELECT * FROM hr_shifts
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS staff_name
+       FROM hr_shifts r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.staff_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, shiftsId],
     );
     return result.rows[0] ?? null;
@@ -98,7 +103,10 @@ export class ShiftsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ShiftsRow>(
-        `SELECT r.* FROM hr_shifts r
+        `SELECT r.*, s.full_name AS staff_name
+         FROM hr_shifts r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.staff_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

@@ -12,6 +12,7 @@ export interface AccessPassesRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  staff_name?: string | null;
 }
 
 export interface AccessPassesListOptions {
@@ -38,6 +39,7 @@ export function toAccessPasses(row: AccessPassesRow) {
     area: row.area ?? undefined,
     validFromAt: iso(row.valid_from_at) ?? undefined,
     validToAt: iso(row.valid_to_at) ?? undefined,
+    holderName: row.staff_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -84,8 +86,11 @@ export class AccessPassesRepository {
     access_passesId: string,
   ): Promise<AccessPassesRow | null> {
     const result = await this.db.query<AccessPassesRow>(
-      `SELECT * FROM sec_access_passes
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS staff_name
+       FROM sec_access_passes r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.holder_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, access_passesId],
     );
     return result.rows[0] ?? null;
@@ -108,7 +113,10 @@ export class AccessPassesRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<AccessPassesRow>(
-        `SELECT r.* FROM sec_access_passes r
+        `SELECT r.*, s.full_name AS staff_name
+         FROM sec_access_passes r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.holder_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

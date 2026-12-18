@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface CardEventRow {
   id: string;
@@ -11,6 +12,8 @@ export interface CardEventRow {
   occurred_on: string | Date;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 export interface CardEventListOptions {
@@ -49,6 +52,7 @@ export function toCardEvent(row: CardEventRow) {
     cardType: row.card_type,
     fixtureId: row.fixture_id ?? undefined,
     occurredOn: isoDate(row.occurred_on) ?? "",
+    playerName: joinedPlayerName(row),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -94,8 +98,10 @@ export class CardEventRepository {
     cardEventId: string,
   ): Promise<CardEventRow | null> {
     const result = await this.db.query<CardEventRow>(
-      `SELECT * FROM elig_card_events
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT c.*, p.full_name AS player_name FROM elig_card_events c
+       LEFT JOIN squad_players p
+             ON p.club_id = c.club_id AND p.id = c.player_id
+       WHERE c.club_id = $1 AND c.id = $2`,
       [clubId, cardEventId],
     );
     return result.rows[0] ?? null;
@@ -128,7 +134,9 @@ export class CardEventRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<CardEventRow>(
-        `SELECT c.* FROM elig_card_events c
+        `SELECT c.*, p.full_name AS player_name FROM elig_card_events c
+         LEFT JOIN squad_players p
+             ON p.club_id = c.club_id AND p.id = c.player_id
          WHERE ${where}
          ORDER BY c.occurred_on DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

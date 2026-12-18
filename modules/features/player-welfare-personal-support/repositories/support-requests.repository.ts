@@ -9,6 +9,8 @@ export interface SupportRequestsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 export interface SupportRequestsListOptions {
@@ -31,6 +33,7 @@ export function toSupportRequests(row: SupportRequestsRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id ?? undefined,
+    playerName: row.player_name ?? undefined,
     requestType: row.request_type ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
@@ -72,8 +75,11 @@ export class SupportRequestsRepository {
     support_requestsId: string,
   ): Promise<SupportRequestsRow | null> {
     const result = await this.db.query<SupportRequestsRow>(
-      `SELECT * FROM welf_support_requests
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM welf_support_requests r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, support_requestsId],
     );
     return result.rows[0] ?? null;
@@ -96,7 +102,10 @@ export class SupportRequestsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SupportRequestsRow>(
-        `SELECT r.* FROM welf_support_requests r
+        `SELECT r.*, p.full_name AS player_name
+         FROM welf_support_requests r
+         LEFT JOIN squad_players p
+               ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

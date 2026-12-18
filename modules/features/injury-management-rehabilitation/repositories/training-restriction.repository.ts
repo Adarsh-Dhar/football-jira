@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedInjuryName, joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface TrainingRestrictionRow {
   id: string;
@@ -12,6 +13,8 @@ export interface TrainingRestrictionRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 function iso(value: string | Date | null | undefined): string | null {
@@ -38,6 +41,7 @@ export function toTrainingRestriction(row: TrainingRestrictionRow) {
     effectiveFrom: isoDate(row.effective_from),
     effectiveTo: isoDate(row.effective_to),
     status: row.status,
+    playerName: joinedPlayerName(row),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -91,8 +95,10 @@ input.clubId,
     trainingRestrictionId: string,
   ): Promise<TrainingRestrictionRow | null> {
     const result = await this.db.query<TrainingRestrictionRow>(
-      `SELECT * FROM injury_training_restrictions
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT x.*, p.full_name AS player_name FROM injury_training_restrictions x
+       LEFT JOIN squad_players p
+           ON p.club_id = x.club_id AND p.id = x.player_id
+       WHERE x.club_id = $1 AND x.id = $2`,
       [clubId, trainingRestrictionId],
     );
     return result.rows[0] ?? null;
@@ -122,7 +128,9 @@ input.clubId,
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<TrainingRestrictionRow>(
-        `SELECT x.* FROM injury_training_restrictions x
+        `SELECT x.*, p.full_name AS player_name FROM injury_training_restrictions x
+         LEFT JOIN squad_players p
+           ON p.club_id = x.club_id AND p.id = x.player_id
          WHERE ${where}
          ORDER BY x.effective_from DESC, x.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

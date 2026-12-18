@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedFixtureName } from "../utils/joined-names.utils.ts";
 
 export interface MatchReportRow {
   id: string;
@@ -10,6 +11,9 @@ export interface MatchReportRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  fixture_opponent?: string | null;
+  fixture_kickoff_at?: string | Date | null;
 }
 
 export interface MatchReportListOptions {
@@ -33,6 +37,7 @@ export function toMatchReport(row: MatchReportRow) {
     id: row.id,
     clubId: row.club_id,
     fixtureId: row.fixture_id,
+    fixtureName: joinedFixtureName(row),
     summary: row.summary ?? undefined,
     score: row.score ?? undefined,
     status: row.status,
@@ -77,8 +82,11 @@ export class MatchReportRepository {
     reportId: string,
   ): Promise<MatchReportRow | null> {
     const result = await this.db.query<MatchReportRow>(
-      `SELECT * FROM fixt_match_reports
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+       FROM fixt_match_reports r
+       LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = r.club_id AND fx.id = r.fixture_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, reportId],
     );
     return result.rows[0] ?? null;
@@ -122,7 +130,10 @@ export class MatchReportRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<MatchReportRow>(
-        `SELECT r.* FROM fixt_match_reports r
+        `SELECT r.*, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+         FROM fixt_match_reports r
+         LEFT JOIN fixt_fixtures fx
+               ON fx.club_id = r.club_id AND fx.id = r.fixture_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

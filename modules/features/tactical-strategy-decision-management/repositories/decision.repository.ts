@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedDecisionMakerName } from "../utils/joined-names.utils.ts";
 
 export interface DecisionRow {
   id: string;
@@ -11,6 +12,8 @@ export interface DecisionRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  decision_maker_name?: string | null;
 }
 
 export interface DecisionListOptions {
@@ -47,6 +50,7 @@ export function toDecision(row: DecisionRow) {
     context: row.context ?? undefined,
     decidedOn: isoDate(row.decided_on) ?? undefined,
     decisionMakerId: row.decision_maker_id ?? undefined,
+    decisionMakerName: joinedDecisionMakerName(row),
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -91,8 +95,11 @@ export class DecisionRepository {
     decisionId: string,
   ): Promise<DecisionRow | null> {
     const result = await this.db.query<DecisionRow>(
-      `SELECT * FROM tact_decisions
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT d.*, st.full_name AS decision_maker_name
+       FROM tact_decisions d
+       LEFT JOIN hr_staff st
+             ON st.club_id = d.club_id AND st.id = d.decision_maker_id
+       WHERE d.club_id = $1 AND d.id = $2`,
       [clubId, decisionId],
     );
     return result.rows[0] ?? null;
@@ -123,7 +130,10 @@ export class DecisionRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<DecisionRow>(
-        `SELECT d.* FROM tact_decisions d
+        `SELECT d.*, st.full_name AS decision_maker_name
+         FROM tact_decisions d
+         LEFT JOIN hr_staff st
+               ON st.club_id = d.club_id AND st.id = d.decision_maker_id
          WHERE ${where}
          ORDER BY d.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

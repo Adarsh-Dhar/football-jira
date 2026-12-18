@@ -11,6 +11,7 @@ export interface ContractsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  staff_name?: string | null;
 }
 
 export interface ContractsListOptions {
@@ -36,6 +37,7 @@ export function toContracts(row: ContractsRow) {
     contractType: row.contract_type ?? undefined,
     startsOn: row.starts_on ?? undefined,
     endsOn: row.ends_on ?? undefined,
+    staffName: row.staff_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +82,11 @@ export class ContractsRepository {
     contractsId: string,
   ): Promise<ContractsRow | null> {
     const result = await this.db.query<ContractsRow>(
-      `SELECT * FROM hr_contracts
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS staff_name
+       FROM hr_contracts r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.staff_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, contractsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class ContractsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ContractsRow>(
-        `SELECT r.* FROM hr_contracts r
+        `SELECT r.*, s.full_name AS staff_name
+         FROM hr_contracts r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.staff_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

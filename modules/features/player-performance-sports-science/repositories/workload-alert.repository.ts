@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface WorkloadAlertRow {
   id: string;
@@ -10,6 +11,8 @@ export interface WorkloadAlertRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name: string | null;
 }
 
 export interface WorkloadAlertListOptions {
@@ -33,6 +36,7 @@ export function toWorkloadAlert(row: WorkloadAlertRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id,
+    playerName: joinedPlayerName(row),
     alertType: row.alert_type,
     raisedAt: iso(row.raised_at) ?? undefined,
     status: row.status,
@@ -77,8 +81,11 @@ export class WorkloadAlertRepository {
     alertId: string,
   ): Promise<WorkloadAlertRow | null> {
     const result = await this.db.query<WorkloadAlertRow>(
-      `SELECT * FROM perf_workload_alerts
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT a.*, p.full_name AS player_name
+       FROM perf_workload_alerts a
+       LEFT JOIN squad_players p
+             ON p.club_id = a.club_id AND p.id = a.player_id
+       WHERE a.club_id = $1 AND a.id = $2`,
       [clubId, alertId],
     );
     return result.rows[0] ?? null;
@@ -108,7 +115,10 @@ export class WorkloadAlertRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<WorkloadAlertRow>(
-        `SELECT a.* FROM perf_workload_alerts a
+        `SELECT a.*, p.full_name AS player_name
+         FROM perf_workload_alerts a
+         LEFT JOIN squad_players p
+               ON p.club_id = a.club_id AND p.id = a.player_id
          WHERE ${where}
          ORDER BY a.raised_at DESC NULLS LAST, a.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

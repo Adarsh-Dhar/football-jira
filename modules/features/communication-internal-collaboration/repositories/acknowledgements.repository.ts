@@ -11,6 +11,8 @@ export interface AcknowledgementsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  announcement_name?: string | null;
+  staff_name?: string | null;
 }
 
 export interface AcknowledgementsListOptions {
@@ -36,6 +38,8 @@ export function toAcknowledgements(row: AcknowledgementsRow) {
     subjectId: row.subject_id ?? undefined,
     userId: row.user_id ?? undefined,
     acknowledgedAt: iso(row.acknowledged_at) ?? undefined,
+    announcementName: row.announcement_name ?? undefined,
+    staffName: row.staff_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +84,13 @@ export class AcknowledgementsRepository {
     acknowledgementsId: string,
   ): Promise<AcknowledgementsRow | null> {
     const result = await this.db.query<AcknowledgementsRow>(
-      `SELECT * FROM comms_acknowledgements
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, a.title AS announcement_name, s.full_name AS staff_name
+       FROM comms_acknowledgements r
+       LEFT JOIN comms_announcements a
+             ON a.club_id = r.club_id AND a.id = r.subject_id
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.user_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, acknowledgementsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +113,12 @@ export class AcknowledgementsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<AcknowledgementsRow>(
-        `SELECT r.* FROM comms_acknowledgements r
+        `SELECT r.*, a.title AS announcement_name, s.full_name AS staff_name
+         FROM comms_acknowledgements r
+       LEFT JOIN comms_announcements a
+                      ON a.club_id = r.club_id AND a.id = r.subject_id
+                LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.user_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

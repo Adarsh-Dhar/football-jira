@@ -13,6 +13,7 @@ export interface InvoicesRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  supplier_name?: string | null;
 }
 
 export interface InvoicesListOptions {
@@ -45,6 +46,7 @@ export function toInvoices(row: InvoicesRow) {
         ? undefined
         : Math.max(Number(row.amount) - Number(row.amount_paid ?? 0), 0),
     dueOn: row.due_on ?? undefined,
+    supplierName: row.supplier_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -91,8 +93,11 @@ export class InvoicesRepository {
     invoicesId: string,
   ): Promise<InvoicesRow | null> {
     const result = await this.db.query<InvoicesRow>(
-      `SELECT * FROM fin_invoices
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.name AS supplier_name
+       FROM fin_invoices r
+       LEFT JOIN fin_suppliers s
+             ON s.club_id = r.club_id AND s.id = r.supplier_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, invoicesId],
     );
     return result.rows[0] ?? null;
@@ -133,7 +138,10 @@ export class InvoicesRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<InvoicesRow>(
-        `SELECT r.* FROM fin_invoices r
+        `SELECT r.*, s.name AS supplier_name
+         FROM fin_invoices r
+       LEFT JOIN fin_suppliers s
+                      ON s.club_id = r.club_id AND s.id = r.supplier_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

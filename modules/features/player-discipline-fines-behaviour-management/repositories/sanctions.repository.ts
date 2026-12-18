@@ -11,6 +11,8 @@ export interface SanctionsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 export interface SanctionsListOptions {
@@ -33,6 +35,7 @@ export function toSanctions(row: SanctionsRow) {
     id: row.id,
     clubId: row.club_id,
     incidentId: row.incident_id ?? undefined,
+    playerName: row.player_name ?? undefined,
     sanctionType: row.sanction_type ?? undefined,
     proposedAmount: row.proposed_amount == null ? undefined : Number(row.proposed_amount),
     currency: row.currency ?? undefined,
@@ -80,8 +83,13 @@ export class SanctionsRepository {
     sanctionsId: string,
   ): Promise<SanctionsRow | null> {
     const result = await this.db.query<SanctionsRow>(
-      `SELECT * FROM disc_sanctions
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM disc_sanctions r
+       LEFT JOIN disc_incidents i
+             ON i.club_id = r.club_id AND i.id = r.incident_id
+       LEFT JOIN squad_players p
+             ON p.club_id = i.club_id AND p.id = i.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, sanctionsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +112,12 @@ export class SanctionsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SanctionsRow>(
-        `SELECT r.* FROM disc_sanctions r
+        `SELECT r.*, p.full_name AS player_name
+         FROM disc_sanctions r
+         LEFT JOIN disc_incidents i
+               ON i.club_id = r.club_id AND i.id = r.incident_id
+         LEFT JOIN squad_players p
+               ON p.club_id = i.club_id AND p.id = i.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

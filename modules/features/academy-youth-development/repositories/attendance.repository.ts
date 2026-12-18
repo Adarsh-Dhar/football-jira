@@ -12,6 +12,9 @@ export interface AttendanceRecordRow {
   recorded_by: string;
   recorded_at: string | Date;
   updated_at: string | Date;
+  player_first_name?: string | null;
+  player_last_name?: string | null;
+  session_name?: string | null;
 }
 
 export interface AttendanceListOptions {
@@ -40,6 +43,8 @@ export function toAttendanceRecord(row: AttendanceRecordRow) {
     clubId: row.club_id,
     sessionId: row.session_id,
     playerId: row.player_id,
+    playerName: row.player_first_name ? `${row.player_first_name} ${row.player_last_name ?? ""}`.trim() : undefined,
+    sessionName: row.session_name ?? undefined,
     status: row.status,
     reason: row.reason ?? undefined,
     notes: row.notes ?? undefined,
@@ -112,8 +117,13 @@ export class AttendanceRepository {
     attendanceId: string,
   ): Promise<AttendanceRecordRow | null> {
     const result = await this.db.query<AttendanceRecordRow>(
-      `SELECT * FROM attendance_records
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT ar.*, ap.first_name AS player_first_name, ap.last_name AS player_last_name, tss.title AS session_name
+       FROM attendance_records ar
+       LEFT JOIN academy_players ap
+             ON ap.club_id = ar.club_id AND ap.id = ar.player_id
+       LEFT JOIN training_sessions tss
+             ON tss.club_id = ar.club_id AND tss.id = ar.session_id
+       WHERE ar.club_id = $1 AND ar.id = $2`,
       [clubId, attendanceId],
     );
     return result.rows[0] ?? null;
@@ -205,7 +215,12 @@ export class AttendanceRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<AttendanceRecordRow>(
-        `SELECT ar.* FROM attendance_records ar
+        `SELECT ar.*, ap.first_name AS player_first_name, ap.last_name AS player_last_name, tss.title AS session_name
+         FROM attendance_records ar
+         LEFT JOIN academy_players ap
+               ON ap.club_id = ar.club_id AND ap.id = ar.player_id
+         LEFT JOIN training_sessions tss
+               ON tss.club_id = ar.club_id AND tss.id = ar.session_id
          WHERE ${where}
          ORDER BY ar.recorded_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

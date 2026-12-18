@@ -357,6 +357,20 @@ export class FakeSqlClient implements SqlClient {
   // ------------------------------------------------------------ select --
 
   private select(sql: string, params: unknown[]) {
+    // Generic LEFT JOIN strip for name-enrichment selects
+    // (player_name, contract_name, ...): the fake has no joined
+    // tables, so drop join clauses and extra select columns.
+    // WHERE clauses only reference the base-table alias, which
+    // filterRows already understands.
+    if (/SELECT \w+\.\*,/.test(sql) && sql.includes(" LEFT JOIN ")) {
+      sql = sql
+        .replace(/SELECT (\w+)\.\*,[\s\S]*?\bFROM\b/, "SELECT $1.* FROM")
+        .replace(
+          /\s+LEFT JOIN\s+\w+\s+\w+\s+ON\s+[\w.=\s]+?(?=\s+LEFT JOIN|\s+WHERE)/g,
+          "",
+        );
+    }
+
     // COUNT queries over a LEFT JOIN (player-name enrichment):
     // SELECT COUNT(*)::text AS count FROM ctr_<t> r LEFT JOIN ... WHERE ...
     const joinCountMatch = sql.match(
@@ -392,6 +406,17 @@ export class FakeSqlClient implements SqlClient {
       rows = this.applyOrder(sql, rows);
       rows = rows.slice(offset, offset + limit);
       return this.ok(rows.map((r) => ({ ...r })));
+    }
+
+    // Aliased single-row selects produced by the JOIN strip:
+    // SELECT r.* FROM ctr_<t> r WHERE r.club_id = $1 AND r.id = $2
+    const aliasSimple = sql.match(
+      /^SELECT \w+\.\* FROM (\w+) \w+ WHERE (.+)$/,
+    );
+    if (aliasSimple) {
+      const table = aliasSimple[1] as TableName;
+      const rows = this.filterRows(table, aliasSimple[2]!, params);
+      return this.ok(this.applyOrder(sql, rows).map((r) => ({ ...r })));
     }
 
     // Joined player-name selects emitted after the playerName

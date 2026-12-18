@@ -276,6 +276,20 @@ export class FakeSqlClient implements SqlClient {
   // ------------------------------------------------------------ select --
 
   private select(sql: string, params: unknown[]) {
+    // LEFT JOIN enrichment (squad_players / injury_injuries / rehab
+    // plans for display names): the fake has no joined tables, so
+    // strip join clauses and extra select columns. WHERE clauses
+    // only reference the base-table alias, which filterRows
+    // already understands.
+    if (/SELECT \w+\.\*,/.test(sql) && sql.includes(" LEFT JOIN ")) {
+      sql = sql
+        .replace(/SELECT (\w+)\.\*,[\s\S]*?\bFROM\b/, "SELECT $1.* FROM")
+        .replace(
+          /\s+LEFT JOIN\s+\w+\s+\w+\s+ON\s+[\w.=\s]+?(?=\s+LEFT JOIN|\s+WHERE)/g,
+          "",
+        );
+    }
+
     // COUNT queries
     const countMatch = sql.match(
       /^SELECT COUNT\(\*\)::text AS count FROM (\w+)(?: (\w+))? WHERE (.+)$/,
@@ -302,9 +316,9 @@ export class FakeSqlClient implements SqlClient {
       return this.ok(rows.map((r) => ({ ...r })));
     }
 
-    // Simple equality lookups
+    // Simple equality lookups (optionally aliased, e.g. `SELECT x.* FROM t x`)
     const simple = sql.match(
-      /^SELECT \* FROM (\w+) WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT \d+)?$/,
+      /^SELECT (?:\w+\.)?\* FROM (\w+)(?: \w+)? WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT \d+)?$/,
     );
     if (simple) {
       const table = simple[1] as TableName;

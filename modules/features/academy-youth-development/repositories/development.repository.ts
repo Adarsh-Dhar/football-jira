@@ -13,6 +13,8 @@ export interface DevelopmentPlanRow {
   created_by: string | null;
   created_at: string | Date;
   updated_at: string | Date;
+  player_first_name?: string | null;
+  player_last_name?: string | null;
 }
 
 export interface DevelopmentGoalRow {
@@ -91,6 +93,7 @@ export function toPlan(row: DevelopmentPlanRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id,
+    playerName: row.player_first_name ? `${row.player_first_name} ${row.player_last_name ?? ""}`.trim() : undefined,
     coachId: row.coach_id ?? undefined,
     title: row.title,
     periodStart: isoDate(row.period_start),
@@ -216,7 +219,10 @@ export class DevelopmentRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<DevelopmentPlanRow>(
-        `SELECT dp.* FROM development_plans dp
+        `SELECT dp.*, ap.first_name AS player_first_name, ap.last_name AS player_last_name
+         FROM development_plans dp
+         LEFT JOIN academy_players ap
+               ON ap.club_id = dp.club_id AND ap.id = dp.player_id
          WHERE ${where}
          ORDER BY dp.period_start DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

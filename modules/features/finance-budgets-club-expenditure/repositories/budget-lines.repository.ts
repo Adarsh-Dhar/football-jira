@@ -9,6 +9,7 @@ export interface BudgetLinesRow {
   planned_amount: number;
   created_at: string | Date;
   updated_at: string | Date;
+  budget_name?: string | null;
 }
 
 export interface BudgetLinesListOptions {
@@ -32,6 +33,7 @@ export function toBudgetLines(row: BudgetLinesRow) {
     budgetId: row.budget_id ?? undefined,
     category: row.category ?? undefined,
     plannedAmount: row.planned_amount == null ? undefined : Number(row.planned_amount),
+    budgetName: row.budget_name ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -73,8 +75,11 @@ export class BudgetLinesRepository {
     budget_linesId: string,
   ): Promise<BudgetLinesRow | null> {
     const result = await this.db.query<BudgetLinesRow>(
-      `SELECT * FROM fin_budget_lines
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, b.name AS budget_name
+       FROM fin_budget_lines r
+       LEFT JOIN fin_budgets b
+             ON b.club_id = r.club_id AND b.id = r.budget_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, budget_linesId],
     );
     return result.rows[0] ?? null;
@@ -94,7 +99,10 @@ export class BudgetLinesRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<BudgetLinesRow>(
-        `SELECT r.* FROM fin_budget_lines r
+        `SELECT r.*, b.name AS budget_name
+         FROM fin_budget_lines r
+       LEFT JOIN fin_budgets b
+                      ON b.club_id = r.club_id AND b.id = r.budget_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

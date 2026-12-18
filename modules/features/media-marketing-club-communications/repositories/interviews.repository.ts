@@ -11,6 +11,7 @@ export interface InterviewsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  interviewee_name?: string | null;
 }
 
 export interface InterviewsListOptions {
@@ -36,6 +37,7 @@ export function toInterviews(row: InterviewsRow) {
     playerId: row.player_id ?? undefined,
     outlet: row.outlet ?? undefined,
     startsAt: iso(row.starts_at) ?? undefined,
+    intervieweeName: row.interviewee_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +82,11 @@ export class InterviewsRepository {
     interviewsId: string,
   ): Promise<InterviewsRow | null> {
     const result = await this.db.query<InterviewsRow>(
-      `SELECT * FROM mktg_interviews
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS interviewee_name
+       FROM mktg_interviews r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, interviewsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class InterviewsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<InterviewsRow>(
-        `SELECT r.* FROM mktg_interviews r
+        `SELECT r.*, p.full_name AS interviewee_name
+         FROM mktg_interviews r
+       LEFT JOIN squad_players p
+                      ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

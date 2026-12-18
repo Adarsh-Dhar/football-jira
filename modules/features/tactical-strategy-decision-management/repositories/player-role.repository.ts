@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedGamePlanName, joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface PlayerRoleRow {
   id: string;
@@ -9,6 +10,9 @@ export interface PlayerRoleRow {
   role: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
+  game_plan_title?: string | null;
 }
 
 export interface PlayerRoleListOptions {
@@ -33,7 +37,9 @@ export function toPlayerRole(row: PlayerRoleRow) {
     id: row.id,
     clubId: row.club_id,
     gamePlanId: row.game_plan_id,
+    gamePlanName: joinedGamePlanName(row),
     playerId: row.player_id,
+    playerName: joinedPlayerName(row),
     role: row.role,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -71,8 +77,13 @@ export class PlayerRoleRepository {
     roleId: string,
   ): Promise<PlayerRoleRow | null> {
     const result = await this.db.query<PlayerRoleRow>(
-      `SELECT * FROM tact_player_roles
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name, gp.title AS game_plan_title
+       FROM tact_player_roles r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+       LEFT JOIN tact_game_plans gp
+             ON gp.club_id = r.club_id AND gp.id = r.game_plan_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, roleId],
     );
     return result.rows[0] ?? null;
@@ -131,7 +142,12 @@ export class PlayerRoleRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<PlayerRoleRow>(
-        `SELECT r.* FROM tact_player_roles r
+        `SELECT r.*, p.full_name AS player_name, gp.title AS game_plan_title
+         FROM tact_player_roles r
+         LEFT JOIN squad_players p
+               ON p.club_id = r.club_id AND p.id = r.player_id
+         LEFT JOIN tact_game_plans gp
+               ON gp.club_id = r.club_id AND gp.id = r.game_plan_id
          WHERE ${where}
          ORDER BY r.created_at
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

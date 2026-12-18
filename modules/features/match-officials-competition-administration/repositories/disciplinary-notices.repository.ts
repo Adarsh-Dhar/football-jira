@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface DisciplinaryNoticesRow {
   id: string;
@@ -10,6 +11,8 @@ export interface DisciplinaryNoticesRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 export interface DisciplinaryNoticesListOptions {
@@ -35,6 +38,7 @@ export function toDisciplinaryNotices(row: DisciplinaryNoticesRow) {
     noticeRef: row.notice_ref ?? undefined,
     issuedOn: row.issued_on ?? undefined,
     status: row.status,
+    playerName: joinedPlayerName(row),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -76,8 +80,10 @@ export class DisciplinaryNoticesRepository {
     disciplinary_noticesId: string,
   ): Promise<DisciplinaryNoticesRow | null> {
     const result = await this.db.query<DisciplinaryNoticesRow>(
-      `SELECT * FROM comp_disciplinary_notices
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name FROM comp_disciplinary_notices r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, disciplinary_noticesId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +106,9 @@ export class DisciplinaryNoticesRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<DisciplinaryNoticesRow>(
-        `SELECT r.* FROM comp_disciplinary_notices r
+        `SELECT r.*, p.full_name AS player_name FROM comp_disciplinary_notices r
+         LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

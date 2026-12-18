@@ -1241,6 +1241,8 @@ export interface EligibilitySnapshotSummary {
   verified: boolean | null;
   canFinalize: boolean | null;
   unchecked: string[];
+  /** Human-readable blocker messages from the stored evaluation. */
+  blockerMessages: string[];
   /** eligible but not finalizable - verification still incomplete. */
   provisional: boolean;
 }
@@ -1256,11 +1258,17 @@ export function summarizeEligibilitySnapshot(
     ? s.unchecked.filter((u): u is string => typeof u === "string")
     : [];
   const canFinalize = typeof s.canFinalize === "boolean" ? s.canFinalize : null;
+  const blockerMessages = Array.isArray(s.blockers)
+    ? s.blockers
+        .map((b) => (b && typeof b === "object" ? (b as EligibilityReason).message : null))
+        .filter((m): m is string => typeof m === "string" && m.length > 0)
+    : [];
   return {
     eligible: typeof s.eligible === "boolean" ? s.eligible : null,
     verified: typeof s.verified === "boolean" ? s.verified : null,
     canFinalize,
     unchecked,
+    blockerMessages,
     provisional: s.eligible === true && canFinalize === false,
   };
 }

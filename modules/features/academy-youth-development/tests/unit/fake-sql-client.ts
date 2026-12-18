@@ -138,6 +138,19 @@ export class FakeSqlClient implements SqlClient {
   }
 
   private dispatch(sql: string, params: unknown[]) {
+    // Generic LEFT JOIN strip for name-enrichment selects
+    // (player_name, session_name, ...): the fake has no joined
+    // tables, so drop join clauses and extra select columns.
+    // WHERE clauses only reference the base-table alias.
+    if (/SELECT \w+\.\*,/.test(sql) && sql.includes(" LEFT JOIN ")) {
+      sql = sql
+        .replace(/SELECT (\w+)\.\*,[\s\S]*?\bFROM\b/, "SELECT $1.* FROM")
+        .replace(
+          /\s+LEFT JOIN\s+\w+\s+\w+\s+ON\s+[\w.=\s]+?(?=\s+LEFT JOIN|\s+WHERE)/g,
+          "",
+        );
+    }
+
     // Transaction control
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return this.ok();
     if (sql === "SELECT 1") return this.ok([{ "?column?": 1 }]);

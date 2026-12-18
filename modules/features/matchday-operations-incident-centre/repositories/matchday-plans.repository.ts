@@ -10,6 +10,8 @@ export interface MatchdayPlansRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  fixture_opponent?: string | null;
+  fixture_kickoff_at?: string | Date | null;
 }
 
 export interface MatchdayPlansListOptions {
@@ -34,6 +36,7 @@ export function toMatchdayPlans(row: MatchdayPlansRow) {
     title: row.title ?? undefined,
     fixtureId: row.fixture_id ?? undefined,
     startsAt: iso(row.starts_at) ?? undefined,
+    fixtureName: row.fixture_opponent ? `${row.fixture_opponent} · ${String(row.fixture_kickoff_at ?? "").slice(0, 10)}` : undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -76,8 +79,11 @@ export class MatchdayPlansRepository {
     matchday_plansId: string,
   ): Promise<MatchdayPlansRow | null> {
     const result = await this.db.query<MatchdayPlansRow>(
-      `SELECT * FROM mday_matchday_plans
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, f.opponent AS fixture_opponent, f.kickoff_at AS fixture_kickoff_at
+       FROM mday_matchday_plans r
+       LEFT JOIN fixt_fixtures f
+             ON f.club_id = r.club_id AND f.id = r.fixture_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, matchday_plansId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +106,10 @@ export class MatchdayPlansRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<MatchdayPlansRow>(
-        `SELECT r.* FROM mday_matchday_plans r
+        `SELECT r.*, f.opponent AS fixture_opponent, f.kickoff_at AS fixture_kickoff_at
+         FROM mday_matchday_plans r
+       LEFT JOIN fixt_fixtures f
+                      ON f.club_id = r.club_id AND f.id = r.fixture_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

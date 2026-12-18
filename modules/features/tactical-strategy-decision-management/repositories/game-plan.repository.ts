@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedFixtureName } from "../utils/joined-names.utils.ts";
 
 export interface GamePlanRow {
   id: string;
@@ -10,6 +11,9 @@ export interface GamePlanRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  fixture_opponent?: string | null;
+  fixture_kickoff_at?: string | Date | null;
 }
 
 export interface GamePlanListOptions {
@@ -34,6 +38,7 @@ export function toGamePlan(row: GamePlanRow) {
     id: row.id,
     clubId: row.club_id,
     fixtureId: row.fixture_id ?? undefined,
+    fixtureName: joinedFixtureName(row),
     title: row.title,
     formation: row.formation ?? undefined,
     status: row.status,
@@ -78,8 +83,11 @@ export class GamePlanRepository {
     gamePlanId: string,
   ): Promise<GamePlanRow | null> {
     const result = await this.db.query<GamePlanRow>(
-      `SELECT * FROM tact_game_plans
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT g.*, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+       FROM tact_game_plans g
+       LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = g.club_id AND fx.id = g.fixture_id
+       WHERE g.club_id = $1 AND g.id = $2`,
       [clubId, gamePlanId],
     );
     return result.rows[0] ?? null;
@@ -126,7 +134,10 @@ export class GamePlanRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<GamePlanRow>(
-        `SELECT g.* FROM tact_game_plans g
+        `SELECT g.*, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+         FROM tact_game_plans g
+         LEFT JOIN fixt_fixtures fx
+               ON fx.club_id = g.club_id AND fx.id = g.fixture_id
          WHERE ${where}
          ORDER BY g.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

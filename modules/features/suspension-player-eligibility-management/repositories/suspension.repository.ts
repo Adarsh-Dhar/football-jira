@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface SuspensionRow {
   id: string;
@@ -14,6 +15,8 @@ export interface SuspensionRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 export interface SuspensionListOptions {
@@ -45,6 +48,7 @@ export function toSuspension(row: SuspensionRow) {
     startsOn: iso(row.starts_on),
     endsOn: iso(row.ends_on),
     status: row.status,
+    playerName: joinedPlayerName(row),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -97,8 +101,10 @@ export class SuspensionRepository {
     suspensionId: string,
   ): Promise<SuspensionRow | null> {
     const result = await this.db.query<SuspensionRow>(
-      `SELECT * FROM elig_suspensions
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT s.*, p.full_name AS player_name FROM elig_suspensions s
+       LEFT JOIN squad_players p
+             ON p.club_id = s.club_id AND p.id = s.player_id
+       WHERE s.club_id = $1 AND s.id = $2`,
       [clubId, suspensionId],
     );
     return result.rows[0] ?? null;
@@ -131,7 +137,9 @@ export class SuspensionRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SuspensionRow>(
-        `SELECT s.* FROM elig_suspensions s
+        `SELECT s.*, p.full_name AS player_name FROM elig_suspensions s
+         LEFT JOIN squad_players p
+             ON p.club_id = s.club_id AND p.id = s.player_id
          WHERE ${where}
          ORDER BY s.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

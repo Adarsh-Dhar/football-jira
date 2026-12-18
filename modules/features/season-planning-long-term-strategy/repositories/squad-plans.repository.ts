@@ -11,6 +11,7 @@ export interface SquadPlansRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  season_name?: string | null;
 }
 
 export interface SquadPlansListOptions {
@@ -36,6 +37,7 @@ export function toSquadPlans(row: SquadPlansRow) {
     seasonId: row.season_id ?? undefined,
     position: row.position ?? undefined,
     notes: row.notes ?? undefined,
+    seasonName: row.season_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +82,11 @@ export class SquadPlansRepository {
     squad_plansId: string,
   ): Promise<SquadPlansRow | null> {
     const result = await this.db.query<SquadPlansRow>(
-      `SELECT * FROM season_squad_plans
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, se.title AS season_name
+       FROM season_squad_plans r
+       LEFT JOIN season_seasons se
+             ON se.club_id = r.club_id AND se.id = r.season_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, squad_plansId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class SquadPlansRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SquadPlansRow>(
-        `SELECT r.* FROM season_squad_plans r
+        `SELECT r.*, se.title AS season_name
+         FROM season_squad_plans r
+       LEFT JOIN season_seasons se
+                      ON se.club_id = r.club_id AND se.id = r.season_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

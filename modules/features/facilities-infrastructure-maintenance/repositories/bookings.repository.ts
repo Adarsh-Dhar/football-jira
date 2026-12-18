@@ -11,6 +11,7 @@ export interface BookingsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  facility_name?: string | null;
 }
 
 export interface BookingsListOptions {
@@ -36,6 +37,7 @@ export function toBookings(row: BookingsRow) {
     title: row.title ?? undefined,
     startsAt: iso(row.starts_at) ?? undefined,
     endsAt: iso(row.ends_at) ?? undefined,
+    facilityName: row.facility_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +82,11 @@ export class BookingsRepository {
     bookingsId: string,
   ): Promise<BookingsRow | null> {
     const result = await this.db.query<BookingsRow>(
-      `SELECT * FROM fac_bookings
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, fc.name AS facility_name
+       FROM fac_bookings r
+       LEFT JOIN fac_facilities fc
+             ON fc.club_id = r.club_id AND fc.id = r.facility_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, bookingsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class BookingsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<BookingsRow>(
-        `SELECT r.* FROM fac_bookings r
+        `SELECT r.*, fc.name AS facility_name
+         FROM fac_bookings r
+       LEFT JOIN fac_facilities fc
+                      ON fc.club_id = r.club_id AND fc.id = r.facility_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

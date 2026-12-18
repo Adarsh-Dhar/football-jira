@@ -9,6 +9,7 @@ export interface EquipmentShipmentsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  trip_name?: string | null;
 }
 
 export interface EquipmentShipmentsListOptions {
@@ -32,6 +33,7 @@ export function toEquipmentShipments(row: EquipmentShipmentsRow) {
     clubId: row.club_id,
     tripId: row.trip_id ?? undefined,
     description: row.description ?? undefined,
+    tripName: row.trip_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -72,8 +74,11 @@ export class EquipmentShipmentsRepository {
     equipment_shipmentsId: string,
   ): Promise<EquipmentShipmentsRow | null> {
     const result = await this.db.query<EquipmentShipmentsRow>(
-      `SELECT * FROM logi_equipment_shipments
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, t.title AS trip_name
+       FROM logi_equipment_shipments r
+       LEFT JOIN logi_trips t
+             ON t.club_id = r.club_id AND t.id = r.trip_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, equipment_shipmentsId],
     );
     return result.rows[0] ?? null;
@@ -96,7 +101,10 @@ export class EquipmentShipmentsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<EquipmentShipmentsRow>(
-        `SELECT r.* FROM logi_equipment_shipments r
+        `SELECT r.*, t.title AS trip_name
+         FROM logi_equipment_shipments r
+       LEFT JOIN logi_trips t
+                      ON t.club_id = r.club_id AND t.id = r.trip_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

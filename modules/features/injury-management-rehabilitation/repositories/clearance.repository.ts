@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedInjuryName, joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface ClearanceRow {
   id: string;
@@ -10,6 +11,8 @@ export interface ClearanceRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 function iso(value: string | Date | null | undefined): string | null {
@@ -34,6 +37,7 @@ export function toClearance(row: ClearanceRow) {
     playerId: row.player_id,
     clearedOn: isoDate(row.cleared_on),
     status: row.status,
+    playerName: joinedPlayerName(row),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -82,8 +86,10 @@ input.clubId,
     clearanceId: string,
   ): Promise<ClearanceRow | null> {
     const result = await this.db.query<ClearanceRow>(
-      `SELECT * FROM injury_clearances
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT x.*, p.full_name AS player_name FROM injury_clearances x
+       LEFT JOIN squad_players p
+           ON p.club_id = x.club_id AND p.id = x.player_id
+       WHERE x.club_id = $1 AND x.id = $2`,
       [clubId, clearanceId],
     );
     return result.rows[0] ?? null;
@@ -109,7 +115,9 @@ input.clubId,
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ClearanceRow>(
-        `SELECT x.* FROM injury_clearances x
+        `SELECT x.*, p.full_name AS player_name FROM injury_clearances x
+         LEFT JOIN squad_players p
+           ON p.club_id = x.club_id AND p.id = x.player_id
          WHERE ${where}
          ORDER BY x.created_at DESC, x.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

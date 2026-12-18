@@ -11,6 +11,8 @@ export interface SquadAvailabilityRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 export interface SquadAvailabilityListOptions {
@@ -41,6 +43,7 @@ export function toSquadAvailability(row: SquadAvailabilityRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id,
+    playerName: row.player_name ?? undefined,
     availabilityStatus: row.availability_status,
     sourceModule: row.source_module,
     effectiveFrom: isoDate(row.effective_from) ?? undefined,
@@ -92,8 +95,11 @@ export class SquadAvailabilityRepository {
     availabilityId: string,
   ): Promise<SquadAvailabilityRow | null> {
     const result = await this.db.query<SquadAvailabilityRow>(
-      `SELECT * FROM squad_availability
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT a.*, p.full_name AS player_name
+       FROM squad_availability a
+       LEFT JOIN squad_players p
+             ON p.club_id = a.club_id AND p.id = a.player_id
+       WHERE a.club_id = $1 AND a.id = $2`,
       [clubId, availabilityId],
     );
     return result.rows[0] ?? null;
@@ -211,7 +217,10 @@ export class SquadAvailabilityRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SquadAvailabilityRow>(
-        `SELECT a.* FROM squad_availability a
+        `SELECT a.*, p.full_name AS player_name
+         FROM squad_availability a
+         LEFT JOIN squad_players p
+               ON p.club_id = a.club_id AND p.id = a.player_id
          WHERE ${where}
          ORDER BY a.effective_from DESC NULLS LAST, a.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

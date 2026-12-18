@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedFixtureName } from "../utils/joined-names.utils.ts";
 
 export interface OppositionAnalysisRow {
   id: string;
@@ -9,6 +10,9 @@ export interface OppositionAnalysisRow {
   summary_ref: string | null;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  fixture_opponent?: string | null;
+  fixture_kickoff_at?: string | Date | null;
 }
 
 export interface OppositionAnalysisListOptions {
@@ -32,6 +36,7 @@ export function toOppositionAnalysis(row: OppositionAnalysisRow) {
     id: row.id,
     clubId: row.club_id,
     fixtureId: row.fixture_id ?? undefined,
+    fixtureName: joinedFixtureName(row),
     opponent: row.opponent,
     summaryRef: row.summary_ref ?? undefined,
     createdAt: iso(row.created_at),
@@ -77,8 +82,11 @@ export class OppositionAnalysisRepository {
     analysisId: string,
   ): Promise<OppositionAnalysisRow | null> {
     const result = await this.db.query<OppositionAnalysisRow>(
-      `SELECT * FROM tact_opposition_analyses
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT a.*, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+       FROM tact_opposition_analyses a
+       LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = a.club_id AND fx.id = a.fixture_id
+       WHERE a.club_id = $1 AND a.id = $2`,
       [clubId, analysisId],
     );
     return result.rows[0] ?? null;
@@ -109,7 +117,10 @@ export class OppositionAnalysisRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<OppositionAnalysisRow>(
-        `SELECT a.* FROM tact_opposition_analyses a
+        `SELECT a.*, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+         FROM tact_opposition_analyses a
+         LEFT JOIN fixt_fixtures fx
+               ON fx.club_id = a.club_id AND fx.id = a.fixture_id
          WHERE ${where}
          ORDER BY a.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

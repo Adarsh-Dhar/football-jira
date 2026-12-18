@@ -11,6 +11,7 @@ export interface MediaRequestsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  requester_name?: string | null;
 }
 
 export interface MediaRequestsListOptions {
@@ -36,6 +37,7 @@ export function toMediaRequests(row: MediaRequestsRow) {
     outlet: row.outlet ?? undefined,
     requestedBy: row.requested_by ?? undefined,
     dueAt: iso(row.due_at) ?? undefined,
+    requesterName: row.requester_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +82,11 @@ export class MediaRequestsRepository {
     media_requestsId: string,
   ): Promise<MediaRequestsRow | null> {
     const result = await this.db.query<MediaRequestsRow>(
-      `SELECT * FROM media_media_requests
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS requester_name
+       FROM media_media_requests r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.requested_by
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, media_requestsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class MediaRequestsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<MediaRequestsRow>(
-        `SELECT r.* FROM media_media_requests r
+        `SELECT r.*, s.full_name AS requester_name
+         FROM media_media_requests r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.requested_by
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

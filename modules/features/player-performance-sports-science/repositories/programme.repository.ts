@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface ProgrammeRow {
   id: string;
@@ -10,6 +11,8 @@ export interface ProgrammeRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name: string | null;
 }
 
 export interface ProgrammeListOptions {
@@ -38,6 +41,7 @@ export function toProgramme(row: ProgrammeRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id ?? undefined,
+    playerName: joinedPlayerName(row),
     title: row.title,
     startOn: isoDate(row.start_on) ?? undefined,
     status: row.status,
@@ -82,8 +86,11 @@ export class ProgrammeRepository {
     programmeId: string,
   ): Promise<ProgrammeRow | null> {
     const result = await this.db.query<ProgrammeRow>(
-      `SELECT * FROM perf_programmes
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT p.*, pp.full_name AS player_name
+       FROM perf_programmes p
+       LEFT JOIN squad_players pp
+             ON pp.club_id = p.club_id AND pp.id = p.player_id
+       WHERE p.club_id = $1 AND p.id = $2`,
       [clubId, programmeId],
     );
     return result.rows[0] ?? null;
@@ -113,7 +120,10 @@ export class ProgrammeRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ProgrammeRow>(
-        `SELECT p.* FROM perf_programmes p
+        `SELECT p.*, pp.full_name AS player_name
+         FROM perf_programmes p
+         LEFT JOIN squad_players pp
+               ON pp.club_id = p.club_id AND pp.id = p.player_id
          WHERE ${where}
          ORDER BY p.start_on DESC NULLS LAST, p.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

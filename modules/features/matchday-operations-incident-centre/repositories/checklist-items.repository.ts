@@ -12,6 +12,7 @@ export interface ChecklistItemsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  owner_name?: string | null;
 }
 
 export interface ChecklistItemsListOptions {
@@ -38,6 +39,7 @@ export function toChecklistItems(row: ChecklistItemsRow) {
     departmentId: row.department_id ?? undefined,
     ownerId: row.owner_id ?? undefined,
     dueAt: iso(row.due_at) ?? undefined,
+    ownerName: row.owner_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -84,8 +86,11 @@ export class ChecklistItemsRepository {
     checklist_itemsId: string,
   ): Promise<ChecklistItemsRow | null> {
     const result = await this.db.query<ChecklistItemsRow>(
-      `SELECT * FROM mday_checklist_items
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS owner_name
+       FROM mday_checklist_items r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.owner_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, checklist_itemsId],
     );
     return result.rows[0] ?? null;
@@ -108,7 +113,10 @@ export class ChecklistItemsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ChecklistItemsRow>(
-        `SELECT r.* FROM mday_checklist_items r
+        `SELECT r.*, s.full_name AS owner_name
+         FROM mday_checklist_items r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.owner_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

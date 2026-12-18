@@ -10,6 +10,7 @@ export interface OnboardingTasksRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  staff_name?: string | null;
 }
 
 export interface OnboardingTasksListOptions {
@@ -34,6 +35,7 @@ export function toOnboardingTasks(row: OnboardingTasksRow) {
     staffId: row.staff_id ?? undefined,
     title: row.title ?? undefined,
     dueOn: row.due_on ?? undefined,
+    staffName: row.staff_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -76,8 +78,11 @@ export class OnboardingTasksRepository {
     onboarding_tasksId: string,
   ): Promise<OnboardingTasksRow | null> {
     const result = await this.db.query<OnboardingTasksRow>(
-      `SELECT * FROM hr_onboarding_tasks
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS staff_name
+       FROM hr_onboarding_tasks r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.staff_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, onboarding_tasksId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +105,10 @@ export class OnboardingTasksRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<OnboardingTasksRow>(
-        `SELECT r.* FROM hr_onboarding_tasks r
+        `SELECT r.*, s.full_name AS staff_name
+         FROM hr_onboarding_tasks r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.staff_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

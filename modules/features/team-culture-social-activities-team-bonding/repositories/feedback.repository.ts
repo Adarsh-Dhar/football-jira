@@ -9,6 +9,7 @@ export interface FeedbackRow {
   comments: string | null;
   created_at: string | Date;
   updated_at: string | Date;
+  event_name?: string | null;
 }
 
 export interface FeedbackListOptions {
@@ -30,6 +31,7 @@ export function toFeedback(row: FeedbackRow) {
     id: row.id,
     clubId: row.club_id,
     eventId: row.event_id ?? undefined,
+    eventName: row.event_name ?? undefined,
     rating: row.rating == null ? undefined : Number(row.rating),
     comments: row.comments ?? undefined,
     createdAt: iso(row.created_at),
@@ -73,8 +75,11 @@ export class FeedbackRepository {
     feedbackId: string,
   ): Promise<FeedbackRow | null> {
     const result = await this.db.query<FeedbackRow>(
-      `SELECT * FROM culture_feedback
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, e.title AS event_name
+       FROM culture_feedback r
+       LEFT JOIN culture_events e
+             ON e.club_id = r.club_id AND e.id = r.event_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, feedbackId],
     );
     return result.rows[0] ?? null;
@@ -94,7 +99,10 @@ export class FeedbackRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<FeedbackRow>(
-        `SELECT r.* FROM culture_feedback r
+        `SELECT r.*, e.title AS event_name
+         FROM culture_feedback r
+         LEFT JOIN culture_events e
+               ON e.club_id = r.club_id AND e.id = r.event_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

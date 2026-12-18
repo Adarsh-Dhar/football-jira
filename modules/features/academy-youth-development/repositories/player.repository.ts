@@ -127,6 +127,7 @@ export function toPlayer(row: PlayerRow) {
     clubId: row.club_id,
     firstName: row.first_name,
     lastName: row.last_name,
+    fullName: `${row.first_name} ${row.last_name}`,
     dateOfBirth: isoDate(row.date_of_birth),
     gender: row.gender ?? undefined,
     status: row.status,

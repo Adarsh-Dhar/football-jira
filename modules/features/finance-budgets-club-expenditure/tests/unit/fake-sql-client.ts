@@ -356,6 +356,19 @@ export class FakeSqlClient implements SqlClient {
   // ------------------------------------------------------------ select --
 
   private select(sql: string, params: unknown[]) {
+    // Generic LEFT JOIN strip for name-enrichment selects
+    // (budget_name, requester_name, supplier_name): the fake has
+    // no joined tables, so drop join clauses and extra select
+    // columns. WHERE clauses only reference the base-table alias.
+    if (/SELECT \w+\.\*,/.test(sql) && sql.includes(" LEFT JOIN ")) {
+      sql = sql
+        .replace(/SELECT (\w+)\.\*,[\s\S]*?\bFROM\b/, "SELECT $1.* FROM")
+        .replace(
+          /\s+LEFT JOIN\s+\w+\s+\w+\s+ON\s+[\w.=\s]+?(?=\s+LEFT JOIN|\s+WHERE)/g,
+          "",
+        );
+    }
+
     // Row-locking reads (SELECT ... FOR UPDATE) behave identically
     // to plain reads for the in-memory fake.
     sql = sql.replace(/\s+FOR UPDATE$/i, "");
@@ -507,6 +520,17 @@ export class FakeSqlClient implements SqlClient {
       );
       const total = rows.reduce((sum, r) => sum + Number(r.amount ?? 0), 0);
       return this.ok([{ total: String(total) }]);
+    }
+
+    // Aliased single-row selects produced by the JOIN strip:
+    // SELECT r.* FROM fin_<t> r WHERE r.club_id = $1 AND r.id = $2
+    const aliasSimple = sql.match(
+      /^SELECT \w+\.\* FROM (\w+) \w+ WHERE (.+)$/,
+    );
+    if (aliasSimple) {
+      const table = aliasSimple[1] as TableName;
+      const rows = this.filterRows(table, aliasSimple[2]!, params);
+      return this.ok(this.applyOrder(sql, rows).map((r) => ({ ...r })));
     }
 
     // Simple equality lookups

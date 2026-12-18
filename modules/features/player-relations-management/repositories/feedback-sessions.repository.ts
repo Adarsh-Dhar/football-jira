@@ -10,6 +10,8 @@ export interface FeedbackSessionsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
 }
 
 export interface FeedbackSessionsListOptions {
@@ -32,6 +34,7 @@ export function toFeedbackSessions(row: FeedbackSessionsRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id ?? undefined,
+    playerName: row.player_name ?? undefined,
     heldOn: row.held_on ?? undefined,
     summaryRef: row.summary_ref ?? undefined,
     status: row.status,
@@ -76,8 +79,11 @@ export class FeedbackSessionsRepository {
     feedback_sessionsId: string,
   ): Promise<FeedbackSessionsRow | null> {
     const result = await this.db.query<FeedbackSessionsRow>(
-      `SELECT * FROM rel_feedback_sessions
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM rel_feedback_sessions r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, feedback_sessionsId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +106,10 @@ export class FeedbackSessionsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<FeedbackSessionsRow>(
-        `SELECT r.* FROM rel_feedback_sessions r
+        `SELECT r.*, p.full_name AS player_name
+         FROM rel_feedback_sessions r
+         LEFT JOIN squad_players p
+               ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

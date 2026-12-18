@@ -31,7 +31,7 @@ resources:
     path: src/frontend/custom-ui
 remotes:
   - key: matchday-api
-    baseUrl: https://354d-103-196-217-3.ngrok-free.app
+    baseUrl: https://92f7-210-212-2-133.ngrok-free.app
     operations:
       - compute
       - storage

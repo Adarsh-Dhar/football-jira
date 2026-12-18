@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedInjuryName, joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface ReturnToTrainingRow {
   id: string;
@@ -10,6 +11,9 @@ export interface ReturnToTrainingRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
+  injury_occurred_on?: string | Date | null;
 }
 
 function iso(value: string | Date | null | undefined): string | null {
@@ -34,6 +38,8 @@ export function toReturnToTraining(row: ReturnToTrainingRow) {
     stage: row.stage,
     plannedOn: isoDate(row.planned_on),
     status: row.status,
+    playerName: joinedPlayerName(row),
+    injuryName: joinedInjuryName(row),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -82,8 +88,12 @@ input.clubId,
     returnToTrainingId: string,
   ): Promise<ReturnToTrainingRow | null> {
     const result = await this.db.query<ReturnToTrainingRow>(
-      `SELECT * FROM injury_return_to_training
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT x.*, p.full_name AS player_name, ij.occurred_on AS injury_occurred_on FROM injury_return_to_training x
+       LEFT JOIN injury_injuries ij
+           ON ij.club_id = x.club_id AND ij.id = x.injury_id
+         LEFT JOIN squad_players p
+           ON p.club_id = ij.club_id AND p.id = ij.player_id
+       WHERE x.club_id = $1 AND x.id = $2`,
       [clubId, returnToTrainingId],
     );
     return result.rows[0] ?? null;
@@ -109,7 +119,11 @@ input.clubId,
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ReturnToTrainingRow>(
-        `SELECT x.* FROM injury_return_to_training x
+        `SELECT x.*, p.full_name AS player_name, ij.occurred_on AS injury_occurred_on FROM injury_return_to_training x
+         LEFT JOIN injury_injuries ij
+           ON ij.club_id = x.club_id AND ij.id = x.injury_id
+         LEFT JOIN squad_players p
+           ON p.club_id = ij.club_id AND p.id = ij.player_id
          WHERE ${where}
          ORDER BY x.planned_on DESC, x.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

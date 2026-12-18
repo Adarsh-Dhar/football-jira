@@ -9,6 +9,7 @@ export interface StockLevelsRow {
   quantity: number;
   created_at: string | Date;
   updated_at: string | Date;
+  item_name?: string | null;
 }
 
 export interface StockLevelsListOptions {
@@ -32,6 +33,7 @@ export function toStockLevels(row: StockLevelsRow) {
     itemId: row.item_id ?? undefined,
     location: row.location ?? undefined,
     quantity: row.quantity == null ? undefined : Number(row.quantity),
+    itemName: row.item_name ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -73,8 +75,11 @@ export class StockLevelsRepository {
     stock_levelsId: string,
   ): Promise<StockLevelsRow | null> {
     const result = await this.db.query<StockLevelsRow>(
-      `SELECT * FROM kit_stock_levels
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, i.name AS item_name
+       FROM kit_stock_levels r
+       LEFT JOIN kit_items i
+             ON i.club_id = r.club_id AND i.id = r.item_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, stock_levelsId],
     );
     return result.rows[0] ?? null;
@@ -94,7 +99,10 @@ export class StockLevelsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<StockLevelsRow>(
-        `SELECT r.* FROM kit_stock_levels r
+        `SELECT r.*, i.name AS item_name
+         FROM kit_stock_levels r
+       LEFT JOIN kit_items i
+                      ON i.club_id = r.club_id AND i.id = r.item_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

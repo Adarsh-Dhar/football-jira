@@ -11,6 +11,7 @@ export interface ActionItemsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  assignee_name?: string | null;
 }
 
 export interface ActionItemsListOptions {
@@ -36,6 +37,7 @@ export function toActionItems(row: ActionItemsRow) {
     meetingId: row.meeting_id ?? undefined,
     ownerId: row.owner_id ?? undefined,
     dueOn: row.due_on ?? undefined,
+    assigneeName: row.assignee_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +82,11 @@ export class ActionItemsRepository {
     action_itemsId: string,
   ): Promise<ActionItemsRow | null> {
     const result = await this.db.query<ActionItemsRow>(
-      `SELECT * FROM comms_action_items
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS assignee_name
+       FROM comms_action_items r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.owner_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, action_itemsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class ActionItemsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ActionItemsRow>(
-        `SELECT r.* FROM comms_action_items r
+        `SELECT r.*, s.full_name AS assignee_name
+         FROM comms_action_items r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.owner_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

@@ -44,6 +44,16 @@ export default function MedicalWorkspace({ roles = [] }) {
     [players.items],
   );
 
+  // Injury records only carry playerId; resolve the display name
+  // from the squad list already loaded for the register form.
+  const playerNames = useMemo(
+    () => new Map(players.items.map((p) => [p.id, p.fullName])),
+    [players.items],
+  );
+
+  const playerDisplayName = (injury) =>
+    injury?.playerName || playerNames.get(injury?.playerId) || "Unknown player";
+
   const visible = useMemo(() => {
     const rows = injuries.items;
     if (statusFilter === "all") return rows;
@@ -191,7 +201,7 @@ export default function MedicalWorkspace({ roles = [] }) {
                   <Stack space="space.050">
                     <Inline spread="space-between" alignBlock="center">
                       <Text weight="semibold">
-                        {safeText(injury.playerName || "Unknown player", 60)}
+                        {safeText(playerDisplayName(injury), 60)}
                       </Text>
                       <StatusBadge status={injury.status} />
                     </Inline>
@@ -210,7 +220,10 @@ export default function MedicalWorkspace({ roles = [] }) {
       {selected ? (
         <InjuryCaseDetail
           key={selected.id}
-          injury={selected}
+          injury={{
+            ...selected,
+            playerName: selected.playerName || playerNames.get(selected.playerId),
+          }}
           roles={roles}
           onChanged={() => void injuries.reload()}
         />

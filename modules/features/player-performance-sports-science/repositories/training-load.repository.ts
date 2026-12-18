@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface TrainingLoadRow {
   id: string;
@@ -11,6 +12,8 @@ export interface TrainingLoadRow {
   source_ref: string | null;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name: string | null;
 }
 
 export interface TrainingLoadListOptions {
@@ -50,6 +53,7 @@ export function toTrainingLoad(row: TrainingLoadRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id,
+    playerName: joinedPlayerName(row),
     loadDate: isoDate(row.load_date),
     loadValue: toNumber(row.load_value) ?? undefined,
     loadUnit: row.load_unit ?? undefined,
@@ -99,8 +103,11 @@ export class TrainingLoadRepository {
     trainingLoadId: string,
   ): Promise<TrainingLoadRow | null> {
     const result = await this.db.query<TrainingLoadRow>(
-      `SELECT * FROM perf_training_loads
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT t.*, p.full_name AS player_name
+       FROM perf_training_loads t
+       LEFT JOIN squad_players p
+             ON p.club_id = t.club_id AND p.id = t.player_id
+       WHERE t.club_id = $1 AND t.id = $2`,
       [clubId, trainingLoadId],
     );
     return result.rows[0] ?? null;
@@ -133,7 +140,10 @@ export class TrainingLoadRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<TrainingLoadRow>(
-        `SELECT t.* FROM perf_training_loads t
+        `SELECT t.*, p.full_name AS player_name
+         FROM perf_training_loads t
+         LEFT JOIN squad_players p
+               ON p.club_id = t.club_id AND p.id = t.player_id
          WHERE ${where}
          ORDER BY t.load_date DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

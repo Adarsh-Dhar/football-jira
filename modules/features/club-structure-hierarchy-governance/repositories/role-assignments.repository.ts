@@ -11,6 +11,8 @@ export interface RoleAssignmentsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  staff_name?: string | null;
+  role_name?: string | null;
 }
 
 export interface RoleAssignmentsListOptions {
@@ -36,6 +38,8 @@ export function toRoleAssignments(row: RoleAssignmentsRow) {
     personId: row.person_id ?? undefined,
     startsOn: row.starts_on ?? undefined,
     endsOn: row.ends_on ?? undefined,
+    staffName: row.staff_name ?? undefined,
+    roleName: row.role_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +84,13 @@ export class RoleAssignmentsRepository {
     role_assignmentsId: string,
   ): Promise<RoleAssignmentsRow | null> {
     const result = await this.db.query<RoleAssignmentsRow>(
-      `SELECT * FROM gov_role_assignments
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, s.full_name AS staff_name, ro.title AS role_name
+       FROM gov_role_assignments r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.person_id
+       LEFT JOIN gov_roles ro
+             ON ro.club_id = r.club_id AND ro.id = r.role_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, role_assignmentsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +113,12 @@ export class RoleAssignmentsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<RoleAssignmentsRow>(
-        `SELECT r.* FROM gov_role_assignments r
+        `SELECT r.*, s.full_name AS staff_name, ro.title AS role_name
+         FROM gov_role_assignments r
+       LEFT JOIN hr_staff s
+                      ON s.club_id = r.club_id AND s.id = r.person_id
+                LEFT JOIN gov_roles ro
+                      ON ro.club_id = r.club_id AND ro.id = r.role_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

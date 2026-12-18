@@ -16,6 +16,7 @@ export interface WorkflowRunsRow {
   result?: unknown;
   created_at: string | Date;
   updated_at: string | Date;
+  rule_name?: string | null;
 }
 
 export interface WorkflowRunsListOptions {
@@ -47,6 +48,7 @@ export function toWorkflowRuns(row: WorkflowRunsRow) {
     attempts: row.attempts ?? undefined,
     lastError: row.last_error ?? undefined,
     result: row.result ?? undefined,
+    ruleName: row.rule_name ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -95,8 +97,11 @@ export class WorkflowRunsRepository {
     workflow_runsId: string,
   ): Promise<WorkflowRunsRow | null> {
     const result = await this.db.query<WorkflowRunsRow>(
-      `SELECT * FROM autom_workflow_runs
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, ru.title AS rule_name
+       FROM autom_workflow_runs r
+       LEFT JOIN autom_automation_rules ru
+             ON ru.club_id = r.club_id AND ru.id = r.rule_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, workflow_runsId],
     );
     return result.rows[0] ?? null;
@@ -119,7 +124,10 @@ export class WorkflowRunsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<WorkflowRunsRow>(
-        `SELECT r.* FROM autom_workflow_runs r
+        `SELECT r.*, ru.title AS rule_name
+         FROM autom_workflow_runs r
+       LEFT JOIN autom_automation_rules ru
+                      ON ru.club_id = r.club_id AND ru.id = r.rule_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

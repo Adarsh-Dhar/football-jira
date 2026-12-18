@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface ReviewMeetingRow {
   id: string;
@@ -10,6 +11,8 @@ export interface ReviewMeetingRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name: string | null;
 }
 
 export interface ReviewMeetingListOptions {
@@ -38,6 +41,7 @@ export function toReviewMeeting(row: ReviewMeetingRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id ?? undefined,
+    playerName: joinedPlayerName(row),
     meetingOn: isoDate(row.meeting_on),
     summary: row.summary ?? undefined,
     status: row.status,
@@ -82,8 +86,11 @@ export class ReviewMeetingRepository {
     meetingId: string,
   ): Promise<ReviewMeetingRow | null> {
     const result = await this.db.query<ReviewMeetingRow>(
-      `SELECT * FROM perf_review_meetings
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT m.*, p.full_name AS player_name
+       FROM perf_review_meetings m
+       LEFT JOIN squad_players p
+             ON p.club_id = m.club_id AND p.id = m.player_id
+       WHERE m.club_id = $1 AND m.id = $2`,
       [clubId, meetingId],
     );
     return result.rows[0] ?? null;
@@ -113,7 +120,10 @@ export class ReviewMeetingRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ReviewMeetingRow>(
-        `SELECT m.* FROM perf_review_meetings m
+        `SELECT m.*, p.full_name AS player_name
+         FROM perf_review_meetings m
+         LEFT JOIN squad_players p
+               ON p.club_id = m.club_id AND p.id = m.player_id
          WHERE ${where}
          ORDER BY m.meeting_on DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

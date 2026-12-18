@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedMatchweekName } from "../utils/joined-names.utils.ts";
 
 export interface MatchweekTaskRow {
   id: string;
@@ -11,6 +12,8 @@ export interface MatchweekTaskRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  matchweek_label?: string | null;
 }
 
 export interface MatchweekTaskListOptions {
@@ -35,6 +38,7 @@ export function toMatchweekTask(row: MatchweekTaskRow) {
     id: row.id,
     clubId: row.club_id,
     matchweekId: row.matchweek_id,
+    matchweekName: joinedMatchweekName(row),
     title: row.title,
     departmentId: row.department_id ?? undefined,
     dueAt: iso(row.due_at) ?? undefined,
@@ -82,8 +86,11 @@ export class MatchweekTaskRepository {
     taskId: string,
   ): Promise<MatchweekTaskRow | null> {
     const result = await this.db.query<MatchweekTaskRow>(
-      `SELECT * FROM fixt_matchweek_tasks
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT t.*, mw.label AS matchweek_label
+       FROM fixt_matchweek_tasks t
+       LEFT JOIN fixt_matchweeks mw
+             ON mw.club_id = t.club_id AND mw.id = t.matchweek_id
+       WHERE t.club_id = $1 AND t.id = $2`,
       [clubId, taskId],
     );
     return result.rows[0] ?? null;
@@ -116,7 +123,10 @@ export class MatchweekTaskRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<MatchweekTaskRow>(
-        `SELECT t.* FROM fixt_matchweek_tasks t
+        `SELECT t.*, mw.label AS matchweek_label
+         FROM fixt_matchweek_tasks t
+         LEFT JOIN fixt_matchweeks mw
+               ON mw.club_id = t.club_id AND mw.id = t.matchweek_id
          WHERE ${where}
          ORDER BY t.due_at NULLS LAST, t.created_at
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

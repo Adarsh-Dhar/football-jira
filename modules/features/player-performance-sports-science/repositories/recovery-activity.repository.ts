@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface RecoveryActivityRow {
   id: string;
@@ -10,6 +11,8 @@ export interface RecoveryActivityRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name: string | null;
 }
 
 export interface RecoveryActivityListOptions {
@@ -33,6 +36,7 @@ export function toRecoveryActivity(row: RecoveryActivityRow) {
     id: row.id,
     clubId: row.club_id,
     playerId: row.player_id,
+    playerName: joinedPlayerName(row),
     activity: row.activity,
     scheduledAt: iso(row.scheduled_at) ?? undefined,
     status: row.status,
@@ -77,8 +81,11 @@ export class RecoveryActivityRepository {
     activityId: string,
   ): Promise<RecoveryActivityRow | null> {
     const result = await this.db.query<RecoveryActivityRow>(
-      `SELECT * FROM perf_recovery_activities
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name
+       FROM perf_recovery_activities r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, activityId],
     );
     return result.rows[0] ?? null;
@@ -108,7 +115,10 @@ export class RecoveryActivityRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<RecoveryActivityRow>(
-        `SELECT r.* FROM perf_recovery_activities r
+        `SELECT r.*, p.full_name AS player_name
+         FROM perf_recovery_activities r
+         LEFT JOIN squad_players p
+               ON p.club_id = r.club_id AND p.id = r.player_id
          WHERE ${where}
          ORDER BY r.scheduled_at ASC NULLS LAST, r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

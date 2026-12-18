@@ -10,6 +10,8 @@ export interface MemberRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  staff_name?: string | null;
+  department_name?: string | null;
 }
 
 export interface MemberListOptions {
@@ -36,6 +38,8 @@ export function toMember(row: MemberRow) {
     departmentId: row.department_id,
     personId: row.person_id,
     roleTitle: row.role_title ?? undefined,
+    staffName: row.staff_name ?? undefined,
+    departmentName: row.department_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -127,7 +131,12 @@ export class MemberRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<MemberRow>(
-        `SELECT m.* FROM dept_members m
+        `SELECT m.*, s.full_name AS staff_name, d.name AS department_name
+         FROM dept_members m
+         LEFT JOIN hr_staff s
+               ON s.club_id = m.club_id AND s.id = m.person_id
+         LEFT JOIN dept_departments d
+               ON d.club_id = m.club_id AND d.id = m.department_id
          WHERE ${where}
          ORDER BY m.created_at DESC, m.id
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

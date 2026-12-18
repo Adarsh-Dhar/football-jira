@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedSessionName } from "../utils/joined-names.utils.ts";
 
 export interface SessionPlanRow {
   id: string;
@@ -10,6 +11,8 @@ export interface SessionPlanRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  session_name?: string | null;
 }
 
 export interface SessionPlanListOptions {
@@ -33,6 +36,7 @@ export function toSessionPlan(row: SessionPlanRow) {
     id: row.id,
     clubId: row.club_id,
     sessionId: row.session_id,
+    sessionName: joinedSessionName(row),
     objectives: row.objectives ?? undefined,
     drills: row.drills ?? undefined,
     status: row.status,
@@ -77,8 +81,11 @@ export class SessionPlanRepository {
     planId: string,
   ): Promise<SessionPlanRow | null> {
     const result = await this.db.query<SessionPlanRow>(
-      `SELECT * FROM coach_session_plans
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT p.*, s.title AS session_name
+       FROM coach_session_plans p
+       LEFT JOIN coach_sessions s
+             ON s.club_id = p.club_id AND s.id = p.session_id
+       WHERE p.club_id = $1 AND p.id = $2`,
       [clubId, planId],
     );
     return result.rows[0] ?? null;
@@ -122,7 +129,10 @@ export class SessionPlanRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<SessionPlanRow>(
-        `SELECT p.* FROM coach_session_plans p
+        `SELECT p.*, s.title AS session_name
+         FROM coach_session_plans p
+         LEFT JOIN coach_sessions s
+               ON s.club_id = p.club_id AND s.id = p.session_id
          WHERE ${where}
          ORDER BY p.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

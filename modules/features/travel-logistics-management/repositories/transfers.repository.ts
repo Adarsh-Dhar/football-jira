@@ -11,6 +11,7 @@ export interface TransfersRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  trip_name?: string | null;
 }
 
 export interface TransfersListOptions {
@@ -36,6 +37,7 @@ export function toTransfers(row: TransfersRow) {
     pickupAt: iso(row.pickup_at) ?? undefined,
     pickupLocation: row.pickup_location ?? undefined,
     vehicleRef: row.vehicle_ref ?? undefined,
+    tripName: row.trip_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +82,11 @@ export class TransfersRepository {
     transfersId: string,
   ): Promise<TransfersRow | null> {
     const result = await this.db.query<TransfersRow>(
-      `SELECT * FROM logi_transfers
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, t.title AS trip_name
+       FROM logi_transfers r
+       LEFT JOIN logi_trips t
+             ON t.club_id = r.club_id AND t.id = r.trip_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, transfersId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class TransfersRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<TransfersRow>(
-        `SELECT r.* FROM logi_transfers r
+        `SELECT r.*, t.title AS trip_name
+         FROM logi_transfers r
+       LEFT JOIN logi_trips t
+                      ON t.club_id = r.club_id AND t.id = r.trip_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

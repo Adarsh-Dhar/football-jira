@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName, joinedFixtureName } from "../utils/joined-names.utils.ts";
 
 export interface MatchSummaryRow {
   id: string;
@@ -9,6 +10,10 @@ export interface MatchSummaryRow {
   summary_ref: string | null;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name: string | null;
+  fixture_opponent: string | null;
+  fixture_kickoff_at: string | Date | null;
 }
 
 export interface MatchSummaryListOptions {
@@ -32,7 +37,9 @@ export function toMatchSummary(row: MatchSummaryRow) {
     id: row.id,
     clubId: row.club_id,
     fixtureId: row.fixture_id,
+    fixtureName: joinedFixtureName(row),
     playerId: row.player_id,
+    playerName: joinedPlayerName(row),
     summaryRef: row.summary_ref ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -75,8 +82,13 @@ export class MatchSummaryRepository {
     summaryId: string,
   ): Promise<MatchSummaryRow | null> {
     const result = await this.db.query<MatchSummaryRow>(
-      `SELECT * FROM perf_match_summaries
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT s.*, p.full_name AS player_name, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+       FROM perf_match_summaries s
+       LEFT JOIN squad_players p
+             ON p.club_id = s.club_id AND p.id = s.player_id
+       LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = s.club_id AND fx.id = s.fixture_id
+       WHERE s.club_id = $1 AND s.id = $2`,
       [clubId, summaryId],
     );
     return result.rows[0] ?? null;
@@ -106,7 +118,12 @@ export class MatchSummaryRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<MatchSummaryRow>(
-        `SELECT s.* FROM perf_match_summaries s
+        `SELECT s.*, p.full_name AS player_name, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+         FROM perf_match_summaries s
+         LEFT JOIN squad_players p
+               ON p.club_id = s.club_id AND p.id = s.player_id
+         LEFT JOIN fixt_fixtures fx
+               ON fx.club_id = s.club_id AND fx.id = s.fixture_id
          WHERE ${where}
          ORDER BY s.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

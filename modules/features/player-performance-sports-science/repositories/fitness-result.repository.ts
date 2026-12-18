@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName, joinedTestName } from "../utils/joined-names.utils.ts";
 
 export interface FitnessResultRow {
   id: string;
@@ -9,6 +10,9 @@ export interface FitnessResultRow {
   result_value: string | number | null;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name: string | null;
+  test_name: string | null;
 }
 
 export interface FitnessResultListOptions {
@@ -42,7 +46,9 @@ export function toFitnessResult(row: FitnessResultRow) {
     id: row.id,
     clubId: row.club_id,
     testId: row.test_id,
+    testName: joinedTestName(row),
     playerId: row.player_id,
+    playerName: joinedPlayerName(row),
     resultValue: toNumber(row.result_value) ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -85,8 +91,13 @@ export class FitnessResultRepository {
     resultId: string,
   ): Promise<FitnessResultRow | null> {
     const result = await this.db.query<FitnessResultRow>(
-      `SELECT * FROM perf_fitness_results
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name, ft.test_name AS test_name
+       FROM perf_fitness_results r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+       LEFT JOIN perf_fitness_tests ft
+             ON ft.club_id = r.club_id AND ft.id = r.test_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, resultId],
     );
     return result.rows[0] ?? null;
@@ -116,7 +127,12 @@ export class FitnessResultRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<FitnessResultRow>(
-        `SELECT r.* FROM perf_fitness_results r
+        `SELECT r.*, p.full_name AS player_name, ft.test_name AS test_name
+         FROM perf_fitness_results r
+         LEFT JOIN squad_players p
+               ON p.club_id = r.club_id AND p.id = r.player_id
+         LEFT JOIN perf_fitness_tests ft
+               ON ft.club_id = r.club_id AND ft.id = r.test_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

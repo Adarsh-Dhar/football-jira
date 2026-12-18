@@ -10,6 +10,8 @@ export interface MedicalRequestsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  target_name?: string | null;
+  player_name?: string | null;
 }
 
 export interface MedicalRequestsListOptions {
@@ -34,6 +36,8 @@ export function toMedicalRequests(row: MedicalRequestsRow) {
     title: row.title ?? undefined,
     targetId: row.target_id ?? undefined,
     scheduledAt: iso(row.scheduled_at) ?? undefined,
+    targetName: row.target_name ?? undefined,
+    playerName: row.player_name ?? row.target_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -76,8 +80,13 @@ export class MedicalRequestsRepository {
     medical_requestsId: string,
   ): Promise<MedicalRequestsRow | null> {
     const result = await this.db.query<MedicalRequestsRow>(
-      `SELECT * FROM recruit_medical_requests
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, t.title AS target_name, p.full_name AS player_name
+       FROM recruit_medical_requests r
+       LEFT JOIN recruit_targets t
+             ON t.club_id = r.club_id AND t.id = r.target_id
+       LEFT JOIN squad_players p
+             ON p.club_id = t.club_id AND p.id = t.squad_player_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, medical_requestsId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +109,12 @@ export class MedicalRequestsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<MedicalRequestsRow>(
-        `SELECT r.* FROM recruit_medical_requests r
+        `SELECT r.*, t.title AS target_name, p.full_name AS player_name
+         FROM recruit_medical_requests r
+         LEFT JOIN recruit_targets t
+               ON t.club_id = r.club_id AND t.id = r.target_id
+         LEFT JOIN squad_players p
+               ON p.club_id = t.club_id AND p.id = t.squad_player_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

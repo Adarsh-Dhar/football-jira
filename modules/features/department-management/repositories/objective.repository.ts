@@ -10,7 +10,9 @@ export interface ObjectiveRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  department_name?: string | null;
 }
+
 
 export interface ObjectiveListOptions {
   departmentId?: string;
@@ -41,6 +43,7 @@ export function toObjective(row: ObjectiveRow) {
     departmentId: row.department_id,
     title: row.title,
     dueOn: isoDate(row.due_on) ?? undefined,
+    departmentName: row.department_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -120,7 +123,10 @@ export class ObjectiveRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ObjectiveRow>(
-        `SELECT o.* FROM dept_objectives o
+        `SELECT o.*, d.name AS department_name
+         FROM dept_objectives o
+         LEFT JOIN dept_departments d
+               ON d.club_id = o.club_id AND d.id = o.department_id
          WHERE ${where}
          ORDER BY o.due_on NULLS LAST, o.created_at DESC, o.id
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

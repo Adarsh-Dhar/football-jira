@@ -1,6 +1,7 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
 import { summarizeEligibilitySnapshot } from "../../../shared/eligibility/matchday-eligibility.ts";
+import { joinedFixtureName, joinedPlayerName } from "../utils/joined-names.utils.ts";
 
 export interface MatchdaySquadRow {
   id: string;
@@ -23,6 +24,10 @@ export interface MatchdaySquadRow {
   eligibility_snapshot: unknown;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
+  fixture_opponent?: string | null;
+  fixture_kickoff_at?: string | Date | null;
 }
 
 export interface MatchdaySquadListOptions {
@@ -68,7 +73,9 @@ export function toMatchdaySquad(row: MatchdaySquadRow) {
     id: row.id,
     clubId: row.club_id,
     fixtureId: row.fixture_id,
+    fixtureName: joinedFixtureName(row),
     playerId: row.player_id,
+    playerName: joinedPlayerName(row),
     role: row.role ?? undefined,
     status: row.status,
     classification: matchdaySquadClassification(row),
@@ -125,8 +132,13 @@ export class MatchdaySquadRepository {
     selectionId: string,
   ): Promise<MatchdaySquadRow | null> {
     const result = await this.db.query<MatchdaySquadRow>(
-      `SELECT * FROM fixt_matchday_squads
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT s.*, p.full_name AS player_name, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+       FROM fixt_matchday_squads s
+       LEFT JOIN squad_players p
+             ON p.club_id = s.club_id AND p.id = s.player_id
+       LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = s.club_id AND fx.id = s.fixture_id
+       WHERE s.club_id = $1 AND s.id = $2`,
       [clubId, selectionId],
     );
     return result.rows[0] ?? null;
@@ -176,7 +188,12 @@ export class MatchdaySquadRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<MatchdaySquadRow>(
-        `SELECT s.* FROM fixt_matchday_squads s
+        `SELECT s.*, p.full_name AS player_name, fx.opponent AS fixture_opponent, fx.kickoff_at AS fixture_kickoff_at
+         FROM fixt_matchday_squads s
+         LEFT JOIN squad_players p
+               ON p.club_id = s.club_id AND p.id = s.player_id
+         LEFT JOIN fixt_fixtures fx
+               ON fx.club_id = s.club_id AND fx.id = s.fixture_id
          WHERE ${where}
          ORDER BY s.created_at
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

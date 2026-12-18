@@ -1,5 +1,6 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { databaseError } from "../errors/index.ts";
+import { joinedPlayerName, joinedCompetitionName } from "../utils/joined-names.utils.ts";
 
 export interface EligibilityChecksRow {
   id: string;
@@ -10,6 +11,9 @@ export interface EligibilityChecksRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  // Populated only by queries that join related tables.
+  player_name?: string | null;
+  competition_name?: string | null;
 }
 
 export interface EligibilityChecksListOptions {
@@ -35,6 +39,9 @@ export function toEligibilityChecks(row: EligibilityChecksRow) {
     playerId: row.player_id ?? undefined,
     result: row.result ?? undefined,
     status: row.status,
+    playerName: joinedPlayerName(row),
+    competitionName: joinedCompetitionName(row),
+    eligible: row.result === "eligible",
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -76,8 +83,14 @@ export class EligibilityChecksRepository {
     eligibility_checksId: string,
   ): Promise<EligibilityChecksRow | null> {
     const result = await this.db.query<EligibilityChecksRow>(
-      `SELECT * FROM comp_eligibility_checks
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, p.full_name AS player_name, cp.name AS competition_name FROM comp_eligibility_checks r
+       LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+           LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = r.club_id AND fx.id = r.fixture_id
+           LEFT JOIN fixt_competitions cp
+             ON cp.club_id = fx.club_id AND cp.id = fx.competition_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, eligibility_checksId],
     );
     return result.rows[0] ?? null;
@@ -100,7 +113,13 @@ export class EligibilityChecksRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<EligibilityChecksRow>(
-        `SELECT r.* FROM comp_eligibility_checks r
+        `SELECT r.*, p.full_name AS player_name, cp.name AS competition_name FROM comp_eligibility_checks r
+         LEFT JOIN squad_players p
+             ON p.club_id = r.club_id AND p.id = r.player_id
+           LEFT JOIN fixt_fixtures fx
+             ON fx.club_id = r.club_id AND fx.id = r.fixture_id
+           LEFT JOIN fixt_competitions cp
+             ON cp.club_id = fx.club_id AND cp.id = fx.competition_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

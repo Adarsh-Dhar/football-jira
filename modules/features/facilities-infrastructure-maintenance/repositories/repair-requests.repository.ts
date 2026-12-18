@@ -11,6 +11,7 @@ export interface RepairRequestsRow {
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
+  facility_name?: string | null;
 }
 
 export interface RepairRequestsListOptions {
@@ -36,6 +37,7 @@ export function toRepairRequests(row: RepairRequestsRow) {
     title: row.title ?? undefined,
     description: row.description ?? undefined,
     priority: row.priority ?? undefined,
+    facilityName: row.facility_name ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -80,8 +82,11 @@ export class RepairRequestsRepository {
     repair_requestsId: string,
   ): Promise<RepairRequestsRow | null> {
     const result = await this.db.query<RepairRequestsRow>(
-      `SELECT * FROM fac_repair_requests
-       WHERE club_id = $1 AND id = $2`,
+      `SELECT r.*, fc.name AS facility_name
+       FROM fac_repair_requests r
+       LEFT JOIN fac_facilities fc
+             ON fc.club_id = r.club_id AND fc.id = r.facility_id
+       WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, repair_requestsId],
     );
     return result.rows[0] ?? null;
@@ -104,7 +109,10 @@ export class RepairRequestsRepository {
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<RepairRequestsRow>(
-        `SELECT r.* FROM fac_repair_requests r
+        `SELECT r.*, fc.name AS facility_name
+         FROM fac_repair_requests r
+       LEFT JOIN fac_facilities fc
+                      ON fc.club_id = r.club_id AND fc.id = r.facility_id
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
