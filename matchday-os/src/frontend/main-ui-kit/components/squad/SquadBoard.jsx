@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Box, Button, Inline, Pressable, Select, Stack, Text, Textfield } from "@forge/react";
+import { Box, Button, Inline, Pressable, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
@@ -176,6 +176,22 @@ export default function SquadBoard({ onOpenPlayer }) {
     });
   }, [players.items, search, availabilityFilter, availabilityByPlayer]);
 
+  // Team-level availability alerts: the squad's injury/restriction
+  // queue lives here now that Medical is no longer a sibling view.
+  // Names are truncated; click through to Player 360 for detail.
+  const alerts = useMemo(() => {
+    const unavailable = [];
+    const restricted = [];
+    let unchecked = 0;
+    for (const p of players.items) {
+      const status = availabilityByPlayer.get(p.id)?.status || "unknown";
+      if (status === "unavailable") unavailable.push(p);
+      else if (status === "restricted") restricted.push(p);
+      else if (status === "unknown") unchecked += 1;
+    }
+    return { unavailable, restricted, unchecked };
+  }, [players.items, availabilityByPlayer]);
+
   const groups = useMemo(() => {
     const byGroup = new Map();
     for (const p of filtered) {
@@ -252,6 +268,17 @@ export default function SquadBoard({ onOpenPlayer }) {
           />
         </Inline>
         <LoadingOrError loading={players.loading} error={players.error} />
+        {alerts.unavailable.length || alerts.restricted.length ? (
+          <SectionMessage appearance="warning">
+            Squad alerts — unavailable:{" "}
+            {alerts.unavailable.slice(0, 4).map((p) => safeText(p.fullName, 24)).join(", ")}
+            {alerts.unavailable.length > 4 ? ` +${alerts.unavailable.length - 4} more` : ""}
+            {alerts.restricted.length
+              ? ` · restricted: ${alerts.restricted.slice(0, 4).map((p) => safeText(p.fullName, 24)).join(", ")}${alerts.restricted.length > 4 ? ` +${alerts.restricted.length - 4} more` : ""}`
+              : ""}
+            {alerts.unchecked ? ` · ${alerts.unchecked} not yet checked` : ""}
+          </SectionMessage>
+        ) : null}
       </Panel>
 
       {orderedGroups.map((group) => {

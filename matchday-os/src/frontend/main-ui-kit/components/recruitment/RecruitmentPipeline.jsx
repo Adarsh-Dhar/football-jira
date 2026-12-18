@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, Inline, Select, Stack, Text } from "@forge/react";
 
 import StatusBadge from "../shared/StatusBadge";
@@ -58,12 +58,24 @@ export function derivedStage(target, linked = {}) {
  * trial, due-diligence and approval stages are derived from linked
  * records. Clicking a card opens that candidate's profile.
  */
-export default function RecruitmentPipeline({ onSelect }) {
+export default function RecruitmentPipeline({ onSelect, focusTargetId }) {
   const targets = useApiList(TARGETS_PATH, { pageSize: 500 });
   const trials = useApiList(`${RECRUIT}/trials`, { pageSize: 200 });
   const dueDiligence = useApiList(`${RECRUIT}/due-diligence`, { pageSize: 200 });
   const approvals = useApiList(`${RECRUIT}/approvals`, { pageSize: 200 });
   const [filter, setFilter] = useState("all");
+  const didFocus = useRef(false);
+
+  // Deep-link support: once the target list loads, open the requested
+  // candidate's profile exactly once.
+  useEffect(() => {
+    if (didFocus.current || !focusTargetId || !targets.items.length) return;
+    const match = targets.items.find((t) => String(t.id) === String(focusTargetId));
+    if (match) {
+      didFocus.current = true;
+      onSelect?.(match);
+    }
+  }, [focusTargetId, targets.items, onSelect]);
 
   // targetId -> linked-record flags, built once per data change.
   const linkedByTarget = useMemo(() => {

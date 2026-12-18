@@ -55,7 +55,7 @@ export default function RecruitmentPage(props) {
       ) : null}
 
       {tab === "pipeline" ? (
-        <RecruitmentWorkspace />
+        <RecruitmentWorkspace initialTargetId={props.targetId} />
       ) : (
         <DepartmentPage
           pageId="recruitment"

@@ -92,7 +92,10 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
     switch (target.kind) {
       case "page": {
         const Page = PAGE_COMPONENTS[target.pageId];
-        return Page ? <Page {...common} playerId={nav.ctx?.playerId} /> : <SectionMessage appearance="warning">Unknown page “{target.pageId}”.</SectionMessage>;
+        // Context keys let search/actions deep-link into a record:
+        // playerId opens Player 360, fixtureId opens the Fixture
+        // Centre, targetId opens a candidate profile.
+        return Page ? <Page {...common} playerId={nav.ctx?.playerId} fixtureId={nav.ctx?.fixtureId} targetId={nav.ctx?.targetId} /> : <SectionMessage appearance="warning">Unknown page “{target.pageId}”.</SectionMessage>;
       }
       case "records":
         return <SectionRecords title={target.title || section.title} description={target.description || section.description} picks={target.picks} {...common} />;
@@ -129,13 +132,16 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
       const view = sectionViews.find((v) => v.id === activeId) || sectionViews[0];
       return (
         <Stack space="space.200">
-          <Inline space="space.100">
-            {sectionViews.map((v) => (
-              <Button key={v.id} appearance={v.id === view.id ? "primary" : "subtle"} onClick={() => setViews((c) => ({ ...c, [section.id]: v.id }))}>
-                {v.label}
-              </Button>
-            ))}
-          </Inline>
+          {/* A single visible view needs no switcher row. */}
+          {sectionViews.length > 1 ? (
+            <Inline space="space.100">
+              {sectionViews.map((v) => (
+                <Button key={v.id} appearance={v.id === view.id ? "primary" : "subtle"} onClick={() => setViews((c) => ({ ...c, [section.id]: v.id }))}>
+                  {v.label}
+                </Button>
+              ))}
+            </Inline>
+          ) : null}
           {renderTarget({ ...view, title: view.label })}
         </Stack>
       );

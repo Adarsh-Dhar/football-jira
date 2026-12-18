@@ -12,6 +12,7 @@ import {
   defaultLanding,
   resolvePicks,
   sectionTargets,
+  viewVisible,
   visibleAreas,
   visibleSections,
 } from "../workflows/navigation-catalog";
@@ -89,6 +90,27 @@ describe("navigation catalogue", () => {
     expect(defaultLanding(["coach"])).toBe("matchday");
     expect(defaultLanding(["medical"])).toBe("squad");
     expect(defaultLanding(["admin"])).toBe("home");
+  });
+
+  it("gives managers one view per destination and keeps specialist queues role-scoped", () => {
+    const viewsOf = (areaId, sectionId, roles) => {
+      const section = AREAS.find((a) => a.id === areaId).sections.find((s) => s.id === sectionId);
+      return sectionTargets(section).filter((v) => viewVisible(v, roles)).map((v) => v.id || v.pageId);
+    };
+    // Ordinary managers see exactly one squad view.
+    expect(viewsOf("squad", "squad", ["staff", "coach"])).toEqual(["profiles"]);
+    // Specialist roles keep their own queue; admins keep everything.
+    expect(viewsOf("squad", "squad", ["medical"])).toEqual(["medical"]);
+    expect(viewsOf("squad", "squad", ["finance"])).toEqual(["contracts"]);
+    expect(viewsOf("squad", "squad", ["admin"])).toContain("welfare");
+    // Matchday: managers get only the Fixture Centre; admins also get
+    // the standalone workspace pages.
+    expect(viewsOf("matchday", "match-centre", ["coach"])).toEqual(["fixture-centre"]);
+    expect(viewsOf("matchday", "match-centre", ["admin"])).toContain("matchweek");
+    // Recruitment is a single page section (no sibling views at all).
+    const recruitment = AREAS.find((a) => a.id === "recruitment").sections[0];
+    expect(sectionTargets(recruitment)).toHaveLength(1);
+    expect(recruitment.pageId).toBe("recruitment");
   });
 });
 

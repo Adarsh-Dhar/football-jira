@@ -76,7 +76,10 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
         recordId: record?.id,
       })
     : null;
-  const [values, setValues] = useState(() => {
+  // The initial values are captured once: a restored draft counts as
+  // the baseline (it is already saved), while record defaults or an
+  // empty form are the baseline for a fresh form.
+  const [initialValues] = useState(() => {
     const draft = key ? readDraft(key) : null;
     if (draft) return draft;
     if (!isEdit || !definition) return {};
@@ -84,7 +87,9 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
       ? definition.fromRecord(record)
       : defaultFromRecord(definition, record);
   });
+  const [values, setValues] = useState(initialValues);
   const [restoredDraft] = useState(() => Boolean(key && hasDraft(key)));
+  const dirty = JSON.stringify(values) !== JSON.stringify(initialValues);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // Two-step cancel: the first click arms the warning, the second
@@ -148,6 +153,27 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
     }
   }
 
+  // Close, Cancel and Discard behave consistently:
+  //   - anything that leaves the form with unsaved changes first
+  //     arms the discard warning (drafts are already auto-saved, so
+  //     navigating away never loses input by itself);
+  //   - "Discard changes" is the ONLY path that clears the stored
+  //     draft - previously it closed the form but left the draft
+  //     behind, so the "discarded" values came back on reopen.
+  function requestClose() {
+    if (dirty) {
+      setConfirmDiscard(true);
+    } else {
+      onClose?.();
+    }
+  }
+
+  function discard() {
+    if (key) clearDraft(key);
+    setConfirmDiscard(false);
+    onClose?.();
+  }
+
   const title = isEdit
     ? `Edit ${String(definition.title).replace(/^(new|create)\s+/i, "")}`
     : definition.title;
@@ -157,7 +183,7 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
       <Stack space="space.200">
         <Inline spread="space-between" alignBlock="center">
           <Heading as="h3">{title}</Heading>
-          <Button appearance="subtle" onClick={onClose}>Close</Button>
+          <Button appearance="subtle" onClick={requestClose}>Close</Button>
         </Inline>
 
         {definition.fields.map((field) => (
@@ -223,9 +249,9 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
             {saving ? "Saving…" : isEdit ? "Save changes" : "Create"}
           </Button>
           {confirmDiscard ? (
-            <Button appearance="danger" onClick={onClose}>Discard changes</Button>
+            <Button appearance="danger" onClick={discard}>Discard changes</Button>
           ) : (
-            <Button appearance="subtle" onClick={() => setConfirmDiscard(true)}>Cancel</Button>
+            <Button appearance="subtle" onClick={requestClose}>Cancel</Button>
           )}
           {confirmDiscard ? (
             <Button appearance="subtle" onClick={() => setConfirmDiscard(false)}>Keep editing</Button>

@@ -9,8 +9,11 @@ import RecruitmentPipeline from "./RecruitmentPipeline";
  * pipeline board plus the selected candidate's full operational
  * profile (reports, trials, due diligence, medical, approvals and
  * the signed -> squad player conversion).
+ *
+ * `initialTargetId` deep-links straight into a candidate (e.g. from
+ * global search); the pipeline resolves it once targets load.
  */
-export default function RecruitmentWorkspace() {
+export default function RecruitmentWorkspace({ initialTargetId }) {
   const [selected, setSelected] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -32,7 +35,10 @@ export default function RecruitmentWorkspace() {
           onTargetChange={setSelected}
         />
       ) : (
-        <RecruitmentPipeline onSelect={setSelected} />
+        <RecruitmentPipeline
+          onSelect={setSelected}
+          focusTargetId={initialTargetId}
+        />
       )}
     </Stack>
   );

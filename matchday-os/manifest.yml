@@ -1,3 +1,9 @@
+permissions:
+  scopes:
+    # Lets My Actions fetch the signed-in user's own Jira work items
+    # via requestJira (asUser). Without it the section simply shows
+    # "not available" - nothing else depends on this scope.
+    - read:jira-work
 modules:
   jira:globalPage:
     - key: jira-global-page

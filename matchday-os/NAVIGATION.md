@@ -6,70 +6,77 @@ Backend modules, schemas, APIs, permission policies and the demo seeder are unto
 
 Source of truth: `workflows/navigation-catalog.js`. Page registry: `pages/page-registry.js`.
 
-Each manager destination has exactly **one sidebar entry**. Everything else is reached
-through contextual view switchers inside that section, profile drill-downs or tabs —
-never through additional sidebar entries.
+Each manager destination has exactly **one sidebar entry** and, for ordinary
+managers, exactly **one principal view**. Specialist queues that used to be sibling
+views remain reachable only for admins and the role that owns them (via view-level
+`allowedRoles`); generic record browsing is administrator-only everywhere.
 
 ## Destination structure
 
-| Destination | Sidebar sections | Contents |
+| Destination | Manager view | Also visible to |
 |---|---|---|
-| Home | 1 — Overview | Command centre, My Actions, calendar, briefings and reports stacked on one screen |
-| Squad | 1 — Squad | Views: Squad & Player 360, Medical, Availability, Eligibility, Development, Contracts, Welfare, Discipline, Academy |
-| Matchday | 1 — Match Centre | Views: Fixture workspace (integrated tabs), Matchweek workspace, Tactics, Matchday records, Eligibility |
-| Training | 1 — Training & performance | Views: unified workspace (planner, sessions, drills, attendance, fitness, GPS, workload), Performance records |
-| Recruitment | 1 — Recruitment pipeline | Views: Pipeline & candidates, Scouting, Targets, Trials & due diligence, Approvals, Transfers |
+| Home | Overview (command centre + My Actions + calendar + briefings + reports) | all roles |
+| Squad | Squad & Player 360 | admins also see Medical, Contracts, Welfare, Eligibility views; medical role sees Medical; finance sees Contracts |
+| Matchday | Fixture Centre (integrated fixture workspace) | admins also see Matchweek and Tactics pages |
+| Training | Training & performance (three groups) | admins also see Performance records |
+| Recruitment | Recruitment pipeline + CandidateProfile | admins also get the page's All records tab |
 
-## Fixture Centre
+## Squad
 
-`components/navigation/FixtureCentre.jsx` is the integrated match workspace. Selecting a
-fixture keeps that id in component state and passes it into every child:
+`SquadPage` = depth-chart board (positional filters, squad groups, availability
+indicators, player search) + `Player360`. Player 360 uses progressive disclosure:
+Overview, Medical, Performance, Development, Contract & Eligibility, Welfare &
+Discipline, More — permission-restricted sections still enforce backend checks.
+Team-level injury/availability alerts are summarised on the squad board.
 
-- **Overview** — fixture card + readiness counts (squad, tasks via matchweek, game plans)
-- **Team** — `TeamSelectionBoard` (squad, availability, selection, eligibility)
-- **Tactics** — `TacticalWorkspace` (formation, lineup, game plans filtered/created for the fixture)
-- **Preparation** — `MatchweekWorkspace` (readiness, sign-offs, tasks, approvals)
-- **Operations** — `MatchdayOperationsBoard`, `KitInventoryBoard`, `CateringWorkspace` (fixture-filtered), `TravelPlanner`
-- **Report** — match reports + player match summaries for the fixture
-- **Records** — the curated module records previously exposed as sidebar sections
+## Matchday
 
-`MatchweekWorkspace` and `TeamSelectionBoard` accept an optional controlled
-`fixtureId`/`onFixtureChange` pair; standalone pages keep their internal picker.
-Fixture ids are normalised to strings; fixture linkage is read from `fixtureId`
-with a `fixture_id` fallback.
+`FixtureCentre.jsx` is the single Matchday workspace. One fixture keeps its id
+through every tab: Overview, Team, Tactics, Preparation, Operations, Report — plus
+an administrator-only Records tab.
 
-## Player 360
+- `MatchweekWorkspace` and `TeamSelectionBoard` accept a controlled
+  `fixtureId`/`onFixtureChange` pair; standalone pages keep their internal picker.
+- Fixture ids are normalised to strings; linkage reads `fixtureId` with a
+  `fixture_id` fallback.
+- `TravelPlanner` accepts an optional `fixture`: trips have no fixture foreign key
+  in the schema, so fixture scope is INFERRED by departure date (≤4 days before
+  kickoff) or opponent name, and the UI says so. Without a fixture it stays
+  club-wide for the operations hub.
 
-`components/player/Player360.jsx` keeps the single unified profile API call but renders
-progressively: Overview, Medical, Performance, Development, Contract & Eligibility,
-Welfare & Discipline, More. Permission-restricted sections still show the backend's
-restricted note when opened.
+## Training
+
+`TrainingWorkspace.jsx` organises the toolkit into three groups — **Plan**
+(sessions, drill library), **Attendance** (register), **Fitness & Performance**
+(workload, GPS import, athlete mapping, fitness testing). All components reused;
+nothing deleted.
+
+## Recruitment
+
+One pipeline with stage filters (Discovered → Monitoring → Shortlisted → Trial →
+Due diligence → Approval → Signed/Rejected). `CandidateProfile.jsx` covers reports,
+trials, due diligence, medical requests, approvals and signed-player linking.
+Global search and My Actions deep-link into a candidate via `targetId` context.
+
+## My Actions + Jira
+
+Internal action sources are unchanged. Additionally, `jira-actions.js` fetches the
+signed-in user's real open Jira issues via `requestJira` (`read:jira-work` scope),
+shows key/title/assignee/due/status with a browse link, and skips issues already
+represented by an internal record's `jiraKey`. Requires the new scope — redeploy
+AND reinstall after pulling (major version upgrade).
 
 ## Form drafts
 
 `components/shared/draft-store.js` preserves unsaved form values keyed by
-club + user + resource + record. `FormRenderer` saves on every change, restores on
-return, clears on successful submit, and asks for confirmation before discarding.
-`AreaShell` no longer force-remounts sections.
+club + user + resource + record (in-memory only — drafts do NOT survive a full
+webview reload). `FormRenderer` auto-saves on change, restores on return, clears on
+successful submit, and Close/Cancel/Discard now behave consistently: leaving with
+unsaved changes arms a warning, and only "Discard changes" clears the draft.
 
 ## "All records" tabs
 
-Hidden on Squad, Matchweek, Medical, Training, Tactics, Performance, Recruitment and
-every `DepartmentWorkspacePage` unless the role is in `RECORDS_TAB_ROLES`
-(`workflows/permissions.js`, default `["admin"]`). Structured create/edit forms for
-resources outside the specialist workspaces are therefore admin-only now.
-Add `"staff"` to that list to bring them back for managers.
-
-## Hidden from managers (still available to admins)
-
-Department Management, Dependency Engine, Change Impact, Club Structure, Ethics, Finance, HR,
-Events, Internal Comms, Knowledge/SOPs, Media (x2), Player PR, Security & Risk,
-Match Officials, AI automation rules.
-
-## Removed files (no remaining references)
-
-- `components/domain/DomainPage.jsx` (only mentioned in a comment)
-- `components/domain/ResourcePanel.jsx` (only used by DomainPage)
-- `components/ops/SharedOpsWorkspace.jsx`, `components/ops/shared-ops-utils.js`, `__tests__/shared-ops-utils.test.js`
-- `components/navigation/Sidebar.jsx`, `components/navigation/PageRouter.jsx`
-  (`PAGE_COMPONENTS` moved to `pages/page-registry.js`)
+Hidden unless the role is in `RECORDS_TAB_ROLES` (`workflows/permissions.js`,
+default `["admin"]`) — applied in `DepartmentWorkspacePage`, `SquadPage`,
+`RecruitmentPage`, `PerformancePage`, `MatchweekPage`, `TacticalPage`,
+`MedicalPage`, `TrainingPage` and the Fixture Centre Records tab.

@@ -31,11 +31,17 @@ export const SEARCH_SOURCES = [
   { id: "players", label: "Players", path: "/modules/squad-player-coordination/players", labelKeys: ["fullName"], subKeys: ["position", "status"], access: "squad", go: ["squad", "squad", "profiles"], ctxKey: "playerId" },
   { id: "fixtures", label: "Fixtures", path: "/modules/fixture-matchweek-manager/fixtures", labelKeys: ["opponent", "competitionName"], subKeys: ["kickoffAt", "venue"], access: "matchweek", go: ["matchday", "match-centre", "fixture-centre"], ctxKey: "fixtureId" },
   { id: "match-reports", label: "Match reports", path: "/modules/fixture-matchweek-manager/match-reports", labelKeys: ["fixtureName", "score", "title"], subKeys: ["status"], access: "matchweek", go: ["matchday", "match-centre", "fixture-centre"], ctxKey: "fixtureId" },
-  { id: "game-plans", label: "Game plans", path: "/modules/tactical-strategy-decision-management/game-plans", labelKeys: ["title"], subKeys: ["formation", "status"], access: "tactical", go: ["matchday", "match-centre", "tactics"] },
+  // Game plans carry fixtureId, so results deep-link into that
+  // fixture's Match Centre rather than a standalone tactics view.
+  { id: "game-plans", label: "Game plans", path: "/modules/tactical-strategy-decision-management/game-plans", labelKeys: ["title"], subKeys: ["formation", "status"], access: "tactical", go: ["matchday", "match-centre", "fixture-centre"], ctxKey: "fixtureId" },
   { id: "sessions", label: "Training sessions", path: "/modules/coaching-training-management/sessions", labelKeys: ["title"], subKeys: ["sessionDate", "status"], access: "training", go: ["training", "training", "workspace"] },
   { id: "staff", label: "Staff", path: "/modules/staff-management-human-resources/staff", labelKeys: ["fullName"], subKeys: ["jobTitle", "departmentName"], access: "people-academy", go: ["admin", "people"] },
-  { id: "contracts", label: "Contracts", path: "/modules/contracts-transfers-registration/contracts", labelKeys: ["playerName", "title"], subKeys: ["status", "expiresOn"], access: "contracts", go: ["squad", "squad", "contracts"] },
-  { id: "targets", label: "Recruitment targets", path: "/modules/recruitment-scouting-talent-identification/targets", labelKeys: ["playerName", "title"], subKeys: ["position", "currentClub"], access: "recruitment", go: ["recruitment", "pipeline", "targets"] },
+  // Contracts open the player's 360 profile - contract detail is part
+  // of the unified player experience, not a sibling view.
+  { id: "contracts", label: "Contracts", path: "/modules/contracts-transfers-registration/contracts", labelKeys: ["playerName", "title"], subKeys: ["status", "expiresOn"], access: "contracts", go: ["squad", "squad", "profiles"], ctxKey: "playerId" },
+  // Recruitment targets deep-link into the candidate profile inside
+  // the single pipeline.
+  { id: "targets", label: "Recruitment targets", path: "/modules/recruitment-scouting-talent-identification/targets", labelKeys: ["playerName", "title"], subKeys: ["position", "currentClub"], access: "recruitment", go: ["recruitment", "pipeline"], ctxKey: "targetId" },
   { id: "facilities", label: "Facilities", path: "/modules/facilities-infrastructure-maintenance/facilities", labelKeys: ["name"], subKeys: ["facilityType", "location"], access: "club-operations", go: ["admin", "operations-hub"] },
   { id: "tasks", label: "Tasks", path: "/modules/communication-internal-collaboration/action-items", labelKeys: ["title"], subKeys: ["assigneeName", "status"], access: "administration", go: ["home", "overview"] },
   { id: "documents", label: "Club documents", path: "/modules/club-knowledge-standard-operating-procedures/documents", labelKeys: ["title"], subKeys: ["docType", "status"], access: "administration", go: ["admin", "administration"] },

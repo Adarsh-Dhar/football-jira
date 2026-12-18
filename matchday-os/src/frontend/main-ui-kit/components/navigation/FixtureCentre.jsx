@@ -11,7 +11,7 @@ import TravelPlanner from "../club-operations/TravelPlanner";
 import KitInventoryBoard from "../club-operations/KitInventoryBoard";
 import CateringWorkspace from "../club-operations/CateringWorkspace";
 import { LoadingOrError, Panel, formatDate, safeText, softPanelStyles, useApiList } from "../shared/ui";
-import { canSeePage } from "../../workflows/permissions";
+import { canSeePage, canSeeRecordsTab } from "../../workflows/permissions";
 
 const FIXTURES = "/modules/fixture-matchweek-manager/fixtures";
 const MATCHDAY_SQUADS = "/modules/fixture-matchweek-manager/matchday-squads";
@@ -199,6 +199,8 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
     if (t.id === "team" || t.id === "preparation" || t.id === "report" || t.id === "overview") return canSeePage("matchweek", roles);
     if (t.id === "tactics") return canSeePage("tactical", roles) || canSeePage("matchweek", roles);
     if (t.id === "operations") return canSeePage("club-operations", roles) || canSeePage("matchweek", roles);
+    // Generic record browsing is an administrator tool everywhere.
+    if (t.id === "records") return canSeeRecordsTab(roles);
     return true;
   });
   const activeTab = tabs.some((t) => t.id === tab) ? tab : "overview";
@@ -300,7 +302,7 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
               <MatchdayOperationsBoard fixtureId={fixtureId} />
               <KitInventoryBoard fixtureId={fixtureId} />
               <CateringWorkspace fixtureId={fixtureId} />
-              <TravelPlanner />
+              <TravelPlanner fixture={fixture} />
             </Stack>
           ) : null}
 
