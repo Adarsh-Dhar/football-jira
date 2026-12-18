@@ -15,24 +15,24 @@ export const TARGETS_PATH =
   "/modules/recruitment-scouting-talent-identification/targets";
 const RECRUIT = "/modules/recruitment-scouting-talent-identification";
 
-const STAGES = [
+// The manager-facing pipeline order. Trial, due-diligence and
+// approval are DERIVED from linked recruitment records; the persisted
+// target status only knows discovered/monitoring/shortlisted/signed/
+// rejected. Rejected stays visible as the terminal negative outcome.
+const PIPELINE_STAGES = [
   { id: "discovered", label: "Discovered" },
   { id: "monitoring", label: "Monitoring" },
   { id: "shortlisted", label: "Shortlisted" },
+  { id: "trial", label: "Trial" },
+  { id: "due_diligence", label: "Due diligence" },
+  { id: "approval", label: "Approval" },
   { id: "signed", label: "Signed" },
   { id: "rejected", label: "Rejected" },
 ];
 
-// Pipeline filter stages. "trial", "due_diligence" and "approval" are
-// DERIVED from linked recruitment records (trials, due-diligence items
-// and pending approvals key on targetId); the persisted target status
-// only knows the five STAGES above.
 const FILTERS = [
   { id: "all", label: "All stages" },
-  ...STAGES.map((s) => ({ id: s.id, label: s.label })),
-  { id: "trial", label: "Trial" },
-  { id: "due_diligence", label: "Due diligence" },
-  { id: "approval", label: "Approval" },
+  ...PIPELINE_STAGES,
 ];
 
 const PENDING = ["pending", "submitted", "requested", "draft", "proposed", "awaiting_approval", "open"];
@@ -54,9 +54,10 @@ export function derivedStage(target, linked = {}) {
 
 /**
  * RecruitmentPipeline presents recruit targets as a stage board with
- * a stage filter. The five persisted target statuses are the columns;
- * trial, due-diligence and approval stages are derived from linked
- * records. Clicking a card opens that candidate's profile.
+ * a stage filter. Cards are grouped by their EFFECTIVE stage: linked
+ * trials, due-diligence records and pending approvals move a target
+ * into those columns even though the persisted status only stores the
+ * five base outcomes. Clicking a card opens that candidate's profile.
  */
 export default function RecruitmentPipeline({ onSelect, focusTargetId }) {
   const targets = useApiList(TARGETS_PATH, { pageSize: 500 });
@@ -99,13 +100,14 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId }) {
   const stageOf = (t) => derivedStage(t, linkedByTarget.get(t.id) || {});
 
   const byStage = useMemo(() => {
-    const map = new Map(STAGES.map((s) => [s.id, []]));
+    const map = new Map(PIPELINE_STAGES.map((s) => [s.id, []]));
     for (const t of targets.items) {
-      const list = map.get(t.status) ?? map.get("discovered");
+      const stage = stageOf(t);
+      const list = map.get(stage) ?? map.get("discovered");
       list.push(t);
     }
     return map;
-  }, [targets.items]);
+  }, [targets.items, linkedByTarget]);
 
   const filtered = useMemo(() => {
     if (filter === "all") return null;
@@ -143,7 +145,7 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId }) {
   return (
     <Panel
       title="Recruitment pipeline"
-      subtitle="Targets grouped by pipeline stage. Select a candidate to open their profile."
+      subtitle="Targets grouped by effective pipeline stage. Select a candidate to open their profile."
     >
       <LoadingOrError loading={targets.loading} error={targets.error} />
       <Inline space="space.100" alignBlock="center">
@@ -174,7 +176,7 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId }) {
         )
       ) : (
         <Inline shouldWrap space="space.150" alignBlock="start">
-          {STAGES.map((stage) => (
+          {PIPELINE_STAGES.map((stage) => (
             <Box
               key={stage.id}
               xcss={{ minWidth: "200px", flexGrow: 1 }}

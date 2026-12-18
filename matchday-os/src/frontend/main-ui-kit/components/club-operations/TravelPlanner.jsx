@@ -2,77 +2,71 @@ import React from "react";
 import { Inline, SectionMessage, Stack, Text } from "@forge/react";
 
 import { Panel, formatDate, safeText, useApiList } from "../shared/ui";
+import { scopeTravelItems } from "./travel-planner-utils";
 
 const TRAVEL = "/modules/travel-logistics-management";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Trips have no fixture foreign key in the backend schema, so a
- * fixture-scoped view can only INFER the link: a trip belongs to a
- * fixture when it departs in the four days before kickoff (returning
- * within two days after) or when its title/destination names the
- * opponent. The UI labels this as inferred rather than pretending
- * the records are formally linked.
- */
-export function tripMatchesFixture(trip, fixture) {
-  if (!fixture) return true;
-  const kickoff = fixture.kickoffAt ? new Date(fixture.kickoffAt).getTime() : NaN;
-  const departs = trip.departsAt ? new Date(trip.departsAt).getTime() : NaN;
-  if (Number.isFinite(kickoff) && Number.isFinite(departs)) {
-    const daysBefore = (kickoff - departs) / DAY_MS;
-    // Depart up to 4 days before kickoff, or up to 1 day after
-    // (late-evening departures for early kickoffs).
-    if (daysBefore >= -1 && daysBefore <= 4) return true;
-  }
-  const opponent = String(fixture.opponent || "").trim().toLowerCase();
-  if (opponent) {
-    const haystack = `${trip.title || ""} ${trip.destination || ""}`.toLowerCase();
-    if (haystack.includes(opponent)) return true;
-  }
-  return false;
-}
 
 /**
  * TravelPlanner is the travel dashboard panel: upcoming and active
  * trips with their disruption count, plus documents expiring soon.
  *
- * When `fixture` is supplied (the Fixture Centre operations tab) the
- * list is scoped to trips inferred for that fixture - club-wide trips
- * are never shown as if they belonged to it. Without a fixture it
+ * When `fixtureId`/`fixture` is supplied (the Fixture Centre operations
+ * tab) the list is scoped to trips inferred for that fixture - club-wide
+ * trips are never shown as if they belonged to it. The scope stays
+ * empty while the fixture object is still loading. Without a fixture it
  * keeps the original club-wide behaviour for the operations hub.
  */
-export default function TravelPlanner({ fixture }) {
+export default function TravelPlanner({ fixture, fixtureId, fixtureLoading = false }) {
   const trips = useApiList(`${TRAVEL}/trips`, { pageSize: 100 });
   const disruptions = useApiList(`${TRAVEL}/disruptions`, { pageSize: 100 });
   const documents = useApiList(`${TRAVEL}/travel-documents`, { pageSize: 100 });
 
-  const scopedTrips = trips.items.filter((t) => tripMatchesFixture(t, fixture));
-  const scopedTripIds = new Set(scopedTrips.map((t) => t.id));
-  const scopedDisruptions = disruptions.items.filter(
-    (d) => !fixture || scopedTripIds.has(d.tripId),
+  const fixtureScoped = Boolean(fixtureId || fixture);
+  const scoped = scopeTravelItems(
+    {
+      trips: trips.items,
+      disruptions: disruptions.items,
+      documents: documents.items,
+    },
+    { fixture, fixtureScoped },
   );
 
-  const active = scopedTrips.filter((t) =>
+  const active = scoped.trips.filter((t) =>
     ["planning", "confirmed", "in_progress"].includes(t.status),
   );
-  const openDisruptions = scopedDisruptions.filter((d) =>
+  const openDisruptions = scoped.disruptions.filter((d) =>
     ["open", "mitigating"].includes(d.status),
   );
-  const pendingDocs = documents.items.filter((d) => d.status === "pending");
+  const pendingDocs = scoped.documents.filter((d) => d.status === "pending");
 
-  const opponent = fixture ? safeText(fixture.opponent || "this fixture", 40) : "";
+  const opponent = fixture ? safeText(fixture.opponent || "this fixture", 40) : "selected fixture";
+  const waitingForFixture = fixtureScoped && !fixture && fixtureLoading;
+  const fixtureMissing = fixtureScoped && !fixture && !fixtureLoading;
 
   return (
     <Panel
-      title={fixture ? `Travel — ${opponent}` : "Travel planner"}
+      title={fixtureScoped ? `Travel — ${opponent}` : "Travel planner"}
       subtitle={
         fixture
           ? "Trips inferred for this fixture by departure date and opponent name; travel records are not formally linked to fixtures."
-          : "Upcoming trips, disruptions and documents."
+          : fixtureScoped
+            ? fixtureLoading
+              ? "Fixture context is still loading; travel records are hidden until the selected fixture is known."
+              : "The selected fixture could not be found; fixture travel cannot be inferred."
+            : "Upcoming trips, disruptions and documents."
       }
     >
       <Stack space="space.100">
+        {waitingForFixture ? (
+          <SectionMessage appearance="information">
+            Waiting for the selected fixture before showing travel records.
+          </SectionMessage>
+        ) : null}
+        {fixtureMissing ? (
+          <SectionMessage appearance="warning">
+            The selected fixture could not be found, so no fixture travel is shown.
+          </SectionMessage>
+        ) : null}
         {fixture && !trips.loading && !active.length ? (
           <SectionMessage appearance="information">
             No trips matched this fixture. Trips are matched by departure date
@@ -83,10 +77,7 @@ export default function TravelPlanner({ fixture }) {
         <Inline shouldWrap space="space.200">
           <Metric label="Active trips" value={active.length} />
           <Metric label="Open disruptions" value={openDisruptions.length} />
-          <Metric
-            label={fixture ? "Docs pending (all travellers)" : "Docs pending"}
-            value={pendingDocs.length}
-          />
+          <Metric label="Docs pending" value={pendingDocs.length} />
         </Inline>
         {active.slice(0, 6).map((trip) => (
           <Inline key={trip.id} space="space.100" alignBlock="center">

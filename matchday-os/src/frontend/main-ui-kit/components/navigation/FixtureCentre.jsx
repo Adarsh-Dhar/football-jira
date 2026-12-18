@@ -302,7 +302,7 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
               <MatchdayOperationsBoard fixtureId={fixtureId} />
               <KitInventoryBoard fixtureId={fixtureId} />
               <CateringWorkspace fixtureId={fixtureId} />
-              <TravelPlanner fixture={fixture} />
+              <TravelPlanner fixture={fixture} fixtureId={fixtureId} fixtureLoading={fixtures.loading} />
             </Stack>
           ) : null}
 

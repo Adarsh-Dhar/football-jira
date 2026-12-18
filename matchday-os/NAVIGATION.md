@@ -39,10 +39,13 @@ an administrator-only Records tab.
   `fixtureId`/`onFixtureChange` pair; standalone pages keep their internal picker.
 - Fixture ids are normalised to strings; linkage reads `fixtureId` with a
   `fixture_id` fallback.
-- `TravelPlanner` accepts an optional `fixture`: trips have no fixture foreign key
-  in the schema, so fixture scope is INFERRED by departure date (≤4 days before
-  kickoff) or opponent name, and the UI says so. Without a fixture it stays
-  club-wide for the operations hub.
+- `TravelPlanner` accepts an optional `fixture`/`fixtureId`: trips have no
+  fixture foreign key in the schema, so fixture scope is INFERRED by departure
+  date (≤4 days before kickoff) or opponent name, and disruptions/documents
+  follow the matched trips. While the fixture object is still loading — or cannot
+  be found — the panel shows no travel records rather than falling back to
+  club-wide trips.
+  Without a fixture it stays club-wide for the operations hub.
 
 ## Training
 
@@ -53,9 +56,11 @@ nothing deleted.
 
 ## Recruitment
 
-One pipeline with stage filters (Discovered → Monitoring → Shortlisted → Trial →
-Due diligence → Approval → Signed/Rejected). `CandidateProfile.jsx` covers reports,
-trials, due diligence, medical requests, approvals and signed-player linking.
+One pipeline with stage filters and effective-stage columns (Discovered →
+Monitoring → Shortlisted → Trial → Due diligence → Approval → Signed, plus
+Rejected). Trial, due-diligence and approval positions are derived from linked
+records. `CandidateProfile.jsx` covers reports, trials, due diligence, medical
+requests, approvals and signed-player linking.
 Global search and My Actions deep-link into a candidate via `targetId` context.
 
 ## My Actions + Jira
@@ -72,7 +77,8 @@ AND reinstall after pulling (major version upgrade).
 club + user + resource + record (in-memory only — drafts do NOT survive a full
 webview reload). `FormRenderer` auto-saves on change, restores on return, clears on
 successful submit, and Close/Cancel/Discard now behave consistently: leaving with
-unsaved changes arms a warning, and only "Discard changes" clears the draft.
+unsaved changes offers "Close and keep draft", "Keep editing" or "Discard changes";
+only "Discard changes" clears the draft.
 
 ## "All records" tabs
 

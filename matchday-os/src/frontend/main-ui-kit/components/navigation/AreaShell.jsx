@@ -40,8 +40,9 @@ const contentPaneStyles = xcss({ flexGrow: 1, minWidth: "28rem" });
 const aiPaneStyles = xcss({ width: "24rem" });
 
 /**
- * AreaShell is the single navigation layer: six destinations in the top
- * bar, the active area's sections in the sidebar, global search, and a
+ * AreaShell is the single navigation layer: five manager destinations in
+ * the top bar (plus role-restricted Admin), the active area's sections in
+ * the sidebar, global search, and a
  * persistent Matchday AI panel. Sections render the EXISTING page
  * components, so no workflow is reimplemented here.
  *

@@ -54,6 +54,18 @@ function defaultFromRecord(definition, record) {
   return values;
 }
 
+// Canonical form values contain every declared field, with absent
+// values normalised to "". Comparing canonical values means a restored
+// partial draft and untouched defaults are judged by field content,
+// not by which keys happen to be present in the draft object.
+function canonicalFormValues(definition, values) {
+  const canonical = {};
+  for (const field of definition?.fields || []) {
+    canonical[field.name] = values?.[field.name] ?? "";
+  }
+  return canonical;
+}
+
 /**
  * FormRenderer renders a structured create/edit form from a
  * FORM_DEFINITIONS entry. Field types: text, number, date,
@@ -76,30 +88,48 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
         recordId: record?.id,
       })
     : null;
-  // The initial values are captured once: a restored draft counts as
-  // the baseline (it is already saved), while record defaults or an
-  // empty form are the baseline for a fresh form.
+  // `defaults` is the saved/empty baseline. A restored draft is merged
+  // over it so untouched fields keep their defaults while explicit
+  // empty strings (a user clearing a field) survive the round-trip.
+  const [defaults] = useState(() => {
+    if (!definition) return {};
+    const raw = isEdit
+      ? definition.fromRecord
+        ? definition.fromRecord(record)
+        : defaultFromRecord(definition, record)
+      : {};
+    return canonicalFormValues(definition, raw);
+  });
   const [initialValues] = useState(() => {
     const draft = key ? readDraft(key) : null;
-    if (draft) return draft;
-    if (!isEdit || !definition) return {};
-    return definition.fromRecord
-      ? definition.fromRecord(record)
-      : defaultFromRecord(definition, record);
+    return draft ? { ...defaults, ...draft } : defaults;
   });
   const [values, setValues] = useState(initialValues);
-  const [restoredDraft] = useState(() => Boolean(key && hasDraft(key)));
-  const dirty = JSON.stringify(values) !== JSON.stringify(initialValues);
+  const [restoredDraft] = useState(() => {
+    if (!key || !hasDraft(key)) return false;
+    const draft = readDraft(key);
+    return (
+      JSON.stringify(canonicalFormValues(definition, { ...defaults, ...draft })) !==
+      JSON.stringify(defaults)
+    );
+  });
+  const dirty =
+    JSON.stringify(canonicalFormValues(definition, values)) !==
+    JSON.stringify(defaults);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // Two-step cancel: the first click arms the warning, the second
   // actually discards. Forge webviews cannot rely on window.confirm.
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
-  // Persist every change so navigating away never loses input.
+  // Persist drafts only while the form actually differs from its
+  // baseline. Merely opening an edit form must not create a phantom
+  // draft, and reverting every change clears the stored draft.
   useEffect(() => {
-    if (key) saveDraft(key, values);
-  }, [key, values]);
+    if (!key) return;
+    if (dirty) saveDraft(key, values);
+    else clearDraft(key);
+  }, [key, values, dirty]);
 
   if (!definition) return null;
 
@@ -154,18 +184,20 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
   }
 
   // Close, Cancel and Discard behave consistently:
-  //   - anything that leaves the form with unsaved changes first
-  //     arms the discard warning (drafts are already auto-saved, so
-  //     navigating away never loses input by itself);
-  //   - "Discard changes" is the ONLY path that clears the stored
-  //     draft - previously it closed the form but left the draft
-  //     behind, so the "discarded" values came back on reopen.
+  //   - leaving with unsaved changes first arms an explicit choice;
+  //   - "Close and keep draft" leaves the auto-saved draft in place;
+  //   - "Discard changes" is the ONLY path that clears the draft.
   function requestClose() {
     if (dirty) {
       setConfirmDiscard(true);
     } else {
       onClose?.();
     }
+  }
+
+  function closeKeepingDraft() {
+    setConfirmDiscard(false);
+    onClose?.();
   }
 
   function discard() {
@@ -183,7 +215,12 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
       <Stack space="space.200">
         <Inline spread="space-between" alignBlock="center">
           <Heading as="h3">{title}</Heading>
-          <Button appearance="subtle" onClick={requestClose}>Close</Button>
+          <Button
+            appearance="subtle"
+            onClick={confirmDiscard ? closeKeepingDraft : requestClose}
+          >
+            {confirmDiscard ? "Close and keep draft" : "Close"}
+          </Button>
         </Inline>
 
         {definition.fields.map((field) => (
@@ -239,7 +276,7 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
         ) : null}
         {confirmDiscard ? (
           <SectionMessage appearance="warning">
-            Discard the unsaved changes in this form?
+            You have unsaved changes in this form.
           </SectionMessage>
         ) : null}
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
@@ -249,13 +286,14 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
             {saving ? "Saving…" : isEdit ? "Save changes" : "Create"}
           </Button>
           {confirmDiscard ? (
-            <Button appearance="danger" onClick={discard}>Discard changes</Button>
+            <>
+              <Button appearance="danger" onClick={discard}>Discard changes</Button>
+              <Button appearance="subtle" onClick={closeKeepingDraft}>Close and keep draft</Button>
+              <Button appearance="subtle" onClick={() => setConfirmDiscard(false)}>Keep editing</Button>
+            </>
           ) : (
             <Button appearance="subtle" onClick={requestClose}>Cancel</Button>
           )}
-          {confirmDiscard ? (
-            <Button appearance="subtle" onClick={() => setConfirmDiscard(false)}>Keep editing</Button>
-          ) : null}
         </Inline>
       </Stack>
     </Box>

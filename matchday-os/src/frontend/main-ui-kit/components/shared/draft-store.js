@@ -35,8 +35,11 @@ export function draftKey({ scope, resource, recordId }) {
 
 export function saveDraft(key, values) {
   if (!key) return;
+  // Empty strings are meaningful form values (for example, a user who
+  // deliberately cleared an edit-form field). Only absent values are
+  // dropped; an object with no defined values at all means "no draft".
   const entries = Object.entries(values || {}).filter(
-    ([, value]) => value !== undefined && value !== "",
+    ([, value]) => value !== undefined,
   );
   if (!entries.length) {
     drafts.delete(key);

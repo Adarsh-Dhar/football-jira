@@ -32,10 +32,11 @@ describe("draft store", () => {
     expect(d).not.toBe(c);
   });
 
-  it("drops the draft when every value is emptied", () => {
+  it("preserves explicit empty strings but drops drafts with no defined values", () => {
     const key = draftKey({ scope: "f", resource: "m/r" });
-    saveDraft(key, { x: "v" });
     saveDraft(key, { x: "" });
+    expect(readDraft(key)).toEqual({ x: "" });
+    saveDraft(key, {});
     expect(hasDraft(key)).toBe(false);
   });
 
