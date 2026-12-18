@@ -10,13 +10,13 @@ const FIXTURES = "/modules/fixture-matchweek-manager/fixtures";
 // Records that hang off a fixture, each opened in the section that
 // owns it. Counts only include rows whose fixtureId matches.
 const LINKS = [
-  { label: "Squad & eligibility", path: "/modules/fixture-matchweek-manager/matchday-squads", access: "matchweek", go: ["first-team", "squad", "eligibility"] },
-  { label: "Matchweek tasks", path: "/modules/fixture-matchweek-manager/matchweek-tasks", access: "matchweek", go: ["first-team", "matchweek", "matchweek"] },
-  { label: "Tactical game plans", path: "/modules/tactical-strategy-decision-management/game-plans", access: "tactical", go: ["first-team", "tactical"] },
-  { label: "Matchday plans", path: "/modules/matchday-operations-incident-centre/matchday-plans", access: "club-operations", go: ["club-operations", "matchday"] },
-  { label: "Kit plans", path: "/modules/kit-equipment-management/matchday-kit-plans", access: "club-operations", go: ["club-operations", "kit"] },
-  { label: "Matchday catering", path: "/modules/nutrition-catering-management/matchday-catering", access: "club-operations", go: ["club-operations", "nutrition"] },
-  { label: "Match report", path: "/modules/fixture-matchweek-manager/match-reports", access: "matchweek", go: ["first-team", "matchweek", "matchweek"] },
+  { label: "Squad & eligibility", path: "/modules/fixture-matchweek-manager/matchday-squads", access: "matchweek", go: ["matchday", "match-centre", "eligibility"] },
+  { label: "Matchweek tasks", path: "/modules/fixture-matchweek-manager/matchweek-tasks", access: "matchweek", go: ["matchday", "match-centre", "matchweek"] },
+  { label: "Tactical game plans", path: "/modules/tactical-strategy-decision-management/game-plans", access: "tactical", go: ["matchday", "tactics"] },
+  { label: "Matchday plans", path: "/modules/matchday-operations-incident-centre/matchday-plans", access: "club-operations", go: ["matchday", "operations", "matchday-ops"] },
+  { label: "Kit plans", path: "/modules/kit-equipment-management/matchday-kit-plans", access: "club-operations", go: ["matchday", "operations", "kit-catering"] },
+  { label: "Matchday catering", path: "/modules/nutrition-catering-management/matchday-catering", access: "club-operations", go: ["matchday", "operations", "kit-catering"] },
+  { label: "Match report", path: "/modules/fixture-matchweek-manager/match-reports", access: "matchweek", go: ["matchday", "reports"] },
 ];
 
 function LinkRow({ link, fixtureId, roles, onNavigate }) {

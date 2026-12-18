@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Box, Button, Heading, Inline, Stack, Text, xcss } from "@forge/react";
+import { canSeeRecordsTab } from "../workflows/permissions";
 
 import DepartmentPage from "../components/domain/DepartmentPage";
 import RecruitmentWorkspace from "../components/recruitment/RecruitmentWorkspace";
@@ -24,6 +25,7 @@ const TABS = [
  * secondary tab.
  */
 export default function RecruitmentPage(props) {
+  const tabs = TABS.filter((t) => t.id !== "records" || canSeeRecordsTab(props.roles));
   const [tab, setTab] = useState("pipeline");
 
   return (
@@ -38,8 +40,9 @@ export default function RecruitmentPage(props) {
         </Stack>
       </Box>
 
+      {tabs.length > 1 ? (
       <Inline space="space.100">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <Button
             key={t.id}
             appearance={tab === t.id ? "primary" : "subtle"}
@@ -49,6 +52,7 @@ export default function RecruitmentPage(props) {
           </Button>
         ))}
       </Inline>
+      ) : null}
 
       {tab === "pipeline" ? (
         <RecruitmentWorkspace />

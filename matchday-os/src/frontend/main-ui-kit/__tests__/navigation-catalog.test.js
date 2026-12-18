@@ -1,9 +1,13 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { PAGES } from "../workflows/workflow-catalog";
 import { PAGE_PERMISSIONS } from "../workflows/permissions";
 import { WORKSPACE_MODULES } from "../feature-catalog";
+import { canSeeRecordsTab } from "../workflows/permissions";
 import {
+  ADMIN_AREA,
   AREAS,
   defaultLanding,
   resolvePicks,
@@ -14,13 +18,32 @@ import {
 import { matches, searchClub, SEARCH_SOURCES } from "../components/navigation/global-search";
 import { toActionRows, ACTION_SOURCES } from "../components/navigation/my-actions-utils";
 
-const targets = AREAS.flatMap((area) => area.sections.flatMap(sectionTargets));
+const ALL = [...AREAS, ADMIN_AREA];
+const targets = ALL.flatMap((area) => area.sections.flatMap(sectionTargets));
 
 describe("navigation catalogue", () => {
-  it("has exactly six primary destinations", () => {
-    expect(AREAS.map((a) => a.id)).toEqual([
-      "overview", "first-team", "players", "recruitment", "club-operations", "club-office",
-    ]);
+  it("has exactly five manager destinations", () => {
+    expect(AREAS.map((a) => a.id)).toEqual(["home", "squad", "matchday", "training", "recruitment"]);
+  });
+
+  it("keeps back-office pages out of manager destinations", () => {
+    const managerPages = AREAS.flatMap((a) => a.sections.flatMap(sectionTargets)).filter((t) => t.kind === "page").map((t) => t.pageId);
+    for (const hidden of ["management", "finance", "governance", "media", "administration", "intelligence", "club-operations", "people-academy"]) {
+      expect(managerPages, hidden).not.toContain(hidden);
+    }
+  });
+
+  it("restricts Admin sections to the right roles", () => {
+    const ids = (roles) => visibleSections(ADMIN_AREA, roles).map((s) => s.id);
+    expect(ids(["staff", "coach"])).toEqual([]);
+    expect(ids(["finance"])).toEqual(["finance"]);
+    expect(ids(["admin"])).toContain("explorer");
+    expect(ids(["finance"])).not.toContain("explorer");
+  });
+
+  it("shows the generic records tab to administrators only", () => {
+    expect(canSeeRecordsTab(["admin"])).toBe(true);
+    expect(canSeeRecordsTab(["staff", "coach"])).toBe(false);
   });
 
   it("keeps all 18 previous pages reachable", () => {
@@ -47,21 +70,20 @@ describe("navigation catalogue", () => {
   });
 
   it("uses only known access gates", () => {
-    for (const area of AREAS) for (const s of area.sections) {
+    for (const area of ALL) for (const s of area.sections) {
       if (s.access) expect(Object.keys(PAGE_PERMISSIONS)).toContain(s.access);
     }
   });
 
   it("hides gated sections from viewers", () => {
     const sections = visibleAreas(["viewer"]).flatMap((a) => visibleSections(a, ["viewer"]));
-    expect(sections.map((s) => s.id)).not.toContain("finance");
-    expect(sections.map((s) => s.id)).not.toContain("governance");
+    expect(sections.map((s) => s.id)).not.toContain("squad");
   });
 
   it("lands roles on a sensible area", () => {
-    expect(defaultLanding(["coach"])).toBe("first-team");
-    expect(defaultLanding(["medical"])).toBe("players");
-    expect(defaultLanding(["admin"])).toBe("overview");
+    expect(defaultLanding(["coach"])).toBe("matchday");
+    expect(defaultLanding(["medical"])).toBe("squad");
+    expect(defaultLanding(["admin"])).toBe("home");
   });
 });
 
@@ -100,5 +122,36 @@ describe("my actions", () => {
   it("restricts approval sources to pending items", () => {
     const src = ACTION_SOURCES.find((s) => s.only === "pending");
     expect(toActionRows(src, [{ id: "1", title: "x", status: "approved" }, { id: "2", title: "y", status: "pending" }])).toHaveLength(1);
+  });
+});
+
+describe("navigation integrity", () => {
+  it("every go-target in actions and search resolves to a real section", () => {
+    const exists = ([areaId, sectionId]) => ALL.find((a) => a.id === areaId)?.sections.some((x) => x.id === sectionId);
+    for (const src of ACTION_SOURCES) expect(exists(src.go), src.id).toBe(true);
+    for (const src of SEARCH_SOURCES) expect(exists(src.go), src.id).toBe(true);
+  });
+
+  it("has no dangling relative imports in the UI source tree", () => {
+    const root = path.resolve(__dirname, "..");
+    const files = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) { if (entry.name !== "__tests__") walk(full); }
+        else if (/\.(js|jsx)$/.test(entry.name)) files.push(full);
+      }
+    };
+    walk(root);
+    const bad = [];
+    for (const file of files) {
+      const text = fs.readFileSync(file, "utf8");
+      for (const match of text.matchAll(/from\s+["'](\.{1,2}\/[^"']+)["']/g)) {
+        const base = path.resolve(path.dirname(file), match[1]);
+        const ok = [base, `${base}.js`, `${base}.jsx`, path.join(base, "index.js"), path.join(base, "index.jsx")].some((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+        if (!ok) bad.push(`${path.relative(root, file)} -> ${match[1]}`);
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });

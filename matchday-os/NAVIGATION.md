@@ -1,41 +1,49 @@
-# MATCHDAY OS — navigation consolidation
+# MATCHDAY OS — lightweight manager navigation
 
-Seven top-level tabs + 18-link sidebar + Workspaces explorer are replaced by
-**six destinations** (Overview, First Team, Players, Recruitment, Club
-Operations, Club Office), a Settings menu, global search and a docked
-Matchday Manager AI panel. Backend, schemas, APIs and permissions are untouched.
+Five manager destinations — **Home, Squad, Matchday, Training, Recruitment** — plus a
+global **Matchday AI** panel and a separate, role-restricted **Admin** area.
+Backend modules, schemas, APIs, permission policies and the demo seeder are untouched.
 
-Source of truth: `src/frontend/main-ui-kit/workflows/navigation-catalog.js`.
+Source of truth: `workflows/navigation-catalog.js`. Page registry: `pages/page-registry.js`.
 
-## Before → after
+## Where everything went
 
-| Before | After |
+| Previous destination | Now |
 |---|---|
-| Overview / Calendar / Briefings / Reports tabs | Overview › Command Centre / Calendar / Briefings / Reports & Insights |
-| Club pages › Management | Overview › Departments & Dependencies |
-| Club pages › Intelligence | Overview › Intelligence & Season Plan (+ AI panel) |
-| Squad, Eligibility | First Team › Squad (views: Squad management / Eligibility) |
-| Matchweek | First Team › Matchweek (views: Fixture Centre / Matchweek / Eligibility) |
-| Training, Tactics, Performance | First Team › Training / Tactics / Performance |
-| Medical | Players › Medical & Rehabilitation |
-| Player Relations | Players › Welfare & Relations + Players › Discipline |
-| Contracts | Players › Contracts & Registration (+ Recruitment › Transfer Pipeline) |
-| Squad › Player 360 | Players › Player Profiles |
-| Recruitment | Recruitment › Overview + 8 focused sections |
-| Club Operations | Club Operations › Operations Hub + 6 focused sections |
-| People & Academy | Club Office › People & HR + Academy |
-| Finance, Governance, Media, Administration | Club Office › Finance / Governance & Compliance / Commercial & Media / Administration |
-| Events & hospitality module (Explorer only) | Club Office › Commercial & Media › Events & hospitality |
-| Workspaces tab | Settings › Advanced Data Explorer (admin/staff) |
-| Settings tab | Settings › Club settings |
+| Overview / Calendar / Briefings / Reports | Home |
+| Management | Admin › Departments & Dependencies (widgets already on Home) |
+| Squad (+ Player 360) | Squad › Squad & Player Profiles |
+| Eligibility | Squad › Availability & Eligibility, Matchday › Match Centre › Eligibility |
+| Medical | Squad › Medical & Injuries |
+| Player Relations | Squad › Welfare & Discipline |
+| Contracts | Squad › Contracts & Registration |
+| Performance | Training › Fitness, GPS & Workload; Squad › Development & Performance |
+| Matchweek | Matchday › Match Centre |
+| Tactics | Matchday › Tactics & Opposition |
+| Club Operations | Matchday › Matchday Operations (matchday, travel, kit, catering); full hub in Admin |
+| People & Academy | Squad › Academy; full page in Admin |
+| Training | Training |
+| Recruitment | Recruitment (6 sections) |
+| Finance / Governance / Media / Administration / Intelligence | Admin (role-restricted) |
+| Workspaces + Settings | Admin › Advanced Data Explorer / Club settings (admin only) |
 
-## Known limits
+## Removed files (no remaining references)
 
-- Switching sections unmounts the previous section, so unsaved form state inside a
-  section is reset (area/section/view selection is preserved).
-- Some resources appear in two places by design (e.g. eligibility, transfers); both read
-  the same records.
-- Fixture Centre counts rely on rows exposing `fixtureId`; otherwise the row shows 0.
-- Jira-linked work items are not yet in My Actions.
-- Search sends `search=` to list endpoints and also filters locally; endpoints that ignore
-  the param only match within the first 50 rows.
+- `components/domain/DomainPage.jsx` (only mentioned in a comment)
+- `components/domain/ResourcePanel.jsx` (only used by DomainPage)
+- `components/ops/SharedOpsWorkspace.jsx`, `components/ops/shared-ops-utils.js`, `__tests__/shared-ops-utils.test.js`
+- `components/navigation/Sidebar.jsx`, `components/navigation/PageRouter.jsx`
+  (`PAGE_COMPONENTS` moved to `pages/page-registry.js`)
+
+## "All records" tabs
+
+Hidden on Squad, Matchweek, Medical, Training, Tactics, Performance and Recruitment unless the
+role is in `RECORDS_TAB_ROLES` (`workflows/permissions.js`, default `["admin"]`). Structured
+create/edit forms for resources outside the specialist workspaces are therefore admin-only now.
+Add `"staff"` to that list to bring them back for managers.
+
+## Hidden from managers (still available to admins)
+
+Department Management, Dependency Engine, Change Impact, Club Structure, Ethics, Finance, HR,
+Events, Internal Comms, Knowledge/SOPs, Media (x2), Player PR, Security & Risk,
+Match Officials, AI automation rules.

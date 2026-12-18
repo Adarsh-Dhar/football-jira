@@ -761,7 +761,7 @@ function RecordDetails({ record, onClose, onEdit }) {
 const App = () => {
   // Navigation: six primary areas -> sections. `viewId`/`ctx` let search
   // results and record links open a specific view or record.
-  const [nav, setNav] = useState({ areaId: "overview", sectionId: "command-centre", viewId: null, ctx: {} });
+  const [nav, setNav] = useState({ areaId: "home", sectionId: "command-centre", viewId: null, ctx: {} });
   function go(areaId, sectionId, viewId = null, ctx = {}) {
     setNav({ areaId, sectionId, viewId, ctx });
   }
@@ -1310,7 +1310,7 @@ const App = () => {
           <Stack space="space.150">
             <Inline spread="space-between" alignBlock="center">
               <Heading as="h3">Club performance indicators</Heading>
-              <Button appearance="subtle" onClick={() => go("overview", "reports")}>View reports</Button>
+              <Button appearance="subtle" onClick={() => go("home", "reports")}>View reports</Button>
             </Inline>
             <DataTable
               items={kpis}
@@ -1326,7 +1326,7 @@ const App = () => {
           <Stack space="space.150">
             <Inline spread="space-between" alignBlock="center">
               <Heading as="h3">Management briefings</Heading>
-              <Button appearance="subtle" onClick={() => go("overview", "briefings")}>Open briefings</Button>
+              <Button appearance="subtle" onClick={() => go("home", "briefings")}>Open briefings</Button>
             </Inline>
             <DataTable
               items={briefings}
@@ -1345,12 +1345,12 @@ const App = () => {
             <Text color="color.text.subtle" size="small">Jump straight to the part of the club you need.</Text>
             <Inline shouldWrap space="space.100">
               {[
-                ["Fixtures", "first-team", "matchweek", "fixture-centre"],
-                ["Squad", "first-team", "squad", "squad"],
-                ["Injuries", "players", "medical", null],
-                ["Finance", "club-office", "finance", null],
-                ["Recruitment", "recruitment", "overview", null],
-                ["Academy", "club-office", "academy", null],
+                ["Fixtures", "matchday", "match-centre", "fixture-centre"],
+                ["Squad", "squad", "squad", null],
+                ["Injuries", "squad", "medical", null],
+                ["Training", "training", "training", null],
+                ["Tactics", "matchday", "tactics", null],
+                ["Recruitment", "recruitment", "pipeline", null],
               ].map(([label, areaId, sectionId, viewId]) => (
                 <Button key={label} appearance="subtle" onClick={() => go(areaId, sectionId, viewId)}>{label}</Button>
               ))}

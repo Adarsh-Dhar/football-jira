@@ -1,16 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, Heading, Inline, SectionMessage, Spinner, Stack, Text, Textfield, xcss } from "@forge/react";
 
-import { PAGE_COMPONENTS } from "./PageRouter";
+import { PAGE_COMPONENTS } from "../../pages/page-registry";
 import SectionRecords from "./SectionRecords";
 import MyActions from "./MyActions";
 import FixtureCentre from "./FixtureCentre";
 import AskAIChat from "../intelligence/AskAIChat";
 import Player360 from "../player/Player360";
 import { searchClub } from "./global-search";
+import { canSeePage } from "../../workflows/permissions";
 import {
   AREAS,
-  SETTINGS_AREA,
+  ADMIN_AREA,
   defaultLanding,
   getArea,
   sectionVisible,
@@ -41,7 +42,7 @@ const aiPaneStyles = xcss({ width: "24rem" });
 /**
  * AreaShell is the single navigation layer: six destinations in the top
  * bar, the active area's sections in the sidebar, global search, and a
- * persistent Matchday Manager AI panel. Sections render the EXISTING page
+ * persistent Matchday AI panel. Sections render the EXISTING page
  * components, so no workflow is reimplemented here.
  *
  * Props:
@@ -61,7 +62,7 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
     if (landed.current || !roles.length) return;
     landed.current = true;
     const landing = defaultLanding(roles);
-    if (landing !== "overview") onNavigate(landing, visibleSections(getArea(landing), roles)[0]?.id);
+    if (landing !== "home") onNavigate(landing, visibleSections(getArea(landing), roles)[0]?.id);
   }, [roles.join("|")]);
 
   // A navigation request may name a view (e.g. Fixture Centre).
@@ -91,7 +92,7 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
     switch (target.kind) {
       case "page": {
         const Page = PAGE_COMPONENTS[target.pageId];
-        return Page ? <Page {...common} /> : <SectionMessage appearance="warning">Unknown page “{target.pageId}”.</SectionMessage>;
+        return Page ? <Page {...common} playerId={nav.ctx?.playerId} /> : <SectionMessage appearance="warning">Unknown page “{target.pageId}”.</SectionMessage>;
       }
       case "records":
         return <SectionRecords title={target.title || section.title} description={target.description || section.description} picks={target.picks} {...common} />;
@@ -122,12 +123,14 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
       );
     }
     if (section.views) {
-      const activeId = views[section.id] || section.views[0].id;
-      const view = section.views.find((v) => v.id === activeId) || section.views[0];
+      const sectionViews = section.views.filter((v) => !v.access || canSeePage(v.access, roles));
+      if (!sectionViews.length) return null;
+      const activeId = views[section.id] || sectionViews[0].id;
+      const view = sectionViews.find((v) => v.id === activeId) || sectionViews[0];
       return (
         <Stack space="space.200">
           <Inline space="space.100">
-            {section.views.map((v) => (
+            {sectionViews.map((v) => (
               <Button key={v.id} appearance={v.id === view.id ? "primary" : "subtle"} onClick={() => setViews((c) => ({ ...c, [section.id]: v.id }))}>
                 {v.label}
               </Button>
@@ -177,7 +180,8 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
   }
 
   const areas = visibleAreas(roles);
-  const showSettings = true;
+  const adminSections = visibleSections(ADMIN_AREA, roles);
+  const showAdmin = adminSections.length > 0;
 
   return (
     <Stack space="space.200">
@@ -193,13 +197,13 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
                 {a.title}
               </Button>
             ))}
-            {showSettings ? (
-              <Button appearance={area.id === SETTINGS_AREA.id ? "primary" : "subtle"} onClick={() => open(SETTINGS_AREA.id, "general")}>
-                Settings
+            {showAdmin ? (
+              <Button appearance={area.id === ADMIN_AREA.id ? "primary" : "subtle"} onClick={() => open(ADMIN_AREA.id, adminSections[0].id)}>
+                Admin
               </Button>
             ) : null}
             <Button appearance={aiOpen ? "primary" : "default"} onClick={() => setAiOpen(!aiOpen)}>
-              Matchday Manager AI
+              Matchday AI
             </Button>
           </Inline>
           <Inline space="space.100" alignBlock="center">
@@ -232,7 +236,13 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
             </Stack>
           </Box>
         </Box>
-        <Box xcss={contentPaneStyles}>{search ? renderSearch() : renderSection()}</Box>
+        <Box xcss={contentPaneStyles}>
+          {search ? renderSearch() : (
+            <Stack key={`${area.id}/${section?.id}/${nav.ctx?.playerId || nav.ctx?.fixtureId || ""}`} space="space.100">
+              {renderSection()}
+            </Stack>
+          )}
+        </Box>
         {aiOpen ? (
           <Box xcss={aiPaneStyles}>
             <Stack space="space.100">

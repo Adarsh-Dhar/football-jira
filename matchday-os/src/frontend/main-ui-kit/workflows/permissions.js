@@ -143,3 +143,12 @@ export function canPerform(resourceKey, action, roles = []) {
   if (!gate) return true;
   return gate.some((role) => roles.includes(role));
 }
+
+// Generic "All records" browsing is an administrator tool. Manager-facing
+// pages hide it; the same lists stay available in Admin and the Advanced
+// Data Explorer. Add roles here (e.g. "staff") to re-enable per role.
+export const RECORDS_TAB_ROLES = [CLUB_ROLES.ADMIN];
+
+export function canSeeRecordsTab(roles = []) {
+  return RECORDS_TAB_ROLES.some((role) => roles.includes(role));
+}

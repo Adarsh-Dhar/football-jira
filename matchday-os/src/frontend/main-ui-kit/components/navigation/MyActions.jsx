@@ -5,6 +5,7 @@ import { useApiList, formatDate } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
 import { canSeePage } from "../../workflows/permissions";
 import { ACTION_SOURCES, toActionRows } from "./my-actions-utils";
+import { getArea, sectionVisible } from "../../workflows/navigation-catalog";
 
 const panelStyles = xcss({
   backgroundColor: "elevation.surface.raised",
@@ -22,6 +23,12 @@ const rowStyles = xcss({
   borderRadius: "border.radius",
   padding: "space.100",
 });
+
+// An action may live in an Admin-only section; disable Open for roles that cannot see it.
+function canOpen([areaId, sectionId], roles) {
+  const section = getArea(areaId)?.sections.find((s) => s.id === sectionId);
+  return Boolean(section && sectionVisible(section, roles));
+}
 
 function useSource(source, roles) {
   const enabled = canSeePage(source.access, roles);
@@ -89,7 +96,7 @@ export default function MyActions({ roles = [], onNavigate }) {
             <Inline space="space.100" alignBlock="center">
               {row.overdue ? <Lozenge appearance="removed">Overdue</Lozenge> : null}
               <StatusBadge status={row.status} />
-              <Button appearance="subtle" onClick={() => onNavigate(...row.source.go)}>Open</Button>
+              <Button appearance="subtle" isDisabled={!canOpen(row.source.go, roles)} onClick={() => onNavigate(...row.source.go)}>Open</Button>
             </Inline>
           </Inline>
         </Box>

@@ -15,7 +15,7 @@ const panelStyles = xcss({
 
 /**
  * DepartmentPage is the primary working interface for a club
- * department. Unlike DomainPage (read-only summary panels plus a
+ * department. Unlike the retired DomainPage (read-only summary panels plus a
  * generic records fallback), it renders every curated resource
  * section for the department as a full ResourceSection: paginated
  * tables, filters, structured create/edit forms, record detail and
