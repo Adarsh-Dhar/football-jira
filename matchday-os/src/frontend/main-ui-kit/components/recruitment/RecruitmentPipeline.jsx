@@ -145,7 +145,7 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId }) {
   return (
     <Panel
       title="Recruitment pipeline"
-      subtitle="Targets grouped by effective pipeline stage. Select a candidate to open their profile."
+      subtitle="Targets grouped by effective pipeline stage. Select a candidate to open their profile, or filter to one stage."
     >
       <LoadingOrError loading={targets.loading} error={targets.error} />
       <Inline space="space.100" alignBlock="center">
@@ -175,29 +175,28 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId }) {
           <Stack space="space.100">{filtered.map(targetCard)}</Stack>
         )
       ) : (
-        <Inline shouldWrap space="space.150" alignBlock="start">
-          {PIPELINE_STAGES.map((stage) => (
-            <Box
-              key={stage.id}
-              xcss={{ minWidth: "200px", flexGrow: 1 }}
-            >
-              <Stack space="space.100">
-                <Inline spread="space-between" alignBlock="center">
+        // Compact default: one column grouped by stage, empty stages
+        // omitted. The stage filter narrows to a single flat list.
+        <Stack space="space.200">
+          {PIPELINE_STAGES.map((stage) => {
+            const items = byStage.get(stage.id) || [];
+            if (!items.length) return null;
+            return (
+              <Stack key={stage.id} space="space.050">
+                <Inline space="space.100" alignBlock="center">
                   <Text size="small" weight="semibold">
                     {stage.label}
                   </Text>
                   <StatusBadge status={stage.id} />
-                </Inline>
-                {(byStage.get(stage.id) || []).map(targetCard)}
-                {(byStage.get(stage.id) || []).length === 0 ? (
                   <Text size="small" color="color.text.subtle">
-                    None
+                    {items.length}
                   </Text>
-                ) : null}
+                </Inline>
+                <Stack space="space.100">{items.map(targetCard)}</Stack>
               </Stack>
-            </Box>
-          ))}
-        </Inline>
+            );
+          })}
+        </Stack>
       )}
     </Panel>
   );

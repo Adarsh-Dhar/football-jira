@@ -9,6 +9,7 @@ export interface TripsRow {
   departs_at: string;
   returns_at: string | null;
   destination: string | null;
+  fixture_id: string | null;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -38,6 +39,7 @@ export function toTrips(row: TripsRow) {
     departsAt: iso(row.departs_at) ?? undefined,
     returnsAt: iso(row.returns_at) ?? undefined,
     destination: row.destination ?? undefined,
+    fixtureId: row.fixture_id ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -56,11 +58,12 @@ export class TripsRepository {
     departsAt: string;
     returnsAt?: string;
     destination?: string;
+    fixtureId?: string | null;
   }): Promise<TripsRow> {
     const result = await this.db.query<TripsRow>(
       `INSERT INTO logi_trips
-         (club_id, title, trip_type, departs_at, returns_at, destination)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (club_id, title, trip_type, departs_at, returns_at, destination, fixture_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [
         input.clubId,
@@ -69,6 +72,7 @@ export class TripsRepository {
         input.departsAt,
         input.returnsAt,
         input.destination,
+        input.fixtureId ?? null,
       ],
     );
 
@@ -136,6 +140,7 @@ export class TripsRepository {
       departsAt?: string;
       returnsAt?: string;
       destination?: string;
+      fixtureId?: string | null;
       status?: string;
     },
   ): Promise<TripsRow | null> {
@@ -161,6 +166,9 @@ export class TripsRepository {
     }
     if (fields.destination !== undefined) {
       push("destination", fields.destination);
+    }
+    if (fields.fixtureId !== undefined) {
+      push("fixture_id", fields.fixtureId);
     }
     if (fields.status !== undefined) {
       push("status", fields.status);

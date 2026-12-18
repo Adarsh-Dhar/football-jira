@@ -32,6 +32,7 @@ export interface CreateTripsInput {
   departsAt: string;
   returnsAt?: string;
   destination?: string;
+  fixtureId?: string | null;
 }
 
 export interface UpdateTripsInput {
@@ -40,6 +41,7 @@ export interface UpdateTripsInput {
   departsAt?: string;
   returnsAt?: string;
   destination?: string;
+  fixtureId?: string | null;
   status?: string;
 }
 
@@ -92,6 +94,7 @@ export class TripsService {
         departsAt: input.departsAt,
         returnsAt: input.returnsAt,
         destination: input.destination,
+        fixtureId: input.fixtureId ?? null,
       });
 
       await outbox.append(
@@ -148,6 +151,7 @@ export class TripsService {
         departsAt: fields.departsAt,
         returnsAt: fields.returnsAt,
         destination: fields.destination,
+        fixtureId: fields.fixtureId,
         status: fields.status,
       });
       if (!row) {

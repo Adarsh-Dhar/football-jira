@@ -38,3 +38,36 @@ export function dedupeAgainstInternal(jiraRows, internalRows) {
   );
   return (jiraRows || []).filter((row) => !linked.has(row.jiraKey));
 }
+
+/**
+ * Enriches internal action rows whose `jiraKey` resolved in Jira with
+ * the authoritative assignee, due date and browse URL. The Jira
+ * status is exposed separately as `jira.status` so the row can show
+ * both the MATCHDAY record's own workflow state and the work item's
+ * Jira state. Rows without a Jira match are returned unchanged.
+ */
+export function enrichActionRows(rows, jiraRows, now = Date.now()) {
+  const byKey = new Map(
+    (jiraRows || []).filter((r) => r?.jiraKey).map((r) => [r.jiraKey, r]),
+  );
+  return (rows || []).map((row) => {
+    const jira = row.jiraKey ? byKey.get(row.jiraKey) : null;
+    if (!jira) return row;
+    const due = jira.due || row.due;
+    const dueMs = due ? Date.parse(due) : NaN;
+    return {
+      ...row,
+      jira: {
+        owner: jira.owner || "",
+        due: jira.due || "",
+        status: jira.status || "",
+        url: jira.url || "",
+      },
+      owner: jira.owner || row.owner,
+      due,
+      dueMs: Number.isFinite(dueMs) ? dueMs : Infinity,
+      overdue: Number.isFinite(dueMs) ? dueMs < now : row.overdue,
+      url: jira.url || "",
+    };
+  });
+}

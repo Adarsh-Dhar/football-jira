@@ -1794,6 +1794,7 @@ export const FORM_DEFINITIONS = {
       moment("departsAt", "Departs at", { required: true }),
       moment("returnsAt", "Returns at"),
       text("destination", "Destination"),
+      entityField("fixtureId", "Linked fixture", FIXTURE),
     ],
     build(values) {
       return {
@@ -1802,6 +1803,7 @@ export const FORM_DEFINITIONS = {
         departsAt: new Date(values.departsAt).toISOString(),
         ...(opt(values, "returnsAt") ? { returnsAt: new Date(values.returnsAt).toISOString() } : {}),
         ...(opt(values, "destination") ? { destination: values.destination.trim() } : {}),
+        ...(opt(values, "fixtureId") ? { fixtureId: values.fixtureId } : {}),
       };
     },
   },

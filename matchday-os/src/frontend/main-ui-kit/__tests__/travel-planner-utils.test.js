@@ -60,6 +60,23 @@ describe("travel fixture scope", () => {
     expect(result.documents).toEqual([]);
   });
 
+  it("prefers the formal fixtureId link over date/opponent inference", () => {
+    const result = scopeTravelItems(
+      {
+        trips: [
+          // Linked to this fixture even though the date is far away.
+          { id: "linked", fixtureId: "fix-1", departsAt: "2026-06-01T10:00:00Z" },
+          // Would infer a match but is formally linked elsewhere.
+          { id: "other-fixture", fixtureId: "fix-2", title: "Rovers away", departsAt: "2026-01-09T10:00:00Z" },
+          // No link: falls back to inference.
+          { id: "inferred", title: "Rovers away", departsAt: "2026-01-09T10:00:00Z" },
+        ],
+      },
+      { fixture, fixtureScoped: true },
+    );
+    expect(result.trips.map((t) => t.id)).toEqual(["linked", "inferred"]);
+  });
+
   it("matches trips by opponent when dates are unavailable", () => {
     expect(
       tripMatchesFixture(

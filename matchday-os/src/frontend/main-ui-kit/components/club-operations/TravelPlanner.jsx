@@ -2,7 +2,7 @@ import React from "react";
 import { Inline, SectionMessage, Stack, Text } from "@forge/react";
 
 import { Panel, formatDate, safeText, useApiList } from "../shared/ui";
-import { scopeTravelItems } from "./travel-planner-utils";
+import { scopeTravelItems, tripHasFixtureLink } from "./travel-planner-utils";
 
 const TRAVEL = "/modules/travel-logistics-management";
 
@@ -11,7 +11,8 @@ const TRAVEL = "/modules/travel-logistics-management";
  * trips with their disruption count, plus documents expiring soon.
  *
  * When `fixtureId`/`fixture` is supplied (the Fixture Centre operations
- * tab) the list is scoped to trips inferred for that fixture - club-wide
+ * tab) the list is scoped to trips formally linked via `fixtureId`,
+ * with date/opponent inference only for unlinked trips - club-wide
  * trips are never shown as if they belonged to it. The scope stays
  * empty while the fixture object is still loading. Without a fixture it
  * keeps the original club-wide behaviour for the operations hub.
@@ -48,7 +49,7 @@ export default function TravelPlanner({ fixture, fixtureId, fixtureLoading = fal
       title={fixtureScoped ? `Travel — ${opponent}` : "Travel planner"}
       subtitle={
         fixture
-          ? "Trips inferred for this fixture by departure date and opponent name; travel records are not formally linked to fixtures."
+          ? "Trips formally linked to this fixture, plus inferred matches by departure date and opponent name for unlinked trips."
           : fixtureScoped
             ? fixtureLoading
               ? "Fixture context is still loading; travel records are hidden until the selected fixture is known."
@@ -69,9 +70,8 @@ export default function TravelPlanner({ fixture, fixtureId, fixtureLoading = fal
         ) : null}
         {fixture && !trips.loading && !active.length ? (
           <SectionMessage appearance="information">
-            No trips matched this fixture. Trips are matched by departure date
-            (within 4 days before kickoff) or opponent name - link a trip under
-            Records if the inference misses it.
+            No trips are linked to or inferred for this fixture. Link a trip
+            to the fixture when creating it, or under Records if needed.
           </SectionMessage>
         ) : null}
         <Inline shouldWrap space="space.200">
@@ -84,6 +84,7 @@ export default function TravelPlanner({ fixture, fixtureId, fixtureLoading = fal
             <Text size="small">
               {safeText(trip.title || "", 60)} · {safeText(trip.destination || "", 40)} ·{" "}
               {safeText(trip.status || "", 20)}
+              {tripHasFixtureLink(trip) ? " · linked" : " · inferred"}
               {trip.departsAt ? ` · ${formatDate(trip.departsAt)}` : ""}
             </Text>
           </Inline>

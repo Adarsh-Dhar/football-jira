@@ -39,12 +39,13 @@ an administrator-only Records tab.
   `fixtureId`/`onFixtureChange` pair; standalone pages keep their internal picker.
 - Fixture ids are normalised to strings; linkage reads `fixtureId` with a
   `fixture_id` fallback.
-- `TravelPlanner` accepts an optional `fixture`/`fixtureId`: trips have no
-  fixture foreign key in the schema, so fixture scope is INFERRED by departure
-  date (≤4 days before kickoff) or opponent name, and disruptions/documents
-  follow the matched trips. While the fixture object is still loading — or cannot
-  be found — the panel shows no travel records rather than falling back to
-  club-wide trips.
+- `TravelPlanner` accepts an optional `fixture`/`fixtureId`. Trips can be
+  formally linked via `logi_trips.fixture_id` (set through the trip form's
+  "Linked fixture" field); unlinked trips fall back to INFERENCE by departure
+  date (≤4 days before kickoff) or opponent name, and each row is labelled
+  `linked`/`inferred`. Disruptions/documents follow the matched trips. While
+  the fixture object is still loading — or cannot be found — the panel shows
+  no travel records rather than falling back to club-wide trips.
   Without a fixture it stays club-wide for the operations hub.
 
 ## Training
@@ -56,9 +57,11 @@ nothing deleted.
 
 ## Recruitment
 
-One pipeline with stage filters and effective-stage columns (Discovered →
+One pipeline with stage filters. The default "All stages" view is a compact
+single-column list grouped by effective stage (empty stages omitted); the
+stage filter narrows to one flat list. Effective stages: Discovered →
 Monitoring → Shortlisted → Trial → Due diligence → Approval → Signed, plus
-Rejected). Trial, due-diligence and approval positions are derived from linked
+Rejected. Trial, due-diligence and approval positions are derived from linked
 records. `CandidateProfile.jsx` covers reports, trials, due diligence, medical
 requests, approvals and signed-player linking.
 Global search and My Actions deep-link into a candidate via `targetId` context.
@@ -67,9 +70,13 @@ Global search and My Actions deep-link into a candidate via `targetId` context.
 
 Internal action sources are unchanged. Additionally, `jira-actions.js` fetches the
 signed-in user's real open Jira issues via `requestJira` (`read:jira-work` scope),
-shows key/title/assignee/due/status with a browse link, and skips issues already
-represented by an internal record's `jiraKey`. Requires the new scope — redeploy
-AND reinstall after pulling (major version upgrade).
+plus any issues explicitly linked from MATCHDAY records (`key in (...)`), shows
+key/title/assignee/due/status with a browse link, and skips issues already
+represented by an internal record's `jiraKey`. Internal rows whose `jiraKey`
+resolves are enriched with Jira's authoritative assignee, due date and status
+(`Jira: <status>` plus a Jira link); the record's own status badge is preserved.
+Requires the new scope — redeploy AND reinstall after pulling (major version
+upgrade).
 
 ## Form drafts
 

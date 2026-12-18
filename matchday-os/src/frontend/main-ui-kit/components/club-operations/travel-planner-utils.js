@@ -1,5 +1,5 @@
 // Pure helpers for fixture-scoped travel planning. Kept separate from
-// the React panel so the inference rules can be unit-tested without a
+// the React panel so the matching rules can be unit-tested without a
 // Forge runtime.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -9,16 +9,24 @@ function normId(value) {
   return String(value);
 }
 
+function tripFixtureId(trip) {
+  return normId(trip?.fixtureId ?? trip?.fixture_id);
+}
+
 /**
- * Trips have no fixture foreign key in the backend schema, so a
- * fixture-scoped view can only INFER the link: a trip belongs to a
- * fixture when it departs in the four days before kickoff (returning
- * within two days after) or when its title/destination names the
- * opponent. The UI labels this as inferred rather than pretending
- * the records are formally linked.
+ * A trip belongs to a fixture when it is formally linked via
+ * `fixtureId` (the `logi_trips.fixture_id` column). Trips without a
+ * formal link fall back to INFERENCE: departure within four days
+ * before kickoff (or one day after) or a title/destination naming the
+ * opponent. The UI labels inferred matches so users know the link is
+ * heuristic rather than authoritative.
  */
 export function tripMatchesFixture(trip, fixture) {
   if (!fixture) return true;
+  const linkedId = tripFixtureId(trip);
+  if (linkedId) {
+    return linkedId === normId(fixture.id);
+  }
   const kickoff = fixture.kickoffAt ? new Date(fixture.kickoffAt).getTime() : NaN;
   const departs = trip.departsAt ? new Date(trip.departsAt).getTime() : NaN;
   if (Number.isFinite(kickoff) && Number.isFinite(departs)) {
@@ -33,6 +41,11 @@ export function tripMatchesFixture(trip, fixture) {
     if (haystack.includes(opponent)) return true;
   }
   return false;
+}
+
+/** True when the trip carries an explicit fixture link at all. */
+export function tripHasFixtureLink(trip) {
+  return tripFixtureId(trip) !== "";
 }
 
 function recordTripId(record) {

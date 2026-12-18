@@ -11,5 +11,6 @@ import { migration as m9 } from "./010_create_logi_audit_logs.ts";
 import { migration as m10 } from "./011_create_logi_event_outbox.ts";
 
 import { migration as m12 } from "./012_extend_logi_event_outbox.ts";
+import { migration as m13 } from "./013_link_logi_trips_to_fixtures.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m12];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m12, m13];

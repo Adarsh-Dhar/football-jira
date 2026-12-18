@@ -6,6 +6,7 @@ export const createSchema = z.strictObject({
   departsAt: z.iso.datetime({ offset: true }),
   returnsAt: z.iso.datetime({ offset: true }).optional(),
   destination: z.string().trim().max(2000).optional(),
+  fixtureId: z.uuid().nullish(),
 });
 export const updateSchema = createSchema.partial().extend({
   status: z.enum(["planning", "confirmed", "in_progress", "completed", "cancelled"]).optional(),

@@ -5,7 +5,7 @@ import { useApiList, formatDate } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
 import { canSeePage } from "../../workflows/permissions";
 import { ACTION_SOURCES, toActionRows } from "./my-actions-utils";
-import { dedupeAgainstInternal } from "./jira-actions-utils";
+import { dedupeAgainstInternal, enrichActionRows } from "./jira-actions-utils";
 import { fetchJiraWorkItems } from "./jira-actions";
 import { getArea, sectionVisible, sectionTargets, viewVisible } from "../../workflows/navigation-catalog";
 
@@ -53,16 +53,37 @@ export default function MyActions({ roles = [], onNavigate }) {
   const loading = results.some((r) => r.enabled && r.loading);
   const failed = results.filter((r) => r.enabled && r.error).length;
 
+  const rows = useMemo(() => {
+    const now = Date.now();
+    return results
+      .flatMap((r) => (r.enabled && !r.error ? toActionRows(r.source, r.items, now) : []))
+      .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.dueMs - b.dueMs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [results.map((r) => r.items.length + String(r.loading)).join("|")]);
+
+  // Jira keys referenced by internal records. Passed to Jira so the
+  // linked issues can be fetched even when they are assigned to
+  // someone else or already resolved - requestJira still enforces the
+  // signed-in user's browse permissions.
+  const linkedKeysKey = useMemo(
+    () => [...new Set(rows.map((row) => row.jiraKey).filter(Boolean))].join(","),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows.map((row) => row.jiraKey).join("|")],
+  );
+
   // Real Jira work items, fetched as the signed-in user via
   // requestJira. A jiraKey stored on a MATCHDAY OS record is only a
   // reference - the authoritative key/title/assignee/due/status come
   // from Jira itself, and Jira's own permissions decide visibility.
+  // The fetch waits for the internal sources so linked keys are known.
   const [jira, setJira] = useState({ loading: true, rows: [], unavailable: false });
   useEffect(() => {
+    if (loading) return undefined;
     let alive = true;
-    fetchJiraWorkItems()
-      .then(({ rows }) => {
-        if (alive) setJira({ loading: false, rows, unavailable: false });
+    setJira((prev) => (prev.loading ? prev : { ...prev, loading: true }));
+    fetchJiraWorkItems({ issueKeys: linkedKeysKey ? linkedKeysKey.split(",") : [] })
+      .then(({ rows: jiraIssueRows }) => {
+        if (alive) setJira({ loading: false, rows: jiraIssueRows, unavailable: false });
       })
       .catch(() => {
         if (alive) setJira({ loading: false, rows: [], unavailable: true });
@@ -70,14 +91,15 @@ export default function MyActions({ roles = [], onNavigate }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [loading, linkedKeysKey]);
 
-  const rows = useMemo(() => {
-    const now = Date.now();
-    return results
-      .flatMap((r) => (r.enabled && !r.error ? toActionRows(r.source, r.items, now) : []))
-      .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.dueMs - b.dueMs);
-  }, [results.map((r) => r.items.length + String(r.loading)).join("|")]);
+  // Internal rows linked to a fetched Jira issue are enriched with
+  // Jira's authoritative assignee/due/status instead of only showing
+  // the record's own jiraKey badge.
+  const displayRows = useMemo(
+    () => enrichActionRows(rows, jira.rows),
+    [rows, jira.rows],
+  );
 
   // Issues already represented by an internal record's jiraKey are
   // not repeated - the internal row carries the badge instead.
@@ -86,7 +108,7 @@ export default function MyActions({ roles = [], onNavigate }) {
     [jira.rows, rows],
   );
 
-  const overdue = rows.filter((row) => row.overdue).length;
+  const overdue = displayRows.filter((row) => row.overdue).length;
 
   return (
     <Stack space="space.200">
@@ -97,11 +119,11 @@ export default function MyActions({ roles = [], onNavigate }) {
             <Inline space="space.100" alignBlock="center">
               {loading ? <Spinner size="small" /> : null}
               <Lozenge appearance={overdue ? "removed" : "success"}>{overdue} overdue</Lozenge>
-              <Lozenge appearance="default">{rows.length} open</Lozenge>
+              <Lozenge appearance="default">{displayRows.length} open</Lozenge>
             </Inline>
           </Inline>
           <Text color="color.text.subtle" size="small">
-            Tasks, approvals, dependencies and AI-proposed actions from across the club. Statuses come from the original records.
+            Tasks, approvals, dependencies and AI-proposed actions from across the club. Rows linked to Jira show the issue's authoritative assignee, due date and status.
           </Text>
         </Stack>
       </Box>
@@ -138,10 +160,10 @@ export default function MyActions({ roles = [], onNavigate }) {
           ))}
         </Stack>
       ) : null}
-      {!loading && !rows.length && !jiraRows.length ? (
+      {!loading && !displayRows.length && !jiraRows.length ? (
         <SectionMessage appearance="success">Nothing needs attention right now.</SectionMessage>
       ) : null}
-      {rows.slice(0, 60).map((row) => (
+      {displayRows.slice(0, 60).map((row) => (
         <Box key={row.key} xcss={rowStyles}>
           <Inline spread="space-between" alignBlock="center">
             <Stack space="space.025">
@@ -151,12 +173,19 @@ export default function MyActions({ roles = [], onNavigate }) {
                 <Text weight="semibold">{row.title}</Text>
               </Inline>
               <Text color="color.text.subtle" size="small">
-                {row.owner ? `${row.owner} · ` : ""}{row.due ? `Due ${formatDate(row.due)}` : "No due date"}
+                {[
+                  row.owner,
+                  row.due ? `Due ${formatDate(row.due)}` : "No due date",
+                  row.jira?.status ? `Jira: ${row.jira.status}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </Text>
             </Stack>
             <Inline space="space.100" alignBlock="center">
               {row.overdue ? <Lozenge appearance="removed">Overdue</Lozenge> : null}
               <StatusBadge status={row.status} />
+              {row.jira?.url ? <Link href={row.jira.url}>Jira</Link> : null}
               <Button appearance="subtle" isDisabled={!canOpen(row.source.go, roles)} onClick={() => onNavigate(...row.source.go)}>Open</Button>
             </Inline>
           </Inline>

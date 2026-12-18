@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dedupeAgainstInternal, toJiraRows } from "../components/navigation/jira-actions-utils";
+import { dedupeAgainstInternal, enrichActionRows, toJiraRows } from "../components/navigation/jira-actions-utils";
 
 describe("jira action rows", () => {
   it("maps Jira issues to rows with key, title, assignee, due, status and browse link", () => {
@@ -49,5 +49,47 @@ describe("jira action rows", () => {
     const internal = [{ jiraKey: "MD-1" }, { jiraKey: "" }];
     const result = dedupeAgainstInternal(jiraRows, internal);
     expect(result.map((r) => r.jiraKey)).toEqual(["MD-2"]);
+  });
+
+  it("enriches internal rows with the authoritative Jira assignee, due, status and url", () => {
+    const jiraRows = toJiraRows(
+      [
+        {
+          key: "MD-7",
+          fields: {
+            summary: "Kit issue",
+            status: { name: "In Review" },
+            assignee: { displayName: "Alex Coach" },
+            duedate: "2020-01-01",
+          },
+        },
+      ],
+      "https://club.atlassian.net",
+    );
+    const internal = [
+      {
+        key: "internal-1",
+        jiraKey: "MD-7",
+        title: "Kit issue",
+        owner: "Record Owner",
+        due: "2099-01-01",
+        status: "open",
+        overdue: false,
+        dueMs: Date.parse("2099-01-01"),
+      },
+      { key: "internal-2", jiraKey: "", title: "No link", owner: "Sam", due: "", status: "open" },
+    ];
+    const [enriched, untouched] = enrichActionRows(internal, jiraRows, Date.parse("2026-01-01"));
+    expect(enriched.owner).toBe("Alex Coach");
+    expect(enriched.due).toBe("2020-01-01");
+    expect(enriched.overdue).toBe(true);
+    expect(enriched.jira).toMatchObject({
+      owner: "Alex Coach",
+      status: "In Review",
+      url: "https://club.atlassian.net/browse/MD-7",
+    });
+    // The MATCHDAY record's own workflow status is preserved for the badge.
+    expect(enriched.status).toBe("open");
+    expect(untouched).toEqual(internal[1]);
   });
 });
