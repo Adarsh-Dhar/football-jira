@@ -80,6 +80,10 @@ export const ERROR_CATALOGUE: Record<
     status: 422,
     message: "Action plan does not belong to this assessment",
   },
+  [IMPACT_ERROR_CODES.ACTION_PLAN_JIRA_KEY_CONFLICT]: {
+    status: 409,
+    message: "Action plan is already linked to a different Jira issue",
+  },
 
   [IMPACT_ERROR_CODES.RULE_NOT_FOUND]: {
     status: 404,

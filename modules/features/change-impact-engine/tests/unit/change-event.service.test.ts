@@ -198,6 +198,104 @@ describe("ChangeEventService", () => {
     );
   });
 
+  it("persists sourceEntityId and filters change events by it", async () => {
+    const db = new FakeSqlClient();
+    const service = new ChangeEventService(db);
+
+    await service.ingestExternal(CLUB, {
+      title: "fixt.fixture.rescheduled (Rovers)",
+      sourceModule: "fixture-matchweek-manager",
+      sourceRef: "evt-fix-1",
+      sourceEntityId: "fixture-1",
+      changeType: "fixture.rescheduled",
+      occurredAt: "2026-02-01T00:00:00Z",
+    });
+    await service.ingestExternal(CLUB, {
+      title: "fixt.fixture.postponed (United)",
+      sourceModule: "fixture-matchweek-manager",
+      sourceRef: "evt-fix-2",
+      sourceEntityId: "fixture-2",
+      changeType: "fixture.postponed",
+      occurredAt: "2026-02-02T00:00:00Z",
+    });
+
+    const all = db.tables.impact_change_events;
+    assert.equal(all.length, 2);
+    assert.equal(all[0]!.source_entity_id, "fixture-1");
+    assert.equal(all[1]!.source_entity_id, "fixture-2");
+
+    const forFixture = await service.list(CLUB, {
+      sourceModule: "fixture-matchweek-manager",
+      sourceEntityId: "fixture-2",
+    });
+    assert.equal(forFixture.data.length, 1);
+    assert.equal(forFixture.data[0]!.sourceEntityId, "fixture-2");
+    assert.equal(forFixture.data[0]!.changeType, "fixture.postponed");
+  });
+
+  it("creates assessment, affected modules and action plans for a fixture reschedule", async () => {
+    const db = new FakeSqlClient();
+    db.seed("impact_rules", [
+      {
+        id: "rule-fixture",
+        club_id: CLUB,
+        name: "Fixture rescheduled — operational review",
+        trigger_event: "fixture.rescheduled",
+        condition: {},
+        actions: {
+          createAssessment: true,
+          summary: "A fixture change requires operational review.",
+          severity: "high",
+          affectedModules: [
+            {
+              moduleKey: "travel-logistics-management",
+              impactDescription: "Travel may no longer match.",
+              requiredAction: "Reconfirm travel.",
+            },
+          ],
+          actionPlans: [
+            { title: "Reconfirm travel and accommodation", dueInDays: 1 },
+          ],
+        },
+        status: "active",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+    ]);
+
+    const service = new ChangeEventService(db);
+    const { event } = await service.ingestExternal(CLUB, {
+      title: "fixt.fixture.rescheduled (Rovers)",
+      sourceModule: "fixture-matchweek-manager",
+      sourceRef: "evt-fix-resched",
+      sourceEntityId: "fixture-42",
+      changeType: "fixture.rescheduled",
+      occurredAt: "2026-02-01T00:00:00Z",
+      foreignEvent: "fixt.fixture.rescheduled",
+    });
+
+    assert.equal(event.sourceEntityId, "fixture-42");
+    assert.equal(db.tables.impact_impact_assessments.length, 1);
+    assert.equal(db.tables.impact_affected_modules.length, 1);
+    assert.equal(db.tables.impact_action_plans.length, 1);
+
+    const assessment = db.tables.impact_impact_assessments[0]!;
+    assert.equal(assessment.change_event_id, event.id);
+    assert.equal(assessment.severity, "high");
+
+    // The assessment is reachable through the changeEventId filter
+    // the Changes tab uses.
+    const { ImpactAssessmentService } = await import(
+      "../../services/impact-assessment.service.ts"
+    );
+    const assessmentService = new ImpactAssessmentService(db);
+    const listed = await assessmentService.list(CLUB, {
+      changeEventId: event.id,
+    });
+    assert.equal(listed.data.length, 1);
+    assert.equal(listed.data[0]!.id, assessment.id);
+  });
+
   it("scopes reads by club", async () => {
     const db = new FakeSqlClient();
     seedEvent(db);

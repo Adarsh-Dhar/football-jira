@@ -3,22 +3,43 @@
 const CLOSED = ["done", "completed", "complete", "closed", "cancelled", "canceled", "approved", "rejected", "resolved", "archived", "declined"];
 const PENDING = ["pending", "submitted", "requested", "draft", "proposed", "awaiting_approval", "open"];
 
-// Every source is an EXISTING backend list. Rows keep the original
-// record's status - My Actions never invents or copies statuses.
-// `only: "pending"` restricts approval-style lists to undecided items.
-// `go` targets the five consolidated destinations; the third element
-// is the contextual view inside that destination's single section.
+// Every source is an EXISTING backend list, narrowed to matchday
+// work only: MATCHDAY CONTROL is a matchweek readiness tool, so the
+// Action Queue shows fixture prep, matchday checklist items and
+// fixture-change action plans - nothing else. Rows keep the
+// original record's status - the queue never invents or copies
+// statuses. `go` targets the two operational destinations; the
+// third element is the contextual view inside that destination's
+// single section.
 export const ACTION_SOURCES = [
-  { id: "action-items", label: "Task", path: "/modules/communication-internal-collaboration/action-items", titleKeys: ["title"], dueKeys: ["dueOn"], ownerKeys: ["assigneeName"], access: "administration", go: ["home", "overview"] },
-  { id: "matchweek-tasks", label: "Matchweek task", path: "/modules/fixture-matchweek-manager/matchweek-tasks", titleKeys: ["title"], dueKeys: ["dueAt"], access: "matchweek", go: ["matchday", "match-centre", "fixture-centre"] },
-  { id: "checklist", label: "Matchday checklist", path: "/modules/matchday-operations-incident-centre/checklist-items", titleKeys: ["title"], dueKeys: ["dueAt"], ownerKeys: ["ownerName"], access: "club-operations", go: ["matchday", "match-centre", "fixture-centre"] },
-  { id: "onboarding", label: "Player onboarding", path: "/modules/squad-player-coordination/onboarding-tasks", titleKeys: ["title"], dueKeys: ["dueOn"], access: "squad", go: ["squad", "squad", "profiles"] },
-  { id: "dependencies", label: "Dependency", path: "/modules/cross-department-dependency-engine/dependencies", titleKeys: ["title"], dueKeys: ["dueAt", "dueOn"], access: "management", go: ["admin", "management"] },
-  { id: "ai-actions", label: "AI-proposed", path: "/modules/ai-manager-automation/proposed-actions", titleKeys: ["title"], dueKeys: [], access: "intelligence", only: "pending", go: ["admin", "intelligence"] },
-  { id: "recruit-approvals", label: "Recruitment approval", path: "/modules/recruitment-scouting-talent-identification/approvals", titleKeys: ["title"], dueKeys: [], access: "recruitment", only: "pending", go: ["recruitment", "pipeline"] },
-  { id: "purchase", label: "Purchase approval", path: "/modules/finance-budgets-club-expenditure/purchase-requests", titleKeys: ["title"], dueKeys: [], access: "finance", only: "pending", go: ["admin", "finance"] },
-  { id: "clearance", label: "Medical clearance request", path: "/modules/medical-performance-coordination/clearance-requests", titleKeys: ["playerName", "requestType"], dueKeys: [], access: "medical", only: "pending", go: ["squad", "squad", "medical"] },
-  { id: "leave", label: "Leave approval", path: "/modules/staff-management-human-resources/leave-requests", titleKeys: ["staffName"], dueKeys: ["startsOn"], access: "people-academy", only: "pending", go: ["admin", "people"] },
+  {
+    id: "matchweek-tasks",
+    label: "Matchweek task",
+    path: "/modules/fixture-matchweek-manager/matchweek-tasks",
+    titleKeys: ["title"],
+    dueKeys: ["dueAt"],
+    access: "matchweek",
+    go: ["matches", "fixtures", "fixture-centre"],
+  },
+  {
+    id: "checklist",
+    label: "Matchday checklist",
+    path: "/modules/matchday-operations-incident-centre/checklist-items",
+    titleKeys: ["title"],
+    dueKeys: ["dueAt"],
+    ownerKeys: ["ownerName"],
+    access: "club-operations",
+    go: ["matches", "fixtures", "fixture-centre"],
+  },
+  {
+    id: "change-action-plans",
+    label: "Fixture change action",
+    path: "/modules/change-impact-engine/action-plans?sourceModule=fixture-matchweek-manager",
+    titleKeys: ["title"],
+    dueKeys: ["dueOn"],
+    access: "matchweek",
+    go: ["matches", "fixtures", "fixture-centre"],
+  },
 ];
 
 const first = (item, keys = []) => {

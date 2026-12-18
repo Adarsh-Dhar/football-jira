@@ -5,7 +5,7 @@ import { useApiList, formatDate } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
 import { canSeePage } from "../../workflows/permissions";
 import { ACTION_SOURCES, toActionRows } from "./my-actions-utils";
-import { dedupeAgainstInternal, enrichActionRows } from "./jira-actions-utils";
+import { enrichActionRows } from "./jira-actions-utils";
 import { fetchJiraWorkItems } from "./jira-actions";
 import { getArea, sectionVisible, sectionTargets, viewVisible } from "../../workflows/navigation-catalog";
 
@@ -43,9 +43,9 @@ function useSource(source, roles) {
 }
 
 /**
- * My Actions: one inbox over tasks, approvals, dependencies and
- * AI-proposed actions that already exist in their own modules. Each
- * row opens the module section that owns the record.
+ * Action Queue: one inbox over matchweek tasks, matchday checklist
+ * items and fixture-change action plans. Each row opens the module
+ * section that owns the record.
  */
 export default function MyActions({ roles = [], onNavigate }) {
   // ACTION_SOURCES is a constant array, so the hook order is stable.
@@ -72,16 +72,23 @@ export default function MyActions({ roles = [], onNavigate }) {
   );
 
   // Real Jira work items, fetched as the signed-in user via
-  // requestJira. A jiraKey stored on a MATCHDAY OS record is only a
-  // reference - the authoritative key/title/assignee/due/status come
-  // from Jira itself, and Jira's own permissions decide visibility.
-  // The fetch waits for the internal sources so linked keys are known.
+  // requestJira - but ONLY the issues internal records explicitly
+  // link to. With no linked keys the request is skipped entirely;
+  // the queue never lists every unresolved issue assigned to the
+  // user. A jiraKey stored on a MATCHDAY CONTROL record is only a
+  // reference - the authoritative key/title/assignee/due/status
+  // come from Jira itself, and Jira's own permissions decide
+  // visibility.
   const [jira, setJira] = useState({ loading: true, rows: [], unavailable: false });
   useEffect(() => {
     if (loading) return undefined;
+    if (!linkedKeysKey) {
+      setJira({ loading: false, rows: [], unavailable: false });
+      return undefined;
+    }
     let alive = true;
     setJira((prev) => (prev.loading ? prev : { ...prev, loading: true }));
-    fetchJiraWorkItems({ issueKeys: linkedKeysKey ? linkedKeysKey.split(",") : [] })
+    fetchJiraWorkItems({ issueKeys: linkedKeysKey.split(",") })
       .then(({ rows: jiraIssueRows }) => {
         if (alive) setJira({ loading: false, rows: jiraIssueRows, unavailable: false });
       })
@@ -101,13 +108,6 @@ export default function MyActions({ roles = [], onNavigate }) {
     [rows, jira.rows],
   );
 
-  // Issues already represented by an internal record's jiraKey are
-  // not repeated - the internal row carries the badge instead.
-  const jiraRows = useMemo(
-    () => dedupeAgainstInternal(jira.rows, rows),
-    [jira.rows, rows],
-  );
-
   const overdue = displayRows.filter((row) => row.overdue).length;
 
   return (
@@ -115,7 +115,7 @@ export default function MyActions({ roles = [], onNavigate }) {
       <Box xcss={panelStyles}>
         <Stack space="space.100">
           <Inline spread="space-between" alignBlock="center">
-            <Heading as="h2">My Actions</Heading>
+            <Heading as="h2">Action Queue</Heading>
             <Inline space="space.100" alignBlock="center">
               {loading ? <Spinner size="small" /> : null}
               <Lozenge appearance={overdue ? "removed" : "success"}>{overdue} overdue</Lozenge>
@@ -123,7 +123,7 @@ export default function MyActions({ roles = [], onNavigate }) {
             </Inline>
           </Inline>
           <Text color="color.text.subtle" size="small">
-            Tasks, approvals, dependencies and AI-proposed actions from across the club. Rows linked to Jira show the issue's authoritative assignee, due date and status.
+            Matchweek tasks, fixture changes and operational actions requiring attention. Rows linked to Jira show the issue's authoritative assignee, due date and status.
           </Text>
         </Stack>
       </Box>
@@ -137,30 +137,7 @@ export default function MyActions({ roles = [], onNavigate }) {
           Jira work items are not available for your account.
         </SectionMessage>
       ) : null}
-      {jiraRows.length ? (
-        <Stack space="space.150">
-          <Heading as="h3">Jira work items</Heading>
-          {jiraRows.map((row) => (
-            <Box key={row.key} xcss={rowStyles}>
-              <Inline spread="space-between" alignBlock="center">
-                <Stack space="space.025">
-                  <Inline space="space.100" alignBlock="center">
-                    <Lozenge appearance="inprogress">{row.jiraKey}</Lozenge>
-                    <Text weight="semibold">{row.title}</Text>
-                  </Inline>
-                  <Text color="color.text.subtle" size="small">
-                    {[row.owner, row.due ? `Due ${formatDate(row.due)}` : "No due date", row.status]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </Text>
-                </Stack>
-                {row.url ? <Link href={row.url}>Open in Jira</Link> : null}
-              </Inline>
-            </Box>
-          ))}
-        </Stack>
-      ) : null}
-      {!loading && !displayRows.length && !jiraRows.length ? (
+      {!loading && !displayRows.length ? (
         <SectionMessage appearance="success">Nothing needs attention right now.</SectionMessage>
       ) : null}
       {displayRows.slice(0, 60).map((row) => (

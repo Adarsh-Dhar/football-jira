@@ -8,6 +8,7 @@ export interface ChangeEventRow {
   title: string;
   source_module: string;
   source_ref: string | null;
+  source_entity_id: string | null;
   change_type: string;
   occurred_at: string | Date | null;
   status: string;
@@ -19,6 +20,7 @@ export interface ChangeEventListOptions {
   status?: string;
   changeType?: string;
   sourceModule?: string;
+  sourceEntityId?: string;
   page: number;
   limit: number;
 }
@@ -52,6 +54,7 @@ export function toChangeEvent(row: ChangeEventRow) {
     title: row.title,
     sourceModule: row.source_module,
     sourceRef: row.source_ref ?? undefined,
+    sourceEntityId: row.source_entity_id ?? undefined,
     changeType: row.change_type,
     occurredAt: iso(row.occurred_at),
     status: row.status,
@@ -70,20 +73,22 @@ export class ChangeEventRepository {
     title: string;
     sourceModule: string;
     sourceRef?: string;
+    sourceEntityId?: string;
     changeType: string;
     occurredAt?: string;
   }): Promise<ChangeEventRow> {
     const result = await this.db.query<ChangeEventRow>(
       `INSERT INTO impact_change_events
          (club_id, title, source_module, source_ref,
-          change_type, occurred_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
+          source_entity_id, change_type, occurred_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [
         input.clubId,
         input.title,
         input.sourceModule,
         input.sourceRef ?? null,
+        input.sourceEntityId ?? null,
         input.changeType,
         input.occurredAt ?? null,
       ],
@@ -153,6 +158,9 @@ export class ChangeEventRepository {
     if (options.sourceModule) {
       add("source_module = ?", options.sourceModule);
     }
+    if (options.sourceEntityId) {
+      add("source_entity_id = ?", options.sourceEntityId);
+    }
 
     const where = conditions.join(" AND ");
     const offset = (options.page - 1) * options.limit;
@@ -185,6 +193,7 @@ export class ChangeEventRepository {
       title?: string;
       sourceModule?: string;
       sourceRef?: string | null;
+      sourceEntityId?: string | null;
       changeType?: string;
       occurredAt?: string | null;
       status?: ChangeEventStatus;
@@ -204,6 +213,9 @@ export class ChangeEventRepository {
     }
     if (fields.sourceRef !== undefined) {
       assign("source_ref", fields.sourceRef);
+    }
+    if (fields.sourceEntityId !== undefined) {
+      assign("source_entity_id", fields.sourceEntityId);
     }
     if (fields.changeType !== undefined) {
       assign("change_type", fields.changeType);

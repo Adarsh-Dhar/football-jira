@@ -42,7 +42,7 @@ const App = () => {
       const context = await apiRequest("/forge/bootstrap", { skipClubContext: true });
       const memberships = context.clubs || [];
       if (!memberships.length) {
-        throw new Error("Your Atlassian account has not been assigned to a MATCHDAY OS club.");
+        throw new Error("Your Atlassian account has not been assigned to a MATCHDAY CONTROL club.");
       }
       const active = memberships.find((item) => item.clubId === context.activeClubId) || memberships[0];
       setClub(active);
@@ -64,7 +64,7 @@ const App = () => {
         throw notificationResult.reason;
       }
     } catch (loadError) {
-      setError(loadError?.message || "Could not connect to MATCHDAY OS.");
+      setError(loadError?.message || "Could not connect to MATCHDAY CONTROL.");
     } finally {
       setLoading(false);
     }
@@ -78,7 +78,7 @@ const App = () => {
     <Box padding="space.200">
       <Stack space="space.200">
         <Inline spread="space-between" alignBlock="center">
-          <Heading as="h2">MATCHDAY OS</Heading>
+          <Heading as="h2">MATCHDAY CONTROL</Heading>
           <Lozenge appearance={error ? "removed" : loading ? "inprogress" : "success"}>
             {error ? "Unavailable" : loading ? "Connecting" : "Connected"}
           </Lozenge>

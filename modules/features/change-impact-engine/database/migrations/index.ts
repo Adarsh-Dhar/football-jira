@@ -7,5 +7,6 @@ import { migration as m5 } from "./006_create_impact_workflow_templates.ts";
 import { migration as m6 } from "./007_create_impact_workflow_runs.ts";
 import { migration as m7 } from "./008_create_impact_audit_logs.ts";
 import { migration as m8 } from "./009_create_impact_event_outbox.ts";
+import { migration as m9 } from "./010_add_fixture_provenance_and_jira_link.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9];

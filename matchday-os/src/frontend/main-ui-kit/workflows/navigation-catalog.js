@@ -1,11 +1,10 @@
-// Navigation source of truth for MATCHDAY OS.
+// Navigation source of truth for MATCHDAY CONTROL.
 //
-// Five manager destinations (Home, Squad, Matchday, Training, Recruitment)
-// group the existing screens by how a football manager works. Back-office
-// pages live in the separate Admin area. Each area has exactly ONE sidebar
-// section; everything else is reached through contextual `views` inside
-// that section, profile drill-downs or expandable panels - never through
-// additional sidebar entries.
+// The product surface is deliberately narrow: Matches and Action
+// Queue for every operational role, plus one admin-only
+// Configuration destination. Specialist club-management pages are
+// hidden from navigation (their modules and permissions are
+// untouched) rather than deleted.
 //
 // A section renders one of:
 //   - kind "page":    an existing dedicated page component (pageId)
@@ -24,125 +23,46 @@ import { WORKSPACE_MODULES } from "../feature-catalog";
 
 export const AREAS = [
   {
-    id: "home",
-    title: "Home",
-    sections: [
-      // The shell's "home" renderer stacks the command centre, My
-      // Actions, calendar, briefings and reports into one overview.
-      { id: "overview", title: "Overview", kind: "panel", panel: "home" },
-    ],
-  },
-  {
-    id: "squad",
-    title: "Squad",
+    id: "matches",
+    title: "Matches",
     sections: [
       {
-        id: "squad",
-        title: "Squad",
-        // The section is visible when the role may see ANY of its
-        // views; each view still applies its own narrower gate, so a
-        // medical user sees Squad › Medical and nothing else.
-        access: ["squad", "medical", "player-relations", "contracts"],
-        views: [
-          // SquadPage = squad board + Player 360 (profile, availability,
-          // medical, contract, performance, welfare and discipline in
-          // one permission-aware profile call). This is the ONLY
-          // manager-facing squad view.
-          { id: "profiles", label: "Squad & Player 360", kind: "page", pageId: "squad", access: "squad" },
-          // Specialist queues remain for the roles that own them and
-          // for administrators, but are no longer sibling views for
-          // ordinary managers - that detail lives inside Player 360.
-          { id: "medical", label: "Medical & injuries", kind: "page", pageId: "medical", access: "medical", allowedRoles: ["admin", "medical"] },
-          { id: "contracts", label: "Contracts & registration", kind: "page", pageId: "contracts", access: "contracts", allowedRoles: ["admin", "finance"] },
-          { id: "welfare", label: "Welfare & relations", kind: "page", pageId: "player-relations", access: "player-relations", allowedRoles: ["admin"] },
-          { id: "eligibility", label: "Eligibility & suspensions", kind: "page", pageId: "eligibility", access: "eligibility", allowedRoles: ["admin"] },
-        ],
-      },
-    ],
-  },
-  {
-    id: "matchday",
-    title: "Matchday",
-    sections: [
-      {
-        id: "match-centre",
-        title: "Match Centre",
+        id: "fixtures",
+        title: "Fixtures",
         access: "matchweek",
-        views: [
-          // FixtureCentre is THE Matchday workspace: one fixture,
-          // six contextual tabs (overview, team, tactics,
-          // preparation, operations, report) plus admin-only records.
-          { id: "fixture-centre", label: "Match centre", kind: "fixture-centre" },
-          // The standalone pages stay for administrators; managers
-          // work the same workflows inside the fixture tabs, so they
-          // are not offered as sibling views.
-          { id: "matchweek", label: "Matchweek workspace", kind: "page", pageId: "matchweek", allowedRoles: ["admin"] },
-          { id: "tactics", label: "Tactics & opposition", kind: "page", pageId: "tactical", access: "tactical", allowedRoles: ["admin"] },
-        ],
+        kind: "fixture-centre",
       },
     ],
   },
   {
-    id: "training",
-    title: "Training",
+    id: "action-queue",
+    title: "Action Queue",
     sections: [
       {
-        id: "training",
-        title: "Training & performance",
-        access: "training",
-        views: [
-          // TrainingPage hosts the unified workspace: planner,
-          // sessions, drills, attendance AND fitness/GPS/workload.
-          { id: "workspace", label: "Training & performance", kind: "page", pageId: "training" },
-          // Kept as a records-focused view so administrators retain
-          // the generic performance resource screens.
-          { id: "performance-records", label: "Performance records", kind: "page", pageId: "performance", access: "performance", allowedRoles: ["admin"] },
-        ],
-      },
-    ],
-  },
-  {
-    id: "recruitment",
-    title: "Recruitment",
-    sections: [
-      {
-        id: "pipeline",
-        title: "Recruitment pipeline",
-        access: "recruitment",
-        // One pipeline for managers: RecruitmentPage = pipeline board
-        // + CandidateProfile (reports, trials, due diligence, medicals,
-        // approvals and signed-player linking). The generic scouting
-        // records stay on the page's admin-only records tab, and
-        // transfers live under Squad › Contracts for admins/finance.
-        kind: "page",
-        pageId: "recruitment",
+        id: "actions",
+        title: "Action Queue",
+        access: "matchweek",
+        kind: "actions",
       },
     ],
   },
 ];
 
-// Admin is NOT a manager destination. It holds the back-office pages that were
-// removed from everyday navigation, plus Settings and the Advanced Data
-// Explorer. Every section is role-restricted by `allowedRoles` AND by its
-// existing page gate; the backend remains authoritative.
+// Configuration is NOT an operational destination. It holds the
+// club & Jira setup panel for administrators only; every section is
+// role-restricted by `allowedRoles` AND by its existing page gate;
+// the backend remains authoritative.
 export const ADMIN_AREA = {
-  id: "admin",
-  title: "Admin",
+  id: "configuration",
+  title: "Configuration",
   sections: [
-    { id: "general", title: "Club settings", kind: "panel", panel: "settings", allowedRoles: ["admin"] },
-    { id: "explorer", title: "Advanced Data Explorer", kind: "panel", panel: "explorer", allowedRoles: ["admin"] },
-    { id: "management", title: "Departments & Dependencies", kind: "page", pageId: "management", access: "management", allowedRoles: ["admin"] },
-    { id: "intelligence", title: "Intelligence & Automation", kind: "page", pageId: "intelligence", access: "intelligence", allowedRoles: ["admin"] },
-    { id: "operations-hub", title: "Club Operations", kind: "page", pageId: "club-operations", access: "club-operations", allowedRoles: ["admin"] },
-    { id: "people", title: "People & Academy", kind: "page", pageId: "people-academy", access: "people-academy", allowedRoles: ["admin"] },
-    { id: "finance", title: "Finance", kind: "page", pageId: "finance", access: "finance", allowedRoles: ["admin", "finance"] },
-    { id: "governance", title: "Governance", kind: "page", pageId: "governance", access: "governance", allowedRoles: ["admin"] },
-    { id: "media", title: "Media & Events", access: "media", allowedRoles: ["admin", "media"],
-      views: [
-        { id: "media", label: "Media & communications", kind: "page", pageId: "media" },
-        { id: "events", label: "Events & hospitality", kind: "records", picks: ["club-events-hospitality-community-engagement/*"] },
-      ] },
-    { id: "administration", title: "Administration", kind: "page", pageId: "administration", access: "administration", allowedRoles: ["admin"] },
+    {
+      id: "settings",
+      title: "Club & Jira setup",
+      kind: "panel",
+      panel: "settings",
+      allowedRoles: ["admin"],
+    },
   ],
 };
 
@@ -181,14 +101,11 @@ export function visibleAreas(roles = []) {
   return AREAS.filter((area) => visibleSections(area, roles).length > 0);
 }
 
-// Default landing area by role. A convenience only; never a permission.
+// Default landing area. MATCHDAY CONTROL is a matchweek tool, so
+// every operational role lands on Matches. A convenience only;
+// never a permission.
 export function defaultLanding(roles = []) {
-  const has = (role) => roles.includes(role);
-  if (has("admin") || has("staff")) return "home";
-  if (has("coach")) return "matchday";
-  if (has("medical")) return "squad";
-  if (has("finance") || has("media")) return "admin";
-  return "home";
+  return "matches";
 }
 
 /**

@@ -10,6 +10,7 @@ export const updateSchema = createSchema.partial().extend({
 });
 export const listQuerySchema = z.object({
   status: z.enum(["draft", "complete"]).optional(),
+  changeEventId: z.uuid().optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

@@ -1,9 +1,10 @@
 permissions:
   scopes:
     # Lets My Actions fetch the signed-in user's own Jira work items
-    # via requestJira (asUser). Without it the section simply shows
-    # "not available" - nothing else depends on this scope.
+    # via requestJira (asUser), and lets the Changes tab create Jira
+    # issues when a manager approves a fixture-change action plan.
     - read:jira-work
+    - write:jira-work
 modules:
   jira:globalPage:
     - key: jira-global-page
@@ -11,19 +12,19 @@ modules:
       resolver:
         endpoint: matchday-api-endpoint
       render: native
-      title: MATCHDAY OS
+      title: MATCHDAY CONTROL
   jira:issuePanel:
     - key: jira-issue-panel
       resource: main-ui-kit/entry-2
       resolver:
         endpoint: matchday-api-endpoint
       render: native
-      title: MATCHDAY OS
+      title: MATCHDAY CONTROL
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   jira:adminPage:
     - key: jira-admin-page-documents
       resource: custom-ui-documents
-      title: MATCHDAY OS Documents
+      title: MATCHDAY CONTROL Documents
   endpoint:
     - key: matchday-api-endpoint
       remote: matchday-api

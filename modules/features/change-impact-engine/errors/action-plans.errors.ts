@@ -19,6 +19,17 @@ export function actionPlanInvalidStatus(
   });
 }
 
+export function actionPlanJiraKeyConflict(input: {
+  actionPlanId: string;
+  existingKey: string;
+  requestedKey: string;
+}) {
+  return impactError({
+    code: IMPACT_ERROR_CODES.ACTION_PLAN_JIRA_KEY_CONFLICT,
+    details: input,
+  });
+}
+
 export function actionPlanAssessmentMismatch(input: {
   actionPlanId: string;
   assessmentId: string;

@@ -45,6 +45,7 @@ export interface ChangeEventListQuery {
   status?: string;
   changeType?: string;
   sourceModule?: string;
+  sourceEntityId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -53,6 +54,7 @@ export interface CreateChangeEventInput {
   title: string;
   sourceModule: string;
   sourceRef?: string;
+  sourceEntityId?: string;
   changeType: string;
   occurredAt?: string;
 }
@@ -84,6 +86,7 @@ export class ChangeEventService {
       status: query.status,
       changeType: query.changeType,
       sourceModule: query.sourceModule,
+      sourceEntityId: query.sourceEntityId,
       page,
       limit,
     });
@@ -110,6 +113,7 @@ export class ChangeEventService {
         title: input.title,
         sourceModule: input.sourceModule,
         sourceRef: input.sourceRef,
+        sourceEntityId: input.sourceEntityId,
         changeType: input.changeType,
         occurredAt: input.occurredAt,
       });
@@ -199,6 +203,7 @@ export class ChangeEventService {
       title: input.title,
       sourceModule: input.sourceModule,
       sourceRef: input.sourceRef,
+      sourceEntityId: input.sourceEntityId,
       changeType: input.changeType,
       occurredAt: input.occurredAt,
       status: input.status,

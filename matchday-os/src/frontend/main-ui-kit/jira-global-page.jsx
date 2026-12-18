@@ -281,8 +281,8 @@ function SmallList({ title, items, emptyText, primaryKey, secondaryKey, renderAc
 }
 
 function normaliseError(error) {
-  if (error?.status === 401) return "Your Forge session could not be verified. Refresh Jira and reopen MATCHDAY OS.";
-  if (error?.status === 403) return "Your MATCHDAY OS account does not have permission to access this information.";
+  if (error?.status === 401) return "Your Forge session could not be verified. Refresh Jira and reopen MATCHDAY CONTROL.";
+  if (error?.status === 403) return "Your MATCHDAY CONTROL account does not have permission to access this information.";
   if (error?.status === 404) return "This backend resource is not available at the requested endpoint.";
   if (error?.status >= 500) return "The backend encountered an error. Check the backend logs and try again.";
   return error?.message || "An unexpected error occurred.";
@@ -763,12 +763,12 @@ function RecordDetails({ record, onClose, onEdit }) {
 const App = () => {
   // Navigation: six primary areas -> sections. `viewId`/`ctx` let search
   // results and record links open a specific view or record.
-  const [nav, setNav] = useState({ areaId: "home", sectionId: "overview", viewId: null, ctx: {} });
+  const [nav, setNav] = useState({ areaId: "matches", sectionId: "fixtures", viewId: null, ctx: {} });
   function go(areaId, sectionId, viewId = null, ctx = {}) {
     setNav({ areaId, sectionId, viewId, ctx });
   }
   const [retryCount, setRetryCount] = useState(0);
-  const [status, setStatus] = useState("Connecting to MATCHDAY OS…");
+  const [status, setStatus] = useState("Connecting to MATCHDAY CONTROL…");
   const [bootstrap, setBootstrap] = useState(null);
   const [activeClub, setActiveClub] = useState(null);
   const [dashboard, setDashboard] = useState({});
@@ -834,7 +834,7 @@ const App = () => {
       if (loaded === 0) {
         // Every request failed: keep the failure visible, do not claim a connection.
         const firstError = sources.find((source) => source?.error)?.error;
-        setDashboardError(firstError || "The MATCHDAY OS backend did not respond.");
+        setDashboardError(firstError || "The MATCHDAY CONTROL backend did not respond.");
         setStatus("Backend unavailable — no live club data");
       } else {
         setLastRefreshed(new Date().toISOString());
@@ -1123,7 +1123,7 @@ const App = () => {
 
         const memberships = context.clubs || [];
         if (!memberships.length) {
-          setStatus("Your Atlassian account is verified but has not been assigned to a MATCHDAY OS club.");
+          setStatus("Your Atlassian account is verified but has not been assigned to a MATCHDAY CONTROL club.");
           return;
         }
 
@@ -1645,7 +1645,7 @@ const App = () => {
               <Heading as="h3">Backend connection</Heading>
               <Lozenge appearance={activeClub ? "success" : "removed"}>{activeClub ? "Connected" : "Not connected"}</Lozenge>
             </Inline>
-            <Inline spread="space-between"><Text color="color.text.subtle">Application</Text><Text weight="medium">MATCHDAY OS</Text></Inline>
+            <Inline spread="space-between"><Text color="color.text.subtle">Application</Text><Text weight="medium">MATCHDAY CONTROL</Text></Inline>
             <Inline spread="space-between"><Text color="color.text.subtle">Forge account</Text><Text weight="medium">{bootstrap?.accountId || "—"}</Text></Inline>
             <Inline spread="space-between"><Text color="color.text.subtle">Jira Cloud ID</Text><Text weight="medium">{bootstrap?.cloudId || "—"}</Text></Inline>
             <Inline spread="space-between"><Text color="color.text.subtle">Installation</Text><Text weight="medium">{bootstrap?.installationId || "—"}</Text></Inline>
@@ -1733,7 +1733,7 @@ const App = () => {
       <Box padding="space.300">
         <Stack space="space.200" alignInline="center">
           <Spinner size="large" />
-          <Heading as="h2">MATCHDAY OS</Heading>
+          <Heading as="h2">MATCHDAY CONTROL</Heading>
           <Text color="color.text.subtle">Verifying your Jira identity and connecting to club data…</Text>
         </Stack>
       </Box>
@@ -1751,7 +1751,7 @@ const App = () => {
     return (
       <Box padding="space.300">
         <Stack space="space.200">
-          <Heading as="h1">MATCHDAY OS</Heading>
+          <Heading as="h1">MATCHDAY CONTROL</Heading>
           <SectionMessage appearance="information">
             Your Atlassian account is verified. Create a new club (you will become its administrator), or accept an invitation from an existing club's administrator to join it.
           </SectionMessage>
@@ -1856,7 +1856,7 @@ const App = () => {
     return (
       <Box padding="space.300">
         <Stack space="space.200">
-          <Heading as="h1">MATCHDAY OS</Heading>
+          <Heading as="h1">MATCHDAY CONTROL</Heading>
           <SectionMessage appearance="error">{dashboardError}</SectionMessage>
           <Button appearance="primary" onClick={() => { setDashboardError(""); setStatus("Reconnecting…"); setRetryCount((count) => count + 1); }}>Retry connection</Button>
         </Stack>
@@ -1869,7 +1869,7 @@ const App = () => {
       <Stack space="space.250">
         <Inline spread="space-between" alignBlock="center">
           <Stack space="space.025">
-            <Heading as="h1">MATCHDAY OS</Heading>
+            <Heading as="h1">MATCHDAY CONTROL</Heading>
             <Text color="color.text.subtle" size="small">PROFESSIONAL FOOTBALL CLUB OPERATIONS</Text>
           </Stack>
           <Stack space="space.050" alignInline="end">
@@ -1932,7 +1932,7 @@ const App = () => {
 
         <Inline spread="space-between" alignBlock="center">
           <Text color="color.text.subtle" size="small">{status}</Text>
-          <Text color="color.text.subtle" size="small">MATCHDAY OS · Connected to your club backend</Text>
+          <Text color="color.text.subtle" size="small">MATCHDAY CONTROL · Connected to your club backend</Text>
         </Inline>
       </Stack>
     </Box>

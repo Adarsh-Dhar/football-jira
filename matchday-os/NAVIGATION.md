@@ -1,95 +1,74 @@
-# MATCHDAY OS — lightweight manager navigation
+# MATCHDAY CONTROL — matchweek navigation
 
-Five manager destinations — **Home, Squad, Matchday, Training, Recruitment** — plus a
-global **Matchday AI** panel and a separate, role-restricted **Admin** area.
-Backend modules, schemas, APIs, permission policies and the demo seeder are untouched.
+MATCHDAY CONTROL is an operational readiness application for football
+club matchweek managers. The visible product surface is deliberately
+narrow: **Matches**, **Action Queue** and an admin-only
+**Configuration** destination. Backend modules, schemas, APIs,
+permission policies and the demo seeder are untouched — specialist
+club-management pages are hidden from navigation, not deleted.
 
-Source of truth: `workflows/navigation-catalog.js`. Page registry: `pages/page-registry.js`.
+Source of truth: `workflows/navigation-catalog.js`.
 
-Each manager destination has exactly **one sidebar entry** and, for ordinary
-managers, exactly **one principal view**. Specialist queues that used to be sibling
-views remain reachable only for admins and the role that owns them (via view-level
-`allowedRoles`); generic record browsing is administrator-only everywhere.
+## Destinations
 
-## Destination structure
-
-| Destination | Manager view | Also visible to |
+| Destination | Contents | Visible to |
 |---|---|---|
-| Home | Overview (command centre + My Actions + calendar + briefings + reports) | all roles |
-| Squad | Squad & Player 360 | admins also see Medical, Contracts, Welfare, Eligibility views; medical role sees Medical; finance sees Contracts |
-| Matchday | Fixture Centre (integrated fixture workspace) | admins also see Matchweek and Tactics pages |
-| Training | Training & performance (three groups) | admins also see Performance records |
-| Recruitment | Recruitment pipeline + CandidateProfile | admins also get the page's All records tab |
+| Matches | Fixtures — the integrated match workspace | roles with `matchweek` access (admin, staff, coach) |
+| Action Queue | Matchweek tasks, matchday checklist items and fixture-change action plans | same |
+| Configuration | Club & Jira setup panel | `admin` only |
 
-## Squad
+There is no sidebar and no global AI/chat panel: each destination has
+exactly one section, so the top bar is the whole navigation. Every
+role lands on **Matches** (`defaultLanding`).
 
-`SquadPage` = depth-chart board (positional filters, squad groups, availability
-indicators, player search) + `Player360`. Player 360 uses progressive disclosure:
-Overview, Medical, Performance, Development, Contract & Eligibility, Welfare &
-Discipline, More — permission-restricted sections still enforce backend checks.
-Team-level injury/availability alerts are summarised on the squad board.
+## Matches → Fixtures (`FixtureCentre.jsx`)
 
-## Matchday
+One fixture, one operational plan, one change history. Three tabs:
 
-`FixtureCentre.jsx` is the single Matchday workspace. One fixture keeps its id
-through every tab: Overview, Team, Tactics, Preparation, Operations, Report — plus
-an administrator-only Records tab.
+- **Overview** — fixture details, readiness counts computed from the
+  fixture's matchweek tasks (Total / Completed / Blocked / Remaining),
+  an `At risk` / `Ready` / `In progress` status and department
+  sign-off progress. No invented percentages or demo numbers.
+- **Runbook** — `MatchweekWorkspace` (squad readiness, department
+  sign-offs, preparation tasks, outstanding approvals, all scoped to
+  the fixture's matchweek) plus the action plans the change-impact
+  engine generated for this fixture, with owners and deadlines.
+- **Changes** — `FixtureImpactReview.jsx`: the fixture's real change
+  events (`sourceModule=fixture-matchweek-manager` +
+  `sourceEntityId=<fixtureId>`), the assessments they produced, the
+  affected departments with impact descriptions and required actions,
+  and the proposed action plans. Each plan can be approved — which
+  creates (or reuses, via the `matchday-action-<id>` label) a real
+  Jira issue using ADF — or rejected. The saved `jiraIssueKey` and
+  the issue's authoritative Jira status are shown with a browse link.
 
-- `MatchweekWorkspace` and `TeamSelectionBoard` accept a controlled
-  `fixtureId`/`onFixtureChange` pair; standalone pages keep their internal picker.
-- Fixture ids are normalised to strings; linkage reads `fixtureId` with a
-  `fixture_id` fallback.
-- `TravelPlanner` accepts an optional `fixture`/`fixtureId`. Trips can be
-  formally linked via `logi_trips.fixture_id` (set through the trip form's
-  "Linked fixture" field); unlinked trips fall back to INFERENCE by departure
-  date (≤4 days before kickoff) or opponent name, and each row is labelled
-  `linked`/`inferred`. Disruptions/documents follow the matched trips. While
-  the fixture object is still loading — or cannot be found — the panel shows
-  no travel records rather than falling back to club-wide trips.
-  Without a fixture it stays club-wide for the operations hub.
+The former Team, Tactics, Preparation, Operations, Report and Records
+tabs are no longer part of the workspace; their components still
+exist for administrators via the module pages.
 
-## Training
+## Action Queue (`MyActions.jsx`)
 
-`TrainingWorkspace.jsx` organises the toolkit into three groups — **Plan**
-(sessions, drill library), **Attendance** (register), **Fitness & Performance**
-(workload, GPS import, athlete mapping, fitness testing). All components reused;
-nothing deleted.
+Only matchday work: matchweek tasks, matchday checklist items and
+fixture-change action plans (the last filtered server-side through
+`action-plans?sourceModule=fixture-matchweek-manager`, which joins
+through assessment → change event). Jira is fetched **only** for
+issue keys that internal records explicitly link to — never the
+user's whole unresolved queue.
 
-## Recruitment
+## Configuration
 
-One pipeline with stage filters. The default "All stages" view is a compact
-single-column list grouped by effective stage (empty stages omitted); the
-stage filter narrows to one flat list. Effective stages: Discovered →
-Monitoring → Shortlisted → Trial → Due diligence → Approval → Signed, plus
-Rejected. Trial, due-diligence and approval positions are derived from linked
-records. `CandidateProfile.jsx` covers reports, trials, due diligence, medical
-requests, approvals and signed-player linking.
-Global search and My Actions deep-link into a candidate via `targetId` context.
+`renderSettings` in `jira-global-page.jsx` is unchanged: club
+bootstrap, membership and settings logic are preserved. This is also
+where the Jira project/issue-type choice surfaces when approving
+actions (the approve flow itself loads the user's real projects and
+issue types — nothing is hardcoded).
 
-## My Actions + Jira
+## Backend flow
 
-Internal action sources are unchanged. Additionally, `jira-actions.js` fetches the
-signed-in user's real open Jira issues via `requestJira` (`read:jira-work` scope),
-plus any issues explicitly linked from MATCHDAY records (`key in (...)`), shows
-key/title/assignee/due/status with a browse link, and skips issues already
-represented by an internal record's `jiraKey`. Internal rows whose `jiraKey`
-resolves are enriched with Jira's authoritative assignee, due date and status
-(`Jira: <status>` plus a Jira link); the record's own status badge is preserved.
-Requires the new scope — redeploy AND reinstall after pulling (major version
-upgrade).
-
-## Form drafts
-
-`components/shared/draft-store.js` preserves unsaved form values keyed by
-club + user + resource + record (in-memory only — drafts do NOT survive a full
-webview reload). `FormRenderer` auto-saves on change, restores on return, clears on
-successful submit, and Close/Cancel/Discard now behave consistently: leaving with
-unsaved changes offers "Close and keep draft", "Keep editing" or "Discard changes";
-only "Discard changes" clears the draft.
-
-## "All records" tabs
-
-Hidden unless the role is in `RECORDS_TAB_ROLES` (`workflows/permissions.js`,
-default `["admin"]`) — applied in `DepartmentWorkspacePage`, `SquadPage`,
-`RecruitmentPage`, `PerformancePage`, `MatchweekPage`, `TacticalPage`,
-`MedicalPage`, `TrainingPage` and the Fixture Centre Records tab.
+`fixt.fixture.*` outbox events are mapped to `fixture.*` change types,
+persisted with `source_entity_id` = the fixture id, evaluated against
+the seeded fixture impact rules, and produce an assessment +
+affected-module records + action plans per event. Approving an action
+plan PATCHes `jiraIssueKey` (write-once, conflict-protected); the
+unique partial index on `(club_id, jira_issue_key)` prevents duplicate
+links.

@@ -1,0 +1,462 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Box,
+  Button,
+  Inline,
+  Link,
+  Lozenge,
+  SectionMessage,
+  Select,
+  Spinner,
+  Stack,
+  Text,
+  xcss,
+} from "@forge/react";
+
+import { apiRequest, extractCollection } from "../../api";
+import StatusBadge from "../shared/StatusBadge";
+import {
+  Field,
+  LoadingOrError,
+  Panel,
+  formatDate,
+  optionValue,
+  safeText,
+  softPanelStyles,
+  useApiList,
+} from "../shared/ui";
+import {
+  createJiraIssueFromActionPlan,
+  fetchJiraProjectOptions,
+  fetchJiraWorkItems,
+} from "./jira-actions";
+
+const CHANGE_EVENTS = "/modules/change-impact-engine/change-events";
+const ASSESSMENTS = "/modules/change-impact-engine/impact-assessments";
+const AFFECTED_MODULES = "/modules/change-impact-engine/affected-modules";
+const ACTION_PLANS = "/modules/change-impact-engine/action-plans";
+
+const rowStyles = xcss({
+  borderColor: "color.border",
+  borderStyle: "solid",
+  borderWidth: "border.width",
+  borderRadius: "border.radius",
+  padding: "space.100",
+});
+
+function normId(value) {
+  return value === null || value === undefined ? "" : String(value);
+}
+
+/**
+ * FixtureImpactReview is the Changes tab of the fixture workspace:
+ * the real change-event history for ONE fixture, the impact
+ * assessments the engine generated from the seeded rules, the
+ * affected departments and the proposed action plans - plus the
+ * approve/reject controls that turn an approved plan into a real
+ * Jira issue. Every row comes from the change-impact-engine API;
+ * nothing is hardcoded or AI-generated.
+ */
+export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) {
+  const events = useApiList(
+    fixtureId
+      ? `${CHANGE_EVENTS}?sourceModule=fixture-matchweek-manager&sourceEntityId=${encodeURIComponent(fixtureId)}&pageSize=100`
+      : "",
+    { enabled: Boolean(fixtureId) },
+  );
+
+  const [eventId, setEventId] = useState("");
+  useEffect(() => {
+    if (!events.items.length) {
+      if (eventId) setEventId("");
+      return;
+    }
+    if (!events.items.some((e) => normId(e.id) === eventId)) {
+      setEventId(normId(events.items[0].id));
+    }
+  }, [events.items, eventId]);
+
+  const assessments = useApiList(
+    eventId ? `${ASSESSMENTS}?changeEventId=${encodeURIComponent(eventId)}&pageSize=100` : "",
+    { enabled: Boolean(eventId) },
+  );
+
+  const [assessmentId, setAssessmentId] = useState("");
+  useEffect(() => {
+    if (!assessments.items.length) {
+      if (assessmentId) setAssessmentId("");
+      return;
+    }
+    if (!assessments.items.some((a) => normId(a.id) === assessmentId)) {
+      setAssessmentId(normId(assessments.items[0].id));
+    }
+  }, [assessments.items, assessmentId]);
+
+  const affected = useApiList(
+    assessmentId ? `${AFFECTED_MODULES}?assessmentId=${encodeURIComponent(assessmentId)}&pageSize=100` : "",
+    { enabled: Boolean(assessmentId) },
+  );
+  const plans = useApiList(
+    assessmentId ? `${ACTION_PLANS}?assessmentId=${encodeURIComponent(assessmentId)}&pageSize=100` : "",
+    { enabled: Boolean(assessmentId) },
+  );
+
+  // Authoritative Jira status for every linked issue key.
+  const linkedKeys = useMemo(
+    () => [...new Set(plans.items.map((p) => p.jiraIssueKey).filter(Boolean))],
+    [plans.items],
+  );
+  const [jiraStatus, setJiraStatus] = useState({});
+  useEffect(() => {
+    if (!linkedKeys.length) {
+      setJiraStatus({});
+      return undefined;
+    }
+    let alive = true;
+    fetchJiraWorkItems({ issueKeys: linkedKeys })
+      .then(({ rows }) => {
+        if (!alive) return;
+        const map = {};
+        for (const row of rows) map[row.jiraKey] = row;
+        setJiraStatus(map);
+      })
+      .catch(() => {
+        if (alive) setJiraStatus({});
+      });
+    return () => {
+      alive = false;
+    };
+  }, [linkedKeys.join(",")]);
+
+  if (!fixtureId) {
+    return (
+      <SectionMessage appearance="information">
+        Choose a fixture to review its change impact.
+      </SectionMessage>
+    );
+  }
+
+  return (
+    <Stack space="space.200">
+      <Panel
+        title="Fixture change history"
+        subtitle="Reschedules, kickoff changes and postponements recorded for this fixture."
+      >
+        <LoadingOrError loading={events.loading} error={events.error} />
+        {!events.loading && !events.items.length ? (
+          <Text color="color.text.subtle" size="small">
+            No fixture changes recorded yet. Change the kickoff time or
+            postpone the fixture to see the impact workflow here.
+          </Text>
+        ) : null}
+        {events.items.length ? (
+          <Stack space="space.100">
+            {events.items.map((event) => (
+              <Box key={event.id} xcss={rowStyles}>
+                <Inline spread="space-between" alignBlock="center">
+                  <Stack space="space.025">
+                    <Inline space="space.100" alignBlock="center">
+                      <Lozenge appearance="inprogress">{safeText(event.changeType, 40)}</Lozenge>
+                      <Text weight="semibold">{safeText(event.title, 80)}</Text>
+                    </Inline>
+                    <Text color="color.text.subtle" size="small">
+                      {event.occurredAt ? formatDate(event.occurredAt) : "No timestamp"}
+                    </Text>
+                  </Stack>
+                  <Button
+                    appearance={normId(event.id) === eventId ? "primary" : "subtle"}
+                    onClick={() => setEventId(normId(event.id))}
+                  >
+                    Review impact
+                  </Button>
+                </Inline>
+              </Box>
+            ))}
+          </Stack>
+        ) : null}
+      </Panel>
+
+      {eventId ? (
+        <Panel
+          title="Impact assessments"
+          subtitle="Assessments generated by the impact engine for the selected change."
+        >
+          <LoadingOrError loading={assessments.loading} error={assessments.error} />
+          {!assessments.loading && !assessments.items.length ? (
+            <Text color="color.text.subtle" size="small">
+              No impact assessment exists for this change yet.
+            </Text>
+          ) : null}
+          {assessments.items.length > 1 ? (
+            <Inline space="space.100" shouldWrap>
+              {assessments.items.map((a) => (
+                <Button
+                  key={a.id}
+                  appearance={normId(a.id) === assessmentId ? "primary" : "subtle"}
+                  onClick={() => setAssessmentId(normId(a.id))}
+                >
+                  {safeText(a.summary || "Assessment", 40)}
+                </Button>
+              ))}
+            </Inline>
+          ) : null}
+        </Panel>
+      ) : null}
+
+      {assessmentId ? (
+        <>
+          <Panel
+            title="Affected departments"
+            subtitle="Departments the engine flagged for this change, with the required follow-up."
+          >
+            <LoadingOrError loading={affected.loading} error={affected.error} />
+            {!affected.loading && !affected.items.length ? (
+              <Text color="color.text.subtle" size="small">
+                No affected departments recorded for this assessment.
+              </Text>
+            ) : null}
+            <Stack space="space.100">
+              {affected.items.map((mod) => (
+                <Box key={mod.id} xcss={softPanelStyles}>
+                  <Stack space="space.050">
+                    <Inline spread="space-between" alignBlock="center">
+                      <Text weight="semibold">{safeText(mod.moduleKey, 60)}</Text>
+                      <StatusBadge status={mod.status} />
+                    </Inline>
+                    {mod.impactDescription ? (
+                      <Text size="small">{safeText(mod.impactDescription, 160)}</Text>
+                    ) : null}
+                    {mod.requiredAction ? (
+                      <Text size="small" color="color.text.subtle">
+                        Required: {safeText(mod.requiredAction, 160)}
+                      </Text>
+                    ) : null}
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          </Panel>
+
+          <Panel
+            title="Proposed actions"
+            subtitle="Approve an action to create its Jira issue, or reject it."
+          >
+            <LoadingOrError loading={plans.loading} error={plans.error} />
+            {!plans.loading && !plans.items.length ? (
+              <Text color="color.text.subtle" size="small">
+                No action plans were generated for this assessment.
+              </Text>
+            ) : null}
+            <Stack space="space.150">
+              {plans.items.map((plan) => (
+                <ActionPlanRow
+                  key={plan.id}
+                  plan={plan}
+                  fixture={fixture}
+                  jira={plan.jiraIssueKey ? jiraStatus[plan.jiraIssueKey] : null}
+                  onChanged={() => plans.reload()}
+                />
+              ))}
+            </Stack>
+          </Panel>
+        </>
+      ) : null}
+    </Stack>
+  );
+}
+
+/**
+ * One proposed action plan with its approve/reject controls. The
+ * approve flow loads the user's real Jira projects and issue types
+ * (nothing is hardcoded), creates-or-reuses the issue via its
+ * unique label, then persists the returned key through the
+ * action-plan PATCH endpoint.
+ */
+function ActionPlanRow({ plan, fixture, jira, onChanged }) {
+  const [projects, setProjects] = useState(null); // null = not loaded
+  const [projectKey, setProjectKey] = useState("");
+  const [issueTypeId, setIssueTypeId] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const project = useMemo(
+    () => (projects || []).find((p) => p.key === projectKey) || null,
+    [projects, projectKey],
+  );
+  const issueTypeOptions = useMemo(
+    () =>
+      (project?.issueTypes || []).map((t) => ({
+        label: t.name,
+        value: t.id,
+      })),
+    [project],
+  );
+
+  const linked = Boolean(plan.jiraIssueKey);
+  const cancelled = plan.status === "cancelled";
+  const decided = linked || cancelled || plan.status === "done";
+
+  async function ensureProjects() {
+    if (projects) return projects;
+    const list = await fetchJiraProjectOptions();
+    setProjects(list);
+    return list;
+  }
+
+  async function startApprove() {
+    setError("");
+    setNotice("");
+    setBusy("projects");
+    try {
+      const list = await ensureProjects();
+      if (list.length && !projectKey) {
+        setProjectKey(list[0].key);
+      }
+    } catch (err) {
+      setError(err?.message || "Could not load Jira projects.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function approve() {
+    setError("");
+    setNotice("");
+    setBusy("approve");
+    try {
+      const result = await createJiraIssueFromActionPlan({
+        projectKey,
+        issueTypeId,
+        actionPlan: plan,
+        fixture,
+      });
+      // Persist the authoritative key; the same-key retry is
+      // idempotent so a repeated approve cannot duplicate the link.
+      await apiRequest(`${ACTION_PLANS}/${encodeURIComponent(plan.id)}`, {
+        method: "PATCH",
+        body: {
+          jiraIssueKey: result.key,
+          ...(plan.status === "open" ? { status: "in_progress" } : {}),
+        },
+      });
+      setNotice(
+        result.reused
+          ? `Reused existing Jira issue ${result.key}.`
+          : `Created Jira issue ${result.key}.`,
+      );
+      onChanged();
+    } catch (err) {
+      setError(err?.message || "Jira issue creation failed.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function reject() {
+    setError("");
+    setNotice("");
+    setBusy("reject");
+    try {
+      await apiRequest(`${ACTION_PLANS}/${encodeURIComponent(plan.id)}`, {
+        method: "PATCH",
+        body: { status: "cancelled" },
+      });
+      onChanged();
+    } catch (err) {
+      setError(err?.message || "Could not reject the action plan.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <Box xcss={rowStyles}>
+      <Stack space="space.100">
+        <Inline spread="space-between" alignBlock="center">
+          <Stack space="space.025">
+            <Inline space="space.100" alignBlock="center">
+              <Text weight="semibold">{safeText(plan.title, 90)}</Text>
+              {plan.jiraIssueKey ? <Lozenge appearance="inprogress">{plan.jiraIssueKey}</Lozenge> : null}
+            </Inline>
+            <Text color="color.text.subtle" size="small">
+              {[
+                plan.dueOn ? `Due ${formatDate(plan.dueOn)}` : "No due date",
+                jira?.status ? `Jira: ${jira.status}` : null,
+                plan.ownerId ? `Owner ${safeText(plan.ownerId, 24)}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Text>
+          </Stack>
+          <Inline space="space.100" alignBlock="center">
+            <StatusBadge status={plan.status} />
+            {plan.jiraIssueKey && jira?.url ? <Link href={jira.url}>Open in Jira</Link> : null}
+            {!plan.jiraIssueKey && jira?.url ? <Link href={jira.url}>Jira</Link> : null}
+          </Inline>
+        </Inline>
+
+        {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
+        {notice ? <SectionMessage appearance="success">{notice}</SectionMessage> : null}
+
+        {!decided ? (
+          <Stack space="space.100">
+            {!projects ? (
+              <Inline space="space.100">
+                <Button
+                  appearance="primary"
+                  isDisabled={busy !== ""}
+                  onClick={() => void startApprove()}
+                >
+                  {busy === "projects" ? "Loading Jira…" : "Approve & create Jira task"}
+                </Button>
+                <Button appearance="subtle" isDisabled={busy !== ""} onClick={() => void reject()}>
+                  {busy === "reject" ? "Rejecting…" : "Reject"}
+                </Button>
+              </Inline>
+            ) : (
+              <>
+                <Inline space="space.150" shouldWrap alignBlock="end">
+                  <Field label="Jira project">
+                    <Select
+                      options={(projects || []).map((p) => ({ label: `${p.name} (${p.key})`, value: p.key }))}
+                      value={optionValue(
+                        (projects || []).map((p) => ({ label: `${p.name} (${p.key})`, value: p.key })),
+                        projectKey,
+                      )}
+                      onChange={(option) => {
+                        setProjectKey(option?.value || "");
+                        setIssueTypeId("");
+                      }}
+                    />
+                  </Field>
+                  <Field label="Issue type">
+                    <Select
+                      options={issueTypeOptions}
+                      value={optionValue(issueTypeOptions, issueTypeId)}
+                      onChange={(option) => setIssueTypeId(option?.value || "")}
+                    />
+                  </Field>
+                </Inline>
+                <Inline space="space.100">
+                  <Button
+                    appearance="primary"
+                    isDisabled={busy !== "" || !projectKey || !issueTypeId}
+                    onClick={() => void approve()}
+                  >
+                    {busy === "approve" ? "Creating…" : "Create Jira issue"}
+                  </Button>
+                  <Button appearance="subtle" isDisabled={busy !== ""} onClick={() => void reject()}>
+                    Reject
+                  </Button>
+                </Inline>
+              </>
+            )}
+          </Stack>
+        ) : null}
+
+        {busy === "approve" || busy === "projects" ? <Spinner size="small" /> : null}
+      </Stack>
+    </Box>
+  );
+}

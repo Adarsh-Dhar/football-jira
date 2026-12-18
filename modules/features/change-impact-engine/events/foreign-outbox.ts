@@ -111,15 +111,35 @@ async function ingestForeignEvent(
   const payload = (parsed.payload && typeof parsed.payload === "object"
     ? parsed.payload
     : parsed) as Record<string, unknown>;
+  // Fixture events nest the fixture differently per event type:
+  // rescheduled/kickoff_changed carry { fixture, previousKickoff,
+  // newKickoff } while postponed/cancelled carry the fixture
+  // itself. Prefer the opponent name for a readable title.
+  const fixtureLike =
+    payload.fixture && typeof payload.fixture === "object"
+      ? (payload.fixture as Record<string, unknown>)
+      : payload;
   const subject =
-    String(payload.title ?? payload.playerId ?? payload.name ?? "") ||
-    String(parsed.aggregateId ?? row.id);
+    String(
+      fixtureLike.opponent ??
+        payload.title ??
+        payload.playerId ??
+        payload.name ??
+        "",
+    ) || String(parsed.aggregateId ?? row.id);
+  // The aggregate id IS the originating entity (e.g. the fixture
+  // id for fixt.* events); persisting it lets the Changes tab ask
+  // "which events belong to this fixture?" without parsing titles.
+  const sourceEntityId =
+    String(parsed.aggregateId ?? parsed.aggregate_id ?? "") ||
+    undefined;
   const changeType = FOREIGN_EVENT_MAP[eventName] ?? eventName;
   const service = new ChangeEventService(db);
   await service.ingestExternal(clubId, {
     title: `${eventName} (${subject})`,
     sourceModule: source.module,
     sourceRef: String(parsed.eventId ?? parsed.id ?? `${source.table}:${row.id}`),
+    sourceEntityId,
     changeType,
     occurredAt: String(parsed.occurredAt ?? new Date().toISOString()),
     foreignEvent: eventName,

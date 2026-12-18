@@ -41,6 +41,7 @@ export {
 export {
   actionPlanNotFound,
   actionPlanInvalidStatus,
+  actionPlanJiraKeyConflict,
   actionPlanAssessmentMismatch,
 } from "./action-plans.errors.ts";
 

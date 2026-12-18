@@ -5,6 +5,7 @@ import type { SqlClient } from "../../academy-youth-development/database/index.t
 import {
   actionPlanAssessmentMismatch,
   actionPlanInvalidStatus,
+  actionPlanJiraKeyConflict,
   actionPlanNotFound,
   assessmentNotFound,
 } from "../errors/index.ts";
@@ -48,6 +49,7 @@ export interface ActionPlanListQuery {
   assessmentId?: string;
   status?: string;
   ownerId?: string;
+  sourceModule?: string;
   page?: number;
   pageSize?: number;
 }
@@ -57,6 +59,7 @@ export interface CreateActionPlanInput {
   title: string;
   ownerId?: string;
   dueOn?: string;
+  jiraIssueKey?: string;
 }
 
 export class ActionPlanService {
@@ -80,6 +83,7 @@ export class ActionPlanService {
       assessmentId: query.assessmentId,
       status: query.status,
       ownerId: query.ownerId,
+      sourceModule: query.sourceModule,
       page,
       limit,
     });
@@ -159,6 +163,21 @@ export class ActionPlanService {
       throw actionPlanNotFound(actionPlanId);
     }
 
+    // A Jira issue link is authoritative once written: re-linking
+    // to a different key would silently orphan the first issue, so
+    // only re-submitting the SAME key (idempotent retry) is allowed.
+    if (
+      input.jiraIssueKey !== undefined &&
+      current.jira_issue_key &&
+      input.jiraIssueKey !== current.jira_issue_key
+    ) {
+      throw actionPlanJiraKeyConflict({
+        actionPlanId,
+        existingKey: current.jira_issue_key,
+        requestedKey: input.jiraIssueKey,
+      });
+    }
+
     if (
       input.assessmentId !== undefined &&
       input.assessmentId !== current.assessment_id
@@ -185,6 +204,7 @@ export class ActionPlanService {
       title: input.title,
       ownerId: input.ownerId,
       dueOn: input.dueOn,
+      jiraIssueKey: input.jiraIssueKey,
       status: input.status,
     });
 

@@ -2,9 +2,10 @@ import type { SqlClient } from "../../../academy-youth-development/database/inde
 import type { Seed, SeedContext } from "./seed.types.ts";
 
 import { seed as workflowTemplates } from "./workflow-templates.seed.ts";
+import { seed as fixtureImpactRules } from "./fixture-impact-rules.seed.ts";
 
 /** Reference seeds safe for every environment. */
-export const seeds: readonly Seed[] = [workflowTemplates];
+export const seeds: readonly Seed[] = [workflowTemplates, fixtureImpactRules];
 
 export type { Seed, SeedContext, SeedStatement } from "./seed.types.ts";
 

@@ -46,6 +46,13 @@ export const FOREIGN_EVENT_MAP: Record<string, string> = {
   "academy.fixture.postponed": "fixture.postponed",
   "academy.fixture.cancelled": "fixture.cancelled",
   "academy.fixture.rescheduled": "fixture.rescheduled",
+  // Fixture-matchweek-manager outbox event names. These are the
+  // names the fixture module actually emits; without the mapping
+  // they would arrive as raw `fixt.*` change types that no rule
+  // or workflow template triggers on.
+  "fixt.fixture.rescheduled": "fixture.rescheduled",
+  "fixt.fixture.kickoff_changed": "fixture.kickoff_changed",
+  "fixt.fixture.postponed": "fixture.postponed",
 };
 
 /**

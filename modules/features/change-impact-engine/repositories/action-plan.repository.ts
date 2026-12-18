@@ -9,6 +9,7 @@ export interface ActionPlanRow {
   title: string;
   owner_id: string | null;
   due_on: string | Date | null;
+  jira_issue_key: string | null;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -18,6 +19,7 @@ export interface ActionPlanListOptions {
   assessmentId?: string;
   status?: string;
   ownerId?: string;
+  sourceModule?: string;
   page: number;
   limit: number;
 }
@@ -57,6 +59,7 @@ export function toActionPlan(row: ActionPlanRow) {
         : row.due_on
           ? String(row.due_on).slice(0, 10)
           : undefined,
+    jiraIssueKey: row.jira_issue_key ?? undefined,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -125,6 +128,24 @@ export class ActionPlanRepository {
     }
     if (options.status) add("status = ?", options.status);
     if (options.ownerId) add("owner_id = ?", options.ownerId);
+    if (options.sourceModule) {
+      // Action plans belong to assessments; the assessment belongs
+      // to a change event. Filtering by the change event's source
+      // module keeps foreign-module plans out of the matchday
+      // Action Queue.
+      params.push(options.sourceModule);
+      conditions.push(
+        `EXISTS (
+           SELECT 1
+           FROM impact_impact_assessments assessment
+           JOIN impact_change_events change_event
+             ON change_event.id = assessment.change_event_id
+            AND change_event.club_id = assessment.club_id
+           WHERE assessment.id = impact_action_plans.assessment_id
+             AND change_event.source_module = $${params.length}
+         )`,
+      );
+    }
 
     const where = conditions.join(" AND ");
     const offset = (options.page - 1) * options.limit;
@@ -158,6 +179,7 @@ export class ActionPlanRepository {
       title?: string;
       ownerId?: string | null;
       dueOn?: string | null;
+      jiraIssueKey?: string | null;
       status?: ActionPlanStatus;
     },
   ): Promise<ActionPlanRow | null> {
@@ -175,6 +197,9 @@ export class ActionPlanRepository {
     if (fields.title !== undefined) assign("title", fields.title);
     if (fields.ownerId !== undefined) assign("owner_id", fields.ownerId);
     if (fields.dueOn !== undefined) assign("due_on", fields.dueOn);
+    if (fields.jiraIssueKey !== undefined) {
+      assign("jira_issue_key", fields.jiraIssueKey);
+    }
     if (fields.status !== undefined) assign("status", fields.status);
 
     if (sets.length === 0) {

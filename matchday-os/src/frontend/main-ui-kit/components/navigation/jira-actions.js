@@ -2,41 +2,47 @@ import { requestJira, view } from "@forge/bridge";
 
 import { toJiraRows } from "./jira-actions-utils";
 
-// JQL for the signed-in user's own unresolved work items. requestJira
-// runs as the user, so Jira's own browse permissions apply - a user
-// without Jira access simply gets an error and no rows are shown.
-const JIRA_JQL =
-  "assignee = currentUser() AND resolution = Unresolved";
+const JIRA_KEY_PATTERN = /^[A-Z][A-Z0-9]+-\d+$/;
+
+async function jiraHeaders() {
+  return {
+    accept: "application/json",
+    "content-type": "application/json",
+  };
+}
+
+async function siteUrl() {
+  const context = await view.getContext().catch(() => null);
+  return context?.siteUrl || "";
+}
+
+function issueUrl(base, key) {
+  return base ? `${base.replace(/\/$/, "")}/browse/${key}` : "";
+}
 
 /**
- * Fetches Jira work items plus the site URL used to build browse
- * links. `issueKeys` (already validated against the strict
- * PROJ-123 pattern by jiraKeyOf) additionally pulls the specific
- * issues that MATCHDAY OS records link to, so those records can be
- * enriched with Jira's authoritative status/assignee even when the
- * issue is assigned to someone else or already resolved. Returns
- * { rows, siteUrl } or throws; callers treat any failure as
- * "Jira not authorised/unavailable".
+ * Fetches ONLY the Jira issues that MATCHDAY CONTROL records link
+ * to. `issueKeys` must already be validated against the strict
+ * PROJ-123 pattern by jiraKeyOf. With no linked keys the request is
+ * skipped entirely - the Action Queue never lists every unresolved
+ * issue assigned to the user. Returns { rows, siteUrl } or throws;
+ * callers treat any failure as "Jira not authorised/unavailable".
  */
 export async function fetchJiraWorkItems({ maxResults = 15, issueKeys = [] } = {}) {
-  const context = await view.getContext().catch(() => null);
-  const siteUrl = context?.siteUrl || "";
-
   const keys = (issueKeys || [])
     .map((key) => String(key || "").trim())
-    .filter((key) => /^[A-Z][A-Z0-9]+-\d+$/.test(key));
-  const jql = keys.length
-    ? `(${JIRA_JQL}) OR (key in (${keys.join(", ")})) ORDER BY updated DESC`
-    : `${JIRA_JQL} ORDER BY updated DESC`;
+    .filter((key) => JIRA_KEY_PATTERN.test(key));
+
+  const base = await siteUrl();
+  if (!keys.length) {
+    return { rows: [], siteUrl: base };
+  }
 
   const response = await requestJira("/rest/api/3/search/jql", {
     method: "POST",
-    headers: {
-      accept: "application/json",
-      "content-type": "application/json",
-    },
+    headers: await jiraHeaders(),
     body: JSON.stringify({
-      jql,
+      jql: `key in (${keys.join(", ")}) ORDER BY updated DESC`,
       maxResults,
       fields: ["summary", "status", "assignee", "duedate"],
     }),
@@ -46,5 +52,137 @@ export async function fetchJiraWorkItems({ maxResults = 15, issueKeys = [] } = {
   }
   const data = await response.json();
   const issues = Array.isArray(data?.issues) ? data.issues : [];
-  return { rows: toJiraRows(issues, siteUrl), siteUrl };
+  return { rows: toJiraRows(issues, base), siteUrl: base };
+}
+
+/**
+ * Loads the Jira projects the signed-in user can create issues in,
+ * including each project's issue types. Used by the approve flow so
+ * no project key or issue type id is hardcoded.
+ */
+export async function fetchJiraProjectOptions() {
+  const response = await requestJira(
+    "/rest/api/3/project/search?maxResults=50&expand=issueTypes",
+    { method: "GET", headers: await jiraHeaders() },
+  );
+  if (!response || !response.ok) {
+    throw new Error(
+      `Jira project search failed (${response?.status ?? "no response"})`,
+    );
+  }
+  const data = await response.json();
+  const projects = Array.isArray(data?.values) ? data.values : [];
+  return projects
+    .filter((project) => project?.key)
+    .map((project) => ({
+      key: String(project.key),
+      name: String(project.name || project.key),
+      issueTypes: (project.issueTypes || [])
+        .filter((type) => type?.id && !type.subtask)
+        .map((type) => ({ id: String(type.id), name: String(type.name || type.id) })),
+    }));
+}
+
+/**
+ * Creates (or reuses) a Jira issue for an approved action plan.
+ *
+ * Deduplication: before creating, Jira is searched for the unique
+ * `matchday-action-<plan id>` label. If a previous attempt created
+ * the issue but the app failed before saving the key, the existing
+ * issue is returned instead of a duplicate.
+ *
+ * The description uses Atlassian Document Format, required by the
+ * Jira Cloud REST API v3. Returns { key, url, reused } or throws -
+ * permission failures surface to the caller, never silently.
+ */
+export async function createJiraIssueFromActionPlan({
+  projectKey,
+  issueTypeId,
+  actionPlan,
+  fixture,
+}) {
+  const project = String(projectKey || "").trim();
+  const issueType = String(issueTypeId || "").trim();
+  if (!project) throw new Error("Choose a Jira project first.");
+  if (!issueType) throw new Error("Choose a Jira issue type first.");
+  if (!actionPlan?.id || !actionPlan?.title) {
+    throw new Error("The action plan is missing its id or title.");
+  }
+
+  const base = await siteUrl();
+  const label = `matchday-action-${actionPlan.id}`;
+
+  // Reuse check: an issue carrying this plan's unique label already
+  // exists, so return it rather than creating a duplicate.
+  const search = await requestJira("/rest/api/3/search/jql", {
+    method: "POST",
+    headers: await jiraHeaders(),
+    body: JSON.stringify({
+      jql: `labels = "${label}" ORDER BY created ASC`,
+      maxResults: 1,
+      fields: ["summary"],
+    }),
+  });
+  if (!search || !search.ok) {
+    throw new Error(
+      `Jira issue lookup failed (${search?.status ?? "no response"})`,
+    );
+  }
+  const found = await search.json();
+  const existing = Array.isArray(found?.issues) ? found.issues[0] : null;
+  if (existing?.key) {
+    return {
+      key: String(existing.key),
+      url: issueUrl(base, existing.key),
+      reused: true,
+    };
+  }
+
+  const opponent = fixture?.opponent ? String(fixture.opponent) : "Fixture";
+  const kickoff = fixture?.kickoffAt ? String(fixture.kickoffAt) : "";
+
+  const response = await requestJira("/rest/api/3/issue", {
+    method: "POST",
+    headers: await jiraHeaders(),
+    body: JSON.stringify({
+      fields: {
+        project: { key: project },
+        issuetype: { id: issueType },
+        summary: actionPlan.title,
+        description: {
+          type: "doc",
+          version: 1,
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                {
+                  type: "text",
+                  text:
+                    `MATCHDAY CONTROL action\n` +
+                    `Fixture: ${opponent}\n` +
+                    `Kickoff: ${kickoff}\n` +
+                    `Action: ${actionPlan.title}`,
+                },
+              ],
+            },
+          ],
+        },
+        labels: ["matchday-control", label],
+        ...(actionPlan.dueOn ? { duedate: actionPlan.dueOn } : {}),
+      },
+    }),
+  });
+  if (!response || !response.ok) {
+    const detail = await response?.text?.().catch(() => "");
+    throw new Error(
+      `Jira issue creation failed (${response?.status ?? "no response"})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+    );
+  }
+  const created = await response.json();
+  const key = String(created?.key || "");
+  if (!key) {
+    throw new Error("Jira did not return an issue key.");
+  }
+  return { key, url: issueUrl(base, key), reused: false };
 }

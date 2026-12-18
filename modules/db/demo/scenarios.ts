@@ -3412,38 +3412,92 @@ async function seedIntelligence(db: Client, ctx: ScenarioContext): Promise<void>
     description: "Responsible for U18-to-U21 transitions.",
   }, S);
 
-  // Impact engine.
+  // Impact engine: a match-specific change workflow. The change
+  // event points at a real seeded fixture via source_entity_id so
+  // the fixture workspace Changes tab can find it; the assessment,
+  // affected modules and action plans mirror what the engine
+  // generates from the seeded fixture impact rules.
+  const impactFixture = ctx.fixtures.find((f) => f.status === "scheduled") ?? ctx.fixtures[0];
   const change = await ins(db, ctx, "impact_change_events", {
-    title: "Change — head coach appointment",
-    source_module: "staff-management-human-resources",
-    source_ref: "coach-appointment-2026",
-    change_type: "appointment",
+    title: `fixt.fixture.rescheduled (${impactFixture?.label ?? "fixture"})`,
+    source_module: "fixture-matchweek-manager",
+    source_ref: `demo-fixture-reschedule-${impactFixture?.id ?? "none"}`,
+    source_entity_id: impactFixture?.id ?? null,
+    change_type: "fixture.rescheduled",
     occurred_at: "2026-09-01T00:00:00Z",
     status: lit(ctx, "impact_change_events", "status") ?? "assessed",
   }, S);
   if (change) {
     const assessment = await ins(db, ctx, "impact_impact_assessments", {
       change_event_id: idOf(change),
-      summary: "Coaching change affects tactics, training and selection.",
+      summary: "A fixture change requires operational review.",
       severity: "high",
       status: lit(ctx, "impact_impact_assessments", "status") ?? "completed",
     }, S);
     if (assessment) {
-      await ins(db, ctx, "impact_affected_modules", {
-        assessment_id: idOf(assessment),
-        module_key: "squad-player-coordination",
-        impact_description: "Squad selection criteria may change.",
-        required_action: "Review selection policy",
-        status: lit(ctx, "impact_affected_modules", "status") ?? "identified",
-      }, S);
-      await ins(db, ctx, "impact_action_plans", {
-        assessment_id: idOf(assessment),
-        title: "Communicate change to squad",
-        owner_id: ctx.staff[0]?.id ?? null,
-        due_on: "2026-09-30",
-        status: lit(ctx, "impact_action_plans", "status", [/open|pending/i]) ?? "open",
-      }, S);
+      const affectedSpecs: [string, string, string][] = [
+        ["travel-logistics-management", "Travel and accommodation arrangements may no longer match the fixture.", "Reconfirm departure, arrival and accommodation."],
+        ["facilities-infrastructure-maintenance", "Venue access and preparation may need to be rescheduled.", "Reconfirm venue access and preparation."],
+        ["kit-equipment-management", "Equipment transport and preparation deadlines may have changed.", "Update the equipment transport plan."],
+        ["match-officials-competition-administration", "Officials and competition arrangements may need confirmation.", "Reconfirm match officials and competition arrangements."],
+        ["communication-internal-collaboration", "Squad and staff need the revised match information.", "Notify relevant staff and squad members."],
+      ];
+      for (const [moduleKey, impactDescription, requiredAction] of affectedSpecs) {
+        await ins(db, ctx, "impact_affected_modules", {
+          assessment_id: idOf(assessment),
+          module_key: moduleKey,
+          impact_description: impactDescription,
+          required_action: requiredAction,
+          status: lit(ctx, "impact_affected_modules", "status") ?? "identified",
+        }, S);
+      }
+      const planTitles = [
+        "Reconfirm travel and accommodation",
+        "Confirm venue access and preparation",
+        "Update kit and equipment transport",
+        "Reconfirm match officials",
+        "Notify squad and staff of revised details",
+      ];
+      for (const title of planTitles) {
+        await ins(db, ctx, "impact_action_plans", {
+          assessment_id: idOf(assessment),
+          title,
+          owner_id: ctx.staff[0]?.id ?? null,
+          due_on: "2026-09-30",
+          status: lit(ctx, "impact_action_plans", "status", [/open|pending/i]) ?? "open",
+        }, S);
+      }
     }
+  }
+  // Fixture impact rules mirror the module seed so the engine can
+  // react to real fixt.* outbox events even before seeds run.
+  const fixtureRuleActions = JSON.stringify({
+    createAssessment: true,
+    summary: "A fixture change requires operational review.",
+    severity: "high",
+    affectedModules: [
+      { moduleKey: "travel-logistics-management", impactDescription: "Travel and accommodation arrangements may no longer match the fixture.", requiredAction: "Reconfirm departure, arrival and accommodation." },
+      { moduleKey: "facilities-infrastructure-maintenance", impactDescription: "Venue access and preparation may need to be rescheduled.", requiredAction: "Reconfirm venue access and preparation." },
+      { moduleKey: "kit-equipment-management", impactDescription: "Equipment transport and preparation deadlines may have changed.", requiredAction: "Update the equipment transport plan." },
+      { moduleKey: "match-officials-competition-administration", impactDescription: "Officials and competition arrangements may need confirmation.", requiredAction: "Reconfirm match officials and competition arrangements." },
+      { moduleKey: "communication-internal-collaboration", impactDescription: "Squad and staff need the revised match information.", requiredAction: "Notify relevant staff and squad members." },
+    ],
+    actionPlans: [
+      { title: "Reconfirm travel and accommodation", dueInDays: 1 },
+      { title: "Confirm venue access and preparation", dueInDays: 1 },
+      { title: "Update kit and equipment transport", dueInDays: 1 },
+      { title: "Reconfirm match officials", dueInDays: 1 },
+      { title: "Notify squad and staff of revised details", dueInDays: 1 },
+    ],
+  });
+  for (const trigger of ["fixture.rescheduled", "fixture.kickoff_changed", "fixture.postponed"]) {
+    await ins(db, ctx, "impact_rules", {
+      name: `Fixture ${trigger.split(".")[1]} — operational review`,
+      trigger_event: trigger,
+      condition: {},
+      actions: fixtureRuleActions,
+      status: lit(ctx, "impact_rules", "status") ?? "active",
+    }, S);
   }
   await ins(db, ctx, "impact_rules", {
     name: "Contract expiry impacts registration",

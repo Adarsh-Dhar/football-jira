@@ -1,58 +1,35 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, Button, Heading, Inline, SectionMessage, Select, Stack, Text } from "@forge/react";
+import { Box, Button, Heading, Inline, Lozenge, SectionMessage, Select, Stack, Text } from "@forge/react";
 
 import StatusBadge from "../shared/StatusBadge";
-import SectionRecords from "./SectionRecords";
 import MatchweekWorkspace from "../matchweek/MatchweekWorkspace";
-import TeamSelectionBoard from "../selection/TeamSelectionBoard";
-import TacticalWorkspace from "../tactical/TacticalWorkspace";
-import MatchdayOperationsBoard from "../club-operations/MatchdayOperationsBoard";
-import TravelPlanner from "../club-operations/TravelPlanner";
-import KitInventoryBoard from "../club-operations/KitInventoryBoard";
-import CateringWorkspace from "../club-operations/CateringWorkspace";
-import { LoadingOrError, Panel, formatDate, safeText, softPanelStyles, useApiList } from "../shared/ui";
-import { canSeePage, canSeeRecordsTab } from "../../workflows/permissions";
+import FixtureImpactReview from "./FixtureImpactReview";
+import { LoadingOrError, Panel, formatDate, normaliseError, safeText, softPanelStyles, useApiList } from "../shared/ui";
+import { apiRequest, extractCollection } from "../../api";
+import { canSeePage } from "../../workflows/permissions";
 
 const FIXTURES = "/modules/fixture-matchweek-manager/fixtures";
-const MATCHDAY_SQUADS = "/modules/fixture-matchweek-manager/matchday-squads";
 const MATCHWEEKS = "/modules/fixture-matchweek-manager/matchweeks";
 const MATCHWEEK_TASKS = "/modules/fixture-matchweek-manager/matchweek-tasks";
-const MATCH_REPORTS = "/modules/fixture-matchweek-manager/match-reports";
-const MATCH_SUMMARIES = "/modules/player-performance-sports-science/match-summaries";
-const GAME_PLANS = "/modules/tactical-strategy-decision-management/game-plans";
+const SIGNOFFS = "/modules/fixture-matchweek-manager/matchweek-signoffs";
+const CHANGE_EVENTS = "/modules/change-impact-engine/change-events";
+const ASSESSMENTS = "/modules/change-impact-engine/impact-assessments";
+const ACTION_PLANS = "/modules/change-impact-engine/action-plans";
 
-// Generic record management for every matchday-related module. These
-// are the same curated resources the old sidebar sections exposed;
-// create/edit/approve actions remain permission-gated per record.
-const RECORDS_PICKS = [
-  "fixture-matchweek-manager/*",
-  "tactical-strategy-decision-management/*",
-  "matchday-operations-incident-centre/*",
-  "travel-logistics-management/*",
-  "travel-accommodation-relocation/*",
-  "kit-equipment-management/*",
-  "nutrition-catering-management/*",
-];
-
-const TABS = [
+export const TABS = [
   { id: "overview", label: "Overview" },
-  { id: "team", label: "Team" },
-  { id: "tactics", label: "Tactics" },
-  { id: "preparation", label: "Preparation" },
-  { id: "operations", label: "Operations" },
-  { id: "report", label: "Report" },
-  { id: "records", label: "Records" },
+  { id: "runbook", label: "Runbook" },
+  { id: "changes", label: "Changes" },
 ];
+
+// Departmental sign-off departments mirror MATCHWEEK_SIGNOFF_DEPARTMENTS
+// in the backend; used only to summarise status on the Overview tab.
+const SIGNOFF_DEPARTMENTS = ["medical", "tactical", "travel", "security", "operations"];
 
 /** Normalise whatever id shape arrives (string, uuid object, number). */
 function normId(value) {
   if (value === null || value === undefined) return "";
   return String(value);
-}
-
-/** Fixture linkage is stored as fixtureId; tolerate snake_case too. */
-function fixtureRef(item) {
-  return normId(item?.fixtureId ?? item?.fixture_id);
 }
 
 function fixtureOptions(fixtures) {
@@ -84,63 +61,73 @@ function CountTile({ label, value, loading }) {
   );
 }
 
-function FixtureReport({ fixtureId, roles }) {
-  const reports = useApiList(`${MATCH_REPORTS}?fixtureId=${encodeURIComponent(fixtureId)}`, {
-    enabled: Boolean(fixtureId) && canSeePage("matchweek", roles),
-  });
-  const summaries = useApiList(MATCH_SUMMARIES, {
-    enabled: Boolean(fixtureId) && canSeePage("performance", roles),
-    pageSize: 200,
-  });
-  const reportRows = reports.items.filter((r) => fixtureRef(r) === fixtureId);
-  const summaryRows = summaries.items.filter((s) => fixtureRef(s) === fixtureId);
+const CLOSED_TASK = ["done", "completed", "cancelled"];
+const BLOCKED_TASK = ["blocked"];
 
-  return (
-    <Stack space="space.200">
-      <Panel title="Match report" subtitle="Result and report for this fixture.">
-        <LoadingOrError loading={reports.loading} error={reports.error} />
-        {!reports.loading && !reportRows.length ? (
-          <Text color="color.text.subtle" size="small">No match report recorded for this fixture yet.</Text>
-        ) : (
-          <Stack space="space.100">
-            {reportRows.map((r) => (
-              <Box key={r.id} xcss={softPanelStyles}>
-                <Inline spread="space-between" alignBlock="center">
-                  <Stack space="space.025">
-                    <Text weight="semibold">{safeText(r.score || r.title || "Match report", 60)}</Text>
-                    {r.summary ? <Text size="small" color="color.text.subtle">{safeText(r.summary, 140)}</Text> : null}
-                  </Stack>
-                  <StatusBadge status={r.status} />
-                </Inline>
-              </Box>
-            ))}
-          </Stack>
-        )}
-      </Panel>
-      <Panel title="Player match summaries" subtitle="Per-player performance summaries for this fixture.">
-        <LoadingOrError loading={summaries.loading} error={summaries.error} />
-        {!summaries.loading && !summaryRows.length ? (
-          <Text color="color.text.subtle" size="small">No player match summaries for this fixture.</Text>
-        ) : (
-          <Stack space="space.100">
-            {summaryRows.slice(0, 25).map((s) => (
-              <Inline key={s.id} spread="space-between" alignBlock="center">
-                <Text size="small">{safeText(s.playerName || s.summaryRef || "Player summary", 80)}</Text>
-                {s.status ? <StatusBadge status={s.status} /> : null}
-              </Inline>
-            ))}
-          </Stack>
-        )}
-      </Panel>
-    </Stack>
-  );
+function taskStatus(task) {
+  return String(task?.status || "").toLowerCase();
 }
 
 /**
- * Fixture Centre is the integrated Match Centre: pick ONE fixture and
- * work through overview, team selection, tactics, preparation,
- * operations and the match report without losing the fixture context.
- * The same fixture id is passed into every child workspace.
+ * Loads every change-impact artefact that belongs to ONE fixture:
+ * its change events (filtered by sourceEntityId), each event's
+ * assessments and each assessment's action plans. Used by the
+ * Runbook tab so approved fixture-change actions appear alongside
+ * the matchweek tasks.
+ */
+function useFixtureImpacts(fixtureId, enabled) {
+  const events = useApiList(
+    enabled && fixtureId
+      ? `${CHANGE_EVENTS}?sourceModule=fixture-matchweek-manager&sourceEntityId=${encodeURIComponent(fixtureId)}&pageSize=100`
+      : "",
+    { enabled: Boolean(enabled && fixtureId) },
+  );
+  const [result, setResult] = useState({ items: [], loading: false, error: "" });
+
+  useEffect(() => {
+    if (!enabled || !fixtureId || !events.items.length) {
+      setResult({ items: [], loading: false, error: "" });
+      return undefined;
+    }
+    let alive = true;
+    setResult((prev) => ({ ...prev, loading: true, error: "" }));
+    (async () => {
+      const collected = [];
+      for (const event of events.items) {
+        const assessmentPayload = await apiRequest(
+          `${ASSESSMENTS}?changeEventId=${encodeURIComponent(event.id)}&pageSize=100`,
+        );
+        for (const assessment of extractCollection(assessmentPayload).items) {
+          const planPayload = await apiRequest(
+            `${ACTION_PLANS}?assessmentId=${encodeURIComponent(assessment.id)}&pageSize=100`,
+          );
+          for (const plan of extractCollection(planPayload).items) {
+            collected.push({ ...plan, changeEventId: event.id });
+          }
+        }
+      }
+      if (alive) setResult({ items: collected, loading: false, error: "" });
+    })().catch((err) => {
+      if (alive) {
+        setResult({ items: [], loading: false, error: normaliseError(err) });
+      }
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events.items, enabled, fixtureId]);
+
+  return { events, ...result };
+}
+
+/**
+ * Fixture Centre is the integrated match workspace: pick ONE
+ * fixture and work through Overview, Runbook and Changes without
+ * losing the fixture context. Overview reports real readiness from
+ * the fixture's matchweek tasks; Runbook keeps the match-prep
+ * workspace plus fixture-change actions; Changes reviews the
+ * impact-engine record and its Jira-linked approvals.
  */
 export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochRef, onNavigate }) {
   const fixtures = useApiList(FIXTURES, { pageSize: 100 });
@@ -161,11 +148,6 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
   const options = useMemo(() => fixtureOptions(fixtures.items), [fixtures.items]);
   const fixture = fixtures.items.find((f) => normId(f.id) === fixtureId);
 
-  // Overview counts: cheap filtered list calls, all keyed on fixtureId.
-  const squads = useApiList(
-    `${MATCHDAY_SQUADS}?fixtureId=${encodeURIComponent(fixtureId)}`,
-    { enabled: Boolean(fixtureId) && canSeePage("matchweek", roles) },
-  );
   const matchweeks = useApiList(MATCHWEEKS, {
     enabled: Boolean(fixtureId) && canSeePage("matchweek", roles),
     pageSize: 100,
@@ -181,33 +163,48 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
       ) ?? null
     );
   }, [fixture, matchweeks.items]);
+  // All matchweek tasks (open AND closed) feed the readiness counts.
   const tasks = useApiList(
     matchweek ? `${MATCHWEEK_TASKS}?matchweekId=${encodeURIComponent(matchweek.id)}` : "",
     { enabled: Boolean(matchweek) && canSeePage("matchweek", roles) },
   );
-  const gamePlans = useApiList(GAME_PLANS, {
-    enabled: Boolean(fixtureId) && canSeePage("tactical", roles),
-    pageSize: 200,
-  });
+  const signoffs = useApiList(
+    matchweek ? `${SIGNOFFS}?matchweekId=${encodeURIComponent(matchweek.id)}` : "",
+    { enabled: Boolean(matchweek) && canSeePage("matchweek", roles) },
+  );
 
-  const squadRows = squads.items.filter((s) => fixtureRef(s) === fixtureId);
+  const impacts = useFixtureImpacts(fixtureId, canSeePage("matchweek", roles));
+
   const taskRows = tasks.items;
-  const planRows = gamePlans.items.filter((p) => fixtureRef(p) === fixtureId);
-  const openTasks = taskRows.filter((t) => !["done", "completed", "cancelled"].includes(String(t.status || "").toLowerCase()));
+  const totalActions = taskRows.length;
+  const completedActions = taskRows.filter((t) => CLOSED_TASK.includes(taskStatus(t))).length;
+  const blockedActions = taskRows.filter((t) => BLOCKED_TASK.includes(taskStatus(t))).length;
+  const remainingActions = totalActions - completedActions;
+
+  const readiness = useMemo(() => {
+    if (blockedActions > 0) return { label: "At risk", appearance: "danger" };
+    if (totalActions > 0 && remainingActions === 0) return { label: "Ready", appearance: "success" };
+    return { label: "In progress", appearance: "inprogress" };
+  }, [blockedActions, totalActions, remainingActions]);
+
+  const signedCount = signoffs.items.filter((s) => s.status === "signed").length;
+  const declinedCount = signoffs.items.filter((s) => s.status === "declined").length;
+
+  const openChangePlans = impacts.items.filter(
+    (p) => !["done", "cancelled", "completed"].includes(String(p.status || "").toLowerCase()),
+  );
 
   const tabs = TABS.filter((t) => {
-    if (t.id === "team" || t.id === "preparation" || t.id === "report" || t.id === "overview") return canSeePage("matchweek", roles);
-    if (t.id === "tactics") return canSeePage("tactical", roles) || canSeePage("matchweek", roles);
-    if (t.id === "operations") return canSeePage("club-operations", roles) || canSeePage("matchweek", roles);
-    // Generic record browsing is an administrator tool everywhere.
-    if (t.id === "records") return canSeeRecordsTab(roles);
+    if (t.id === "overview" || t.id === "runbook" || t.id === "changes") {
+      return canSeePage("matchweek", roles);
+    }
     return true;
   });
   const activeTab = tabs.some((t) => t.id === tab) ? tab : "overview";
 
   return (
     <Stack space="space.200">
-      <Panel title="Match Centre" subtitle="One fixture: squad, tactics, preparation, operations and report.">
+      <Panel title="Match workspace" subtitle="One fixture: readiness, runbook and change impact.">
         <LoadingOrError loading={fixtures.loading} error={fixtures.error} />
         <Select
           id="fixture-centre-select"
@@ -222,7 +219,7 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
       </Panel>
 
       {!fixtureId ? (
-        <SectionMessage appearance="information">Choose a fixture to open its match centre.</SectionMessage>
+        <SectionMessage appearance="information">Choose a fixture to open its match workspace.</SectionMessage>
       ) : (
         <>
           {fixture ? (
@@ -257,67 +254,97 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
 
           {activeTab === "overview" ? (
             <Stack space="space.200">
-              <Panel title="Readiness" subtitle="Connected records for this fixture.">
+              <Panel title="Readiness" subtitle="Match actions for this fixture's matchweek.">
                 <Inline shouldWrap space="space.150">
-                  <CountTile label="Matchday squad" value={squadRows.length} loading={squads.loading} />
-                  <CountTile label="Open tasks" value={openTasks.length} loading={tasks.loading} />
-                  <CountTile label="Game plans" value={planRows.length} loading={gamePlans.loading} />
+                  <CountTile label="Total actions" value={totalActions} loading={tasks.loading} />
+                  <CountTile label="Completed" value={completedActions} loading={tasks.loading} />
+                  <CountTile label="Blocked" value={blockedActions} loading={tasks.loading} />
+                  <CountTile label="Remaining" value={remainingActions} loading={tasks.loading} />
                 </Inline>
-                <Text size="small" color="color.text.subtle">
-                  Use the Team, Tactics, Preparation, Operations and Report tabs to work this fixture end to end.
-                </Text>
+                <Inline spread="space-between" alignBlock="center">
+                  <Lozenge appearance={readiness.appearance}>{readiness.label}</Lozenge>
+                  <Text size="small" color="color.text.subtle">
+                    {matchweek ? `Matchweek: ${safeText(matchweek.label, 40)}` : "No matchweek covers this fixture"}
+                  </Text>
+                </Inline>
+              </Panel>
+              <Panel title="Department status" subtitle="Matchweek sign-off progress.">
+                <LoadingOrError loading={signoffs.loading} error={signoffs.error} />
+                {!matchweek ? (
+                  <Text color="color.text.subtle" size="small">
+                    No matchweek covers this fixture, so departmental sign-offs cannot be shown.
+                  </Text>
+                ) : !signoffs.loading && !signoffs.items.length ? (
+                  <Text color="color.text.subtle" size="small">
+                    No departments have signed off yet ({SIGNOFF_DEPARTMENTS.length} expected).
+                  </Text>
+                ) : (
+                  <Stack space="space.050">
+                    {signoffs.items.slice(0, SIGNOFF_DEPARTMENTS.length).map((s) => (
+                      <Inline key={s.id || s.department} spread="space-between" alignBlock="center">
+                        <Text size="small">{safeText(s.department, 40)}</Text>
+                        <StatusBadge status={s.status} />
+                      </Inline>
+                    ))}
+                    {declinedCount > 0 ? (
+                      <Text size="small" color="color.text.subtle">
+                        {declinedCount} department{declinedCount > 1 ? "s have" : " has"} declined.
+                      </Text>
+                    ) : null}
+                    <Text size="small" color="color.text.subtle">
+                      {signedCount}/{SIGNOFF_DEPARTMENTS.length} signed
+                    </Text>
+                  </Stack>
+                )}
               </Panel>
             </Stack>
           ) : null}
 
-          {activeTab === "team" ? (
-            <TeamSelectionBoard
-              roles={roles}
-              fixtureId={fixtureId}
-              onFixtureChange={(value) => setFixtureId(normId(value))}
-            />
-          ) : null}
-
-          {activeTab === "tactics" ? (
+          {activeTab === "runbook" ? (
             <Stack space="space.200">
-              <TacticalWorkspace fixtureId={fixtureId} />
-              {canSeePage("tactical", roles) ? null : (
-                <SectionMessage appearance="information">
-                  Game plans and lineups are shown for this fixture; opposition analysis records are under Records.
-                </SectionMessage>
-              )}
+              <MatchweekWorkspace
+                roles={roles}
+                fixtureId={fixtureId}
+                onFixtureChange={(value) => setFixtureId(normId(value))}
+              />
+              <Panel
+                title="Fixture change actions"
+                subtitle="Operational actions generated by fixture changes, with owners and deadlines."
+              >
+                <LoadingOrError loading={impacts.loading} error={impacts.error} />
+                {!impacts.loading && !impacts.items.length ? (
+                  <Text color="color.text.subtle" size="small">
+                    No fixture-change actions yet. Reschedule or postpone this fixture to generate them.
+                  </Text>
+                ) : null}
+                <Stack space="space.100">
+                  {impacts.items.map((plan) => (
+                    <Box key={`${plan.changeEventId}-${plan.id}`} xcss={softPanelStyles}>
+                      <Inline spread="space-between" alignBlock="center">
+                        <Stack space="space.025">
+                          <Text size="small" weight="semibold">{safeText(plan.title, 90)}</Text>
+                          <Text size="small" color="color.text.subtle">
+                            {plan.dueOn ? `Due ${formatDate(plan.dueOn)}` : "No due date"}
+                            {plan.ownerId ? ` · Owner ${safeText(plan.ownerId, 24)}` : ""}
+                            {plan.jiraIssueKey ? ` · ${plan.jiraIssueKey}` : ""}
+                          </Text>
+                        </Stack>
+                        <StatusBadge status={plan.status} />
+                      </Inline>
+                    </Box>
+                  ))}
+                </Stack>
+                {openChangePlans.length ? (
+                  <Text size="small" color="color.text.subtle">
+                    {openChangePlans.length} fixture-change action{openChangePlans.length > 1 ? "s" : ""} still open - review them under Changes.
+                  </Text>
+                ) : null}
+              </Panel>
             </Stack>
           ) : null}
 
-          {activeTab === "preparation" ? (
-            <MatchweekWorkspace
-              roles={roles}
-              fixtureId={fixtureId}
-              onFixtureChange={(value) => setFixtureId(normId(value))}
-            />
-          ) : null}
-
-          {activeTab === "operations" ? (
-            <Stack space="space.200">
-              <MatchdayOperationsBoard fixtureId={fixtureId} />
-              <KitInventoryBoard fixtureId={fixtureId} />
-              <CateringWorkspace fixtureId={fixtureId} />
-              <TravelPlanner fixture={fixture} fixtureId={fixtureId} fixtureLoading={fixtures.loading} />
-            </Stack>
-          ) : null}
-
-          {activeTab === "report" ? (
-            <FixtureReport fixtureId={fixtureId} roles={roles} />
-          ) : null}
-
-          {activeTab === "records" ? (
-            <SectionRecords
-              title="Matchday records"
-              description="Fixtures, matchweeks, tasks, squads, reports, tactics, travel, kit and catering records."
-              picks={RECORDS_PICKS}
-              roles={roles}
-              clubEpochRef={clubEpochRef}
-            />
+          {activeTab === "changes" ? (
+            <FixtureImpactReview fixture={fixture} fixtureId={fixtureId} roles={roles} />
           ) : null}
         </>
       )}
