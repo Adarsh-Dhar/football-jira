@@ -5,6 +5,9 @@ permissions:
     # issues when a manager approves a fixture-change action plan.
     - read:jira-work
     - write:jira-work
+    # The Jira event endpoint runs with appSystemToken enabled, so the
+    # backend can re-read canonical issue state with the system token.
+    - read:app-system-token
 modules:
   jira:globalPage:
     - key: jira-global-page
@@ -15,14 +18,15 @@ modules:
       title: MATCHDAY CONTROL
   jira:issuePanel:
     - key: matchday-context-panel
-      resource: issue-panel
+      resource: issue-panel/entry
       resolver:
         endpoint: matchday-api-endpoint
       render: native
       title: MATCHDAY Context
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   trigger:
     - key: matchday-jira-issue-sync
-      endpoint: matchday-jira-events-endpoint
+      endpoint: md-jira-events
       events:
         - avi:jira:updated:issue
         - avi:jira:assigned:issue
@@ -32,29 +36,29 @@ modules:
   endpoint:
     - key: matchday-api-endpoint
       remote: matchday-api
-    - key: matchday-jira-events-endpoint
+    - key: md-jira-events
       remote: matchday-api
       route:
         path: /forge/jira-events
       auth:
         appSystemToken:
           enabled: true
-    - key: matchday-rovo-list-fixtures
+    - key: md-rovo-list-fixtures
       remote: matchday-api
       route: { path: /forge/rovo/list-fixtures }
-    - key: matchday-rovo-fixture-readiness
+    - key: md-rovo-fixture-ready
       remote: matchday-api
       route: { path: /forge/rovo/fixture-readiness }
-    - key: matchday-rovo-fixture-change-history
+    - key: md-rovo-change-history
       remote: matchday-api
       route: { path: /forge/rovo/fixture-change-history }
-    - key: matchday-rovo-preview-change-impact
+    - key: md-rovo-preview-impact
       remote: matchday-api
       route: { path: /forge/rovo/preview-change-impact }
-    - key: matchday-rovo-list-operational-actions
+    - key: md-rovo-ops-actions
       remote: matchday-api
       route: { path: /forge/rovo/list-operational-actions }
-    - key: matchday-rovo-department-readiness
+    - key: md-rovo-dept-readiness
       remote: matchday-api
       route: { path: /forge/rovo/department-readiness }
   # One implementation, two surfaces: the Rovo agent below and the
@@ -63,7 +67,7 @@ modules:
   action:
     - key: list-fixtures
       name: List fixtures
-      endpoint: matchday-rovo-list-fixtures
+      endpoint: md-rovo-list-fixtures
       actionVerb: GET
       description: List the club's upcoming scheduled or postponed fixtures.
       inputs:
@@ -74,7 +78,7 @@ modules:
           description: Maximum fixtures to return (1-25).
     - key: get-fixture-readiness
       name: Get fixture readiness
-      endpoint: matchday-rovo-fixture-readiness
+      endpoint: md-rovo-fixture-ready
       actionVerb: GET
       description: >
         Outstanding and overdue operational actions for a fixture.
@@ -88,14 +92,14 @@ modules:
           description: MATCHDAY CONTROL fixture ID (UUID).
     - key: get-fixture-change-history
       name: Get fixture change history
-      endpoint: matchday-rovo-fixture-change-history
+      endpoint: md-rovo-change-history
       actionVerb: GET
       description: Previous and revised details for changes to a fixture.
       inputs:
         fixtureId: *fixtureId
     - key: preview-change-impact
       name: Preview change impact
-      endpoint: matchday-rovo-preview-change-impact
+      endpoint: md-rovo-preview-impact
       actionVerb: GET
       description: >
         Preview which impact rules would fire for a proposed fixture
@@ -109,7 +113,7 @@ modules:
           description: Kind of change, e.g. kickoff_changed or postponed.
     - key: list-operational-actions
       name: List operational actions
-      endpoint: matchday-rovo-list-operational-actions
+      endpoint: md-rovo-ops-actions
       actionVerb: GET
       description: Open, in-progress or waiting actions, optionally for one fixture.
       inputs:
@@ -125,7 +129,7 @@ modules:
           description: Only actions past their deadline.
     - key: get-department-readiness
       name: Get department readiness
-      endpoint: matchday-rovo-department-readiness
+      endpoint: md-rovo-dept-readiness
       actionVerb: GET
       description: Per-department outstanding and overdue action counts for a fixture.
       inputs:

@@ -50,9 +50,10 @@ router.put(
     z.strictObject({
       entries: z.array(z.strictObject({
         departmentKey: z.string().trim().min(1).max(100),
-        // Atlassian account ids, never display names.
-        atlassianAccountId: z.string().trim().min(5).max(128)
-          .regex(/^[A-Za-z0-9:_-]+$/),
+        // Atlassian account ids, never display names. An empty string
+        // clears the mapping for that department.
+        atlassianAccountId: z.string().trim().max(128)
+          .regex(/^[A-Za-z0-9:_-]*$/),
       })).min(1).max(50),
     }),
   ),

@@ -12,6 +12,13 @@ const DEPARTMENT_LABELS = {
   communications: "Communications",
 };
 
+// Ordered list of the departments the impact engine can raise
+// action plans for - used by the Jira staff-mapping settings panel.
+export const IMPACT_DEPARTMENTS = Object.keys(DEPARTMENT_LABELS).map((key) => ({
+  key,
+  label: DEPARTMENT_LABELS[key],
+}));
+
 const MODULE_KEY_LABELS = {
   "travel-logistics-management": "Travel",
   "travel-accommodation-relocation": "Travel",

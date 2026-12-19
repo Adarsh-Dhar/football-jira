@@ -162,6 +162,16 @@ export class JiraSyncService {
     entries: Array<{ departmentKey: string; atlassianAccountId: string }>,
   ) {
     for (const e of entries) {
+      // An empty account id removes the mapping so a department can
+      // fall back to unassigned Jira issues.
+      if (!e.atlassianAccountId) {
+        await this.db.query(
+          `DELETE FROM impact_jira_staff_map
+            WHERE club_id = $1 AND department_key = $2`,
+          [clubId, e.departmentKey],
+        );
+        continue;
+      }
       await this.db.query(
         `INSERT INTO impact_jira_staff_map
            (club_id, department_key, atlassian_account_id)

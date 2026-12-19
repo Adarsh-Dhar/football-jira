@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, Button, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Text, xcss } from "@forge/react";
+import { Box, Button, Checkbox, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, xcss } from "@forge/react";
 
 import { useApiList, formatDate } from "../shared/ui";
 import StatusBadge from "../shared/StatusBadge";
@@ -110,6 +110,31 @@ export default function MyActions({ roles = [], onNavigate }) {
 
   const overdue = displayRows.filter((row) => row.overdue).length;
 
+  // Execution-view filters: narrow the queue by work source, to
+  // Jira-linked rows only, or to overdue work only.
+  const [sourceFilter, setSourceFilter] = useState("");
+  const [jiraOnly, setJiraOnly] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(false);
+
+  const sourceOptions = useMemo(
+    () => [
+      { label: "All sources", value: "" },
+      ...ACTION_SOURCES.map((s) => ({ label: s.label, value: s.id })),
+    ],
+    [],
+  );
+
+  const filteredRows = useMemo(
+    () =>
+      displayRows.filter((row) => {
+        if (sourceFilter && row.source.id !== sourceFilter) return false;
+        if (jiraOnly && !row.jiraKey) return false;
+        if (overdueOnly && !row.overdue) return false;
+        return true;
+      }),
+    [displayRows, sourceFilter, jiraOnly, overdueOnly],
+  );
+
   return (
     <Stack space="space.200">
       <Box xcss={panelStyles}>
@@ -137,10 +162,35 @@ export default function MyActions({ roles = [], onNavigate }) {
           Jira work items are not available for your account.
         </SectionMessage>
       ) : null}
-      {!loading && !displayRows.length ? (
-        <SectionMessage appearance="success">Nothing needs attention right now.</SectionMessage>
+      <Inline space="space.200" shouldWrap alignBlock="center">
+        <Inline space="space.100" alignBlock="center">
+          <Label labelFor="action-queue-source">Source</Label>
+          <Select
+            id="action-queue-source"
+            options={sourceOptions}
+            value={sourceOptions.find((o) => o.value === sourceFilter) || sourceOptions[0]}
+            onChange={(option) => setSourceFilter(option?.value || "")}
+          />
+        </Inline>
+        <Checkbox
+          id="action-queue-jira-only"
+          isChecked={jiraOnly}
+          onChange={(event) => setJiraOnly(Boolean(event.target.checked))}
+          label="Jira-linked only"
+        />
+        <Checkbox
+          id="action-queue-overdue-only"
+          isChecked={overdueOnly}
+          onChange={(event) => setOverdueOnly(Boolean(event.target.checked))}
+          label="Overdue only"
+        />
+      </Inline>
+      {!loading && !filteredRows.length ? (
+        <SectionMessage appearance="success">
+          {displayRows.length ? "No actions match the current filters." : "Nothing needs attention right now."}
+        </SectionMessage>
       ) : null}
-      {displayRows.slice(0, 60).map((row) => (
+      {filteredRows.slice(0, 60).map((row) => (
         <Box key={row.key} xcss={rowStyles}>
           <Inline spread="space-between" alignBlock="center">
             <Stack space="space.025">
@@ -153,11 +203,23 @@ export default function MyActions({ roles = [], onNavigate }) {
                 {[
                   row.owner,
                   row.due ? `Due ${formatDate(row.due)}` : "No due date",
-                  row.jira?.status ? `Jira: ${row.jira.status}` : null,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </Text>
+              {row.jira ? (
+                <Inline space="space.150" shouldWrap>
+                  <Text color="color.text.subtle" size="small">
+                    Jira assignee: {row.jira.owner || "Unassigned"}
+                  </Text>
+                  <Text color="color.text.subtle" size="small">
+                    Jira due: {row.jira.due ? formatDate(row.jira.due) : "None"}
+                  </Text>
+                  <Text color="color.text.subtle" size="small">
+                    Jira status: {row.jira.status || "Unknown"}
+                  </Text>
+                </Inline>
+              ) : null}
             </Stack>
             <Inline space="space.100" alignBlock="center">
               {row.overdue ? <Lozenge appearance="removed">Overdue</Lozenge> : null}

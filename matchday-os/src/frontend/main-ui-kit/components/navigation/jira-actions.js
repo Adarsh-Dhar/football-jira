@@ -111,6 +111,29 @@ export async function fetchJiraIssueTypes(projectId) {
 }
 
 /**
+ * Loads the Jira priorities the signed-in user can set on new
+ * issues (GET /rest/api/3/priority). Priority schemes are global
+ * in Jira Cloud, so the list is not project-scoped. Returns
+ * [{ id, name }] or throws.
+ */
+export async function fetchJiraPriorities() {
+  const response = await requestJira("/rest/api/3/priority", {
+    method: "GET",
+    headers: await jiraHeaders(),
+  });
+  if (!response || !response.ok) {
+    throw new Error(
+      `Jira priority lookup failed (${response?.status ?? "no response"})`,
+    );
+  }
+  const data = await response.json();
+  const priorities = Array.isArray(data) ? data : [];
+  return priorities
+    .filter((p) => p?.id && p?.name)
+    .map((p) => ({ id: String(p.id), name: String(p.name) }));
+}
+
+/**
  * Creates (or reuses) a Jira issue for an approved action plan.
  *
  * Deduplication: before creating, Jira is searched for the unique

@@ -22,6 +22,7 @@ import {
 } from "./api";
 
 import AreaShell from "./components/navigation/AreaShell";
+import JiraStaffMapSettings from "./components/navigation/JiraStaffMapSettings";
 
 const API = {
   bootstrap: "/forge/bootstrap",
@@ -327,6 +328,9 @@ const App = () => {
               )}
             </Stack>
           </Box>
+        ) : null}
+        {(activeClub?.roles || []).includes("admin") ? (
+          <JiraStaffMapSettings />
         ) : null}
         <SectionMessage appearance="information">
           Access to every feature is checked by the backend. A workspace that returns 403 requires an authorised role or permission assignment; the frontend does not bypass those checks.

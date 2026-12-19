@@ -31,6 +31,7 @@ import {
   createJiraIssueFromActionPlan,
   ensureCoordinationIssue,
   fetchJiraIssueTypes,
+  fetchJiraPriorities,
   fetchJiraProjects,
   fetchJiraWorkItems,
 } from "./jira-actions";
@@ -326,6 +327,8 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
   const [issueTypesLoading, setIssueTypesLoading] = useState(false);
   const [issueTypesError, setIssueTypesError] = useState("");
   const [issueTypeId, setIssueTypeId] = useState("");
+  const [priorities, setPriorities] = useState(null); // null = not loaded
+  const [priorityName, setPriorityName] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -343,6 +346,16 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
     [issueTypes],
   );
 
+  // Jira priorities are global (not per-project); an empty selection
+  // leaves the issue at the project's default priority.
+  const priorityOptions = useMemo(
+    () => [
+      { label: "Project default", value: "" },
+      ...(priorities || []).map((p) => ({ label: p.name, value: p.name })),
+    ],
+    [priorities],
+  );
+
   const linked = Boolean(plan.jiraIssueKey);
   const cancelled = plan.status === "cancelled";
   const decided = linked || cancelled || plan.status === "done";
@@ -352,6 +365,19 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
     const list = await fetchJiraProjects();
     setProjects(list);
     return list;
+  }
+
+  async function ensurePriorities() {
+    if (priorities) return priorities;
+    try {
+      const list = await fetchJiraPriorities();
+      setPriorities(list);
+      return list;
+    } catch {
+      // Priority is optional: a lookup failure must not block approval.
+      setPriorities([]);
+      return [];
+    }
   }
 
   async function loadIssueTypes(selectedProject) {
@@ -376,7 +402,7 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
     setNotice("");
     setBusy("projects");
     try {
-      const list = await ensureProjects();
+      const [list] = await Promise.all([ensureProjects(), ensurePriorities()]);
       if (list.length && !projectKey) {
         const first = list[0];
         setProjectKey(first.key);
@@ -470,6 +496,7 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
         actionPlan: plan,
         fixture,
         assigneeAccountId,
+        priorityName: priorityName || undefined,
         linkToIssueKey: coordinationKey,
       });
       // Persist the authoritative key with the reservation token;
@@ -597,6 +624,13 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
                       value={optionValue(issueTypeOptions, issueTypeId)}
                       onChange={(option) => setIssueTypeId(option?.value || "")}
                       isDisabled={issueTypesLoading || !issueTypes}
+                    />
+                  </Field>
+                  <Field label="Priority">
+                    <Select
+                      options={priorityOptions}
+                      value={optionValue(priorityOptions, priorityName)}
+                      onChange={(option) => setPriorityName(option?.value || "")}
                     />
                   </Field>
                 </Inline>
