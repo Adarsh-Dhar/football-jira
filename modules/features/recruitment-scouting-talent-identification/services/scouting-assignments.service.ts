@@ -378,7 +378,14 @@ export class ScoutingAssignmentsService {
     return toScoutingAssignments(updated);
   }
 
-  /** complete -> completed */
+  /**
+   * complete -> completed. This is the MANAGER OVERRIDE path: the
+   * normal completion mechanism is submitting the linked scouting
+   * report, which closes the assignment inside the submit
+   * transaction (completeInTransaction). The route requires
+   * ScoutingAssignmentsApprove, a grant scouts do not hold, and the
+   * completion is recorded as a domain event carrying the actor.
+   */
   async complete(
     clubId: string,
     actorId: string | undefined,

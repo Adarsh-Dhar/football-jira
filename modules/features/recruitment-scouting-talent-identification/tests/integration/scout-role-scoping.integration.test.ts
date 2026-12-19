@@ -19,6 +19,8 @@ import {
 } from "../../../../shared/permissions/index.ts";
 import { ScoutingAssignmentsService } from "../../services/scouting-assignments.service.ts";
 import type { ScoutingCaller } from "../../services/scouting-assignments.service.ts";
+import { ScoutIntelligenceService } from "../../services/scout-intelligence.service.ts";
+import { TargetsService } from "../../services/targets.service.ts";
 import {
   configureAuthorization,
   requirePermission,
@@ -97,6 +99,22 @@ describe("scout role scoping (real Postgres)", {
       return fn(new ScoutingAssignmentsService(db));
     });
 
+  const withServices = <T>(
+    fn: (services: {
+      targets: TargetsService;
+      assignments: ScoutingAssignmentsService;
+      intelligence: ScoutIntelligenceService;
+    }) => Promise<T>,
+  ) =>
+    runWithClubContext(CLUB_A, async () => {
+      const db = await app.factory();
+      return fn({
+        targets: new TargetsService(db),
+        assignments: new ScoutingAssignmentsService(db),
+        intelligence: new ScoutIntelligenceService(db),
+      });
+    });
+
   /** Runs an express guard the way the router does and returns the
    * error passed to next() (undefined when the request is allowed). */
   function runGuard(
@@ -152,5 +170,49 @@ describe("scout role scoping (real Postgres)", {
     const manageError = await runGuard(manageGuard, scoutPermissions);
     assert.ok(manageError instanceof HttpError);
     assert.equal((manageError as HttpError).status, 403);
+  });
+
+  it("scopes player-profile assignments to the caller's own work", async () => {
+    // A target with one assignment booked to each scout. The
+    // Rovo/MCP player-profile read must apply the same ownership
+    // rule as the Assignments screen: Scout A never sees Scout B's
+    // assignment metadata.
+    const { targetId } = await withServices(async ({ targets, assignments }) => {
+      const target = await targets.create(CLUB_A, ACTOR, {
+        title: "Scoped profile target",
+        position: "CM",
+      });
+      await assignments.create(CLUB_A, ACTOR, {
+        title: "Mine - profile watch",
+        scoutId: SCOUT_STAFF,
+        targetId: target.id,
+      });
+      await assignments.create(CLUB_A, ACTOR, {
+        title: "Theirs - profile watch",
+        scoutId: OTHER_STAFF,
+        targetId: target.id,
+      });
+      return { targetId: target.id };
+    });
+
+    const scoutProfile = await withServices(({ intelligence }) =>
+      intelligence.getPlayerProfile(CLUB_A, targetId, scoutCaller),
+    );
+    assert.equal(scoutProfile.assignments.length, 1);
+    assert.equal(scoutProfile.assignments[0]!.title, "Mine - profile watch");
+    assert.equal(
+      scoutProfile.assignments.some((a) => a.title.includes("Theirs")),
+      false,
+    );
+
+    // A reviewer (head_scout bundle holds assignments.manage) still
+    // sees every assignment on the player.
+    const managerProfile = await withServices(({ intelligence }) =>
+      intelligence.getPlayerProfile(CLUB_A, targetId, {
+        userId: OTHER_USER,
+        permissions: permissionsForRoles(["head_scout"]),
+      }),
+    );
+    assert.equal(managerProfile.assignments.length, 2);
   });
 });

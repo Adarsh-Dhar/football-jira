@@ -256,7 +256,10 @@ class IntellDb implements SqlClient {
 
 const reviewer = {
   userId: "u-head",
-  permissions: [Permission.ScoutingReportsManage],
+  permissions: [
+    Permission.ScoutingReportsManage,
+    Permission.ScoutingAssignmentsManage,
+  ],
 };
 const scoutA = {
   userId: "u-a",
@@ -314,11 +317,19 @@ describe("ScoutIntelligenceService", () => {
     assert.equal(FORBIDDEN.test(json), false);
   });
 
-  it("scopes a non-reviewer caller to their own reports", async () => {
+  it("scopes a non-reviewer caller to their own reports and assignments", async () => {
     const svc = new ScoutIntelligenceService(new IntellDb());
     const profile = await svc.getPlayerProfile(CLUB, "t-1", scoutA);
     assert.equal(profile.reports.length, 1);
     assert.equal(profile.reports[0]!.scoutName, "Scout A");
+    // Scout A must not see Scout B's assignment metadata through the
+    // player profile - only work booked to their own staff record.
+    assert.equal(profile.assignments.length, 1);
+    assert.equal(profile.assignments[0]!.scoutName, "Scout A");
+    assert.equal(
+      profile.assignments.some((a) => a.scoutName === "Scout B"),
+      false,
+    );
 
     const reports = await svc.getScoutingReports(CLUB, "t-1", scoutA);
     assert.equal(reports.data.length, 1);
@@ -328,6 +339,20 @@ describe("ScoutIntelligenceService", () => {
     assert.equal(assignments.data.length, 1);
     assert.equal(assignments.data[0]!.scoutName, "Scout A");
     assertAllowListed(assignments);
+  });
+
+  it("hides player-profile assignments from a scout with no linked staff record", async () => {
+    const svc = new ScoutIntelligenceService(new IntellDb());
+    const unlinked = {
+      userId: "u-nobody",
+      permissions: [
+        Permission.ScoutingReportsRead,
+        Permission.ScoutingReportsSubmit,
+      ],
+    };
+    const profile = await svc.getPlayerProfile(CLUB, "t-1", unlinked);
+    assert.equal(profile.reports.length, 0);
+    assert.equal(profile.assignments.length, 0);
   });
 
   it("compares players from submitted reports and flags disagreement", async () => {

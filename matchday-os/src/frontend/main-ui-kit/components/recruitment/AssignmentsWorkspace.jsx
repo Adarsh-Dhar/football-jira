@@ -193,6 +193,12 @@ export default function AssignmentsWorkspace({ roles = [] }) {
                     </Text>
                   ) : null}
 
+                  {!canManage && (a.status === "assigned" || a.status === "in_progress") ? (
+                    <Text size="small" color="color.text.subtle">
+                      Submitting a linked scouting report completes this assignment.
+                    </Text>
+                  ) : null}
+
                   <Inline shouldWrap space="space.100" alignBlock="center">
                     {a.status === "assigned" ? (
                       <Button
@@ -204,25 +210,33 @@ export default function AssignmentsWorkspace({ roles = [] }) {
                       </Button>
                     ) : null}
                     {a.status === "assigned" || a.status === "in_progress" ? (
+                      canManage ? (
+                        // Manual completion is the manager override:
+                        // the normal path is submitting the linked
+                        // scouting report, which closes the
+                        // assignment inside the same transaction.
+                        <Button
+                          key="completed"
+                          appearance="subtle"
+                          isDisabled={busy !== ""}
+                          onClick={() => void act(a, "complete")}
+                        >
+                          {busy === `${a.id}-complete` ? "Completing…" : "Complete"}
+                        </Button>
+                      ) : null
+                    ) : null}
+                    {canManage ? (
                       <Button
-                        key="completed"
                         appearance="subtle"
                         isDisabled={busy !== ""}
-                        onClick={() => void act(a, "complete")}
+                        onClick={() => {
+                          setEditingNote(a.id);
+                          setNoteText(a.observationNote || "");
+                        }}
                       >
-                        {busy === `${a.id}-complete` ? "Completing…" : "Complete"}
+                        {a.observationNote ? "Edit notes" : "Add notes"}
                       </Button>
                     ) : null}
-                    <Button
-                      appearance="subtle"
-                      isDisabled={busy !== ""}
-                      onClick={() => {
-                        setEditingNote(a.id);
-                        setNoteText(a.observationNote || "");
-                      }}
-                    >
-                      {a.observationNote ? "Edit notes" : "Add notes"}
-                    </Button>
                     {canManage && !a.jiraIssueKey ? (
                       <Button
                         appearance="subtle"

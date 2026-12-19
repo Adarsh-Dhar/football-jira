@@ -192,7 +192,11 @@ export class ScoutIntelligenceService {
   /**
    * One player's scouting profile: the target record, every
    * SUBMITTED report visible to the caller and the assignments
-   * booked against them. Drafts never appear.
+   * booked against them. Drafts never appear. Assignments follow
+   * the same ownership rule as listAssignments: callers without the
+   * manage grant only see work booked to their own linked staff
+   * record, so one scout can never read a colleague's assignment
+   * metadata (Jira keys, due dates, notes) through this endpoint.
    */
   async getPlayerProfile(clubId: string, targetId: string, caller?: ScoutingCaller) {
     const target = await new TargetsRepository(this.db).findById(clubId, targetId);
@@ -203,10 +207,39 @@ export class ScoutIntelligenceService {
       [targetId],
       caller,
     );
-    const assignments = await new ScoutingAssignmentsRepository(this.db).list(
-      clubId,
-      { targetId, page: 1, limit: MAX_TARGETS_PAGE },
-    );
+
+    // Same ownership rule as listAssignments: callers without the
+    // manage grant are scoped to their own linked staff record; a
+    // caller with no linked record sees no assignments at all.
+    const assignmentsRepo = new ScoutingAssignmentsRepository(this.db);
+    const scopedToSelf =
+      !caller ||
+      !hasPermission(
+        caller.permissions ?? [],
+        Permission.ScoutingAssignmentsManage,
+      );
+    let staffId: string | null = null;
+    if (scopedToSelf) {
+      staffId = caller?.userId
+        ? (await new ScoutAccountsRepository(this.db).findByUser(
+            clubId,
+            caller.userId,
+          ))?.staff_id ?? null
+        : null;
+      if (!staffId) {
+        return {
+          player: publicTarget(target),
+          reports: reports.map(publicReport),
+          assignments: [],
+        };
+      }
+    }
+    const assignments = await assignmentsRepo.list(clubId, {
+      targetId,
+      ...(staffId ? { scoutId: staffId } : {}),
+      page: 1,
+      limit: MAX_TARGETS_PAGE,
+    });
 
     return {
       player: publicTarget(target),

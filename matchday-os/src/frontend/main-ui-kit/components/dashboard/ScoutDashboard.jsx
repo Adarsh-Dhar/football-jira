@@ -3,6 +3,7 @@ import { Box, Button, Heading, Inline, Stack, Text } from "@forge/react";
 
 import StatusBadge from "../shared/StatusBadge";
 import { LoadingOrError, Panel, formatDate, safeText, softPanelStyles, useApiList } from "../shared/ui";
+import { canSeePage } from "../../workflows/permissions";
 import { summariseScouting } from "./scout-dashboard-utils";
 
 const RECRUIT = "/modules/recruitment-scouting-talent-identification";
@@ -36,9 +37,17 @@ function Metric({ label, value, note, onClick }) {
  * existing recruitment lists (players, assignments, reports,
  * shortlists) and summarises them; it writes nothing.
  */
-export default function ScoutDashboard({ onNavigate }) {
+export default function ScoutDashboard({ onNavigate, roles = [] }) {
+  // The recruitment director reviews players, reports and
+  // shortlists but holds no scouting-assignments grant, so the
+  // assignments list (and its metrics) is only requested when the
+  // caller's role can actually read it.
+  const canViewAssignments = canSeePage("assignments", roles);
   const targets = useApiList(`${RECRUIT}/targets`, { pageSize: 500 });
-  const assignments = useApiList(`${RECRUIT}/scouting-assignments`, { pageSize: 500 });
+  const assignments = useApiList(`${RECRUIT}/scouting-assignments`, {
+    pageSize: 500,
+    enabled: canViewAssignments,
+  });
   const reports = useApiList(`${RECRUIT}/scouting-reports`, { pageSize: 500 });
   const shortlists = useApiList(`${RECRUIT}/shortlists`, { pageSize: 200 });
 
@@ -54,8 +63,8 @@ export default function ScoutDashboard({ onNavigate }) {
   );
 
   const go = (areaId) => (onNavigate ? () => onNavigate(areaId, undefined) : undefined);
-  const loading = targets.loading || assignments.loading || reports.loading || shortlists.loading;
-  const error = targets.error || assignments.error || reports.error || shortlists.error;
+  const loading = targets.loading || reports.loading || shortlists.loading || (canViewAssignments && assignments.loading);
+  const error = targets.error || reports.error || shortlists.error || (canViewAssignments ? assignments.error : "");
 
   return (
     <Stack space="space.200">
@@ -64,12 +73,14 @@ export default function ScoutDashboard({ onNavigate }) {
       <Panel title="Scouting overview" subtitle="Players, observation work, evaluations and recruitment targets.">
         <Inline shouldWrap space="space.150">
           <Metric label="Players" value={summary.players.total} note="In the player database" onClick={go("players")} />
-          <Metric
-            label="Open assignments"
-            value={summary.assignments.assigned}
-            note={summary.assignments.overdue ? `${summary.assignments.overdue} overdue` : "None overdue"}
-            onClick={go("assignments")}
-          />
+          {canViewAssignments ? (
+            <Metric
+              label="Open assignments"
+              value={summary.assignments.assigned}
+              note={summary.assignments.overdue ? `${summary.assignments.overdue} overdue` : "None overdue"}
+              onClick={go("assignments")}
+            />
+          ) : null}
           <Metric
             label="Reports submitted"
             value={summary.reports.submitted}
@@ -88,25 +99,27 @@ export default function ScoutDashboard({ onNavigate }) {
         </Inline>
       </Panel>
 
-      <Panel title="Next observation deadlines" subtitle="Open assignments due soonest.">
-        {summary.assignments.upcoming.length === 0 ? (
-          <Text color="color.text.subtle">No upcoming assignments with a due date.</Text>
-        ) : (
-          <Stack space="space.100">
-            {summary.assignments.upcoming.map((a) => (
-              <Inline key={a.id} spread="space-between" alignBlock="center">
-                <Stack space="space.025">
-                  <Text weight="semibold">{safeText(a.title || "Assignment", 80)}</Text>
-                  <Text color="color.text.subtle" size="small">
-                    {safeText(a.scoutName || "Unassigned", 60)} · due {formatDate(a.dueOn)}
-                  </Text>
-                </Stack>
-                <StatusBadge status={a.status} />
-              </Inline>
-            ))}
-          </Stack>
-        )}
-      </Panel>
+      {canViewAssignments ? (
+        <Panel title="Next observation deadlines" subtitle="Open assignments due soonest.">
+          {summary.assignments.upcoming.length === 0 ? (
+            <Text color="color.text.subtle">No upcoming assignments with a due date.</Text>
+          ) : (
+            <Stack space="space.100">
+              {summary.assignments.upcoming.map((a) => (
+                <Inline key={a.id} spread="space-between" alignBlock="center">
+                  <Stack space="space.025">
+                    <Text weight="semibold">{safeText(a.title || "Assignment", 80)}</Text>
+                    <Text color="color.text.subtle" size="small">
+                      {safeText(a.scoutName || "Unassigned", 60)} · due {formatDate(a.dueOn)}
+                    </Text>
+                  </Stack>
+                  <StatusBadge status={a.status} />
+                </Inline>
+              ))}
+            </Stack>
+          )}
+        </Panel>
+      ) : null}
     </Stack>
   );
 }

@@ -113,6 +113,14 @@ export const PAGE_PERMISSIONS = {
  */
 export const ACTION_PERMISSIONS = {
   "squad-player-coordination/players": {
+    read: [
+      CLUB_ROLES.ADMIN,
+      CLUB_ROLES.STAFF,
+      CLUB_ROLES.COACH,
+      CLUB_ROLES.MEDICAL,
+      CLUB_ROLES.FINANCE,
+      CLUB_ROLES.VIEWER,
+    ],
     create: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
   },
   "squad-player-coordination/selections": {
@@ -169,9 +177,38 @@ export const ACTION_PERMISSIONS = {
   },
   // Adding a player to a shortlist is a ShortlistsManage write.
   // The recruitment director only holds shortlists.read, so they
-  // review comparisons but cannot change membership.
+  // review comparisons but cannot change membership. Staff hold
+  // recruit.* which includes shortlists.manage.
   "recruitment-scouting-talent-identification/shortlists": {
-    manage: [CLUB_ROLES.ADMIN, CLUB_ROLES.HEAD_SCOUT],
+    manage: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.HEAD_SCOUT],
+  },
+  // Scouting assignments list: scouts and field staff read their
+  // own work; the recruitment director holds no assignments grant.
+  "recruitment-scouting-talent-identification/scouting-assignments": {
+    read: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.HEAD_SCOUT, CLUB_ROLES.SCOUT],
+    manage: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.HEAD_SCOUT],
+  },
+  // Report submission is the normal assignment-completion path.
+  // submit/manage holders are the roles that can author or review
+  // evaluations; approvers (recruitment director) are read-only.
+  "recruitment-scouting-talent-identification/scouting-reports": {
+    submit: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.HEAD_SCOUT, CLUB_ROLES.SCOUT],
+  },
+  // Trials sit under recruit.trials.* - staff's recruit.* wildcard
+  // covers it, head scouts and scouts do not hold it.
+  "recruitment-scouting-talent-identification/trials": {
+    read: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+    manage: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  },
+  // Due diligence and medical requests are restricted classes:
+  // administrator-only reads and writes.
+  "recruitment-scouting-talent-identification/due-diligence": {
+    read: [CLUB_ROLES.ADMIN],
+    manage: [CLUB_ROLES.ADMIN],
+  },
+  "recruitment-scouting-talent-identification/medical-requests": {
+    read: [CLUB_ROLES.ADMIN],
+    manage: [CLUB_ROLES.ADMIN],
   },
   "medical-performance-coordination/clearance-requests": {
     approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.MEDICAL],

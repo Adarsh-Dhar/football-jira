@@ -12,6 +12,7 @@ import {
   softPanelStyles,
   useApiList,
 } from "../shared/ui";
+import { canPerform } from "../../workflows/permissions";
 import { distinctValues, filterPlayers, hasActiveFilters } from "./player-utils";
 
 export const TARGETS_PATH =
@@ -69,9 +70,16 @@ export function derivedStage(target, linked = {}) {
  */
 export default function RecruitmentPipeline({ onSelect, focusTargetId, roles = [] }) {
   const targets = useApiList(TARGETS_PATH, { pageSize: 500 });
-  const trials = useApiList(`${RECRUIT}/trials`, { pageSize: 200 });
-  const dueDiligence = useApiList(`${RECRUIT}/due-diligence`, { pageSize: 200 });
-  const approvals = useApiList(`${RECRUIT}/approvals`, { pageSize: 200 });
+  // Trials, due diligence and approvals are only fetched when the
+  // caller's roles hold the matching read grant - scouts and the
+  // recruitment director would otherwise collect guaranteed 403s,
+  // and the derived pipeline stages simply stay empty for them.
+  const canReadTrials = canPerform(`${RECRUIT}/trials`, "read", roles);
+  const canReadDueDiligence = canPerform(`${RECRUIT}/due-diligence`, "read", roles);
+  const canReadApprovals = canPerform(`${RECRUIT}/approvals`, "read", roles);
+  const trials = useApiList(`${RECRUIT}/trials`, { pageSize: 200, enabled: canReadTrials });
+  const dueDiligence = useApiList(`${RECRUIT}/due-diligence`, { pageSize: 200, enabled: canReadDueDiligence });
+  const approvals = useApiList(`${RECRUIT}/approvals`, { pageSize: 200, enabled: canReadApprovals });
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [position, setPosition] = useState("");

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Box, Button, Inline, SectionMessage, Stack, Text } from "@forge/react";
 
 import { apiRequest } from "../../api";
+import { canPerform } from "../../workflows/permissions";
 import StatusBadge from "../shared/StatusBadge";
 import FormRenderer from "../shared/FormRenderer";
 import ScoutReportDetail from "./ScoutReportDetail";
@@ -18,7 +19,15 @@ const EVALUATION_FORM = "scouting-report-evaluation";
  * drafts). Drafts can be edited and submitted; submitted reports
  * are locked.
  */
-export default function ReportsWorkspace() {
+export default function ReportsWorkspace({ roles = [] }) {
+  // Authoring and submitting evaluations needs the scouting-reports
+  // submit grant; the recruitment director reviews submitted reports
+  // read-only, so every write control is hidden without it.
+  const canSubmit = canPerform(
+    `${BASE}/scouting-reports`,
+    "submit",
+    roles,
+  );
   const reports = useApiList(REPORTS_PATH, { pageSize: 200 });
   const [editing, setEditing] = useState(null); // null | "new" | report
   const [busy, setBusy] = useState("");
@@ -45,7 +54,7 @@ export default function ReportsWorkspace() {
       title="Reports"
       subtitle="Player evaluations and scouting reports. Drafts can be edited until submitted; submitted reports are locked for reviewers."
       action={
-        editing ? null : (
+        editing || !canSubmit ? null : (
           <Button appearance="primary" onClick={() => setEditing("new")}>
             New report
           </Button>
@@ -81,7 +90,7 @@ export default function ReportsWorkspace() {
             <Box key={r.id} xcss={softPanelStyles}>
               <Stack space="space.100">
                 <ScoutReportDetail report={r} />
-                {r.status === "draft" ? (
+                {r.status === "draft" && canSubmit ? (
                   <Inline space="space.100">
                     <Button
                       appearance="subtle"

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Box, Button, Inline, Link, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
+import { canPerform } from "../../workflows/permissions";
 import StatusBadge from "../shared/StatusBadge";
 import FormRenderer from "../shared/FormRenderer";
 import PermissionGate from "../shared/PermissionGate";
@@ -38,8 +39,8 @@ const MED_NEXT = {
   scheduled: ["completed"],
 };
 
-function useResource(path) {
-  return useApiList(path, { pageSize: 300 });
+function useResource(path, enabled = true) {
+  return useApiList(path, { pageSize: 300, enabled });
 }
 
 function filterByTarget(items, targetId) {
@@ -61,14 +62,25 @@ export default function CandidateProfile({
 }) {
   // Reports and assignments are fetched per player (?targetId=) so the
   // profile never pulls the whole club's scouting workload; the other
-  // resources stay club-wide because they are already small.
+  // resources stay club-wide because they are already small. Every
+  // optional list is only requested when the caller's roles hold the
+  // matching read grant - scouts and the recruitment director would
+  // otherwise collect guaranteed 403s on trials, due diligence,
+  // medical, approvals and squad-player data.
   const reports = useApiList(`${REPORTS_PATH}?targetId=${encodeURIComponent(target.id)}`, { pageSize: 300 });
-  const trials = useResource(TRIALS_PATH);
-  const dueDiligence = useResource(DUE_DILIGENCE_PATH);
-  const medical = useResource(MEDICAL_PATH);
-  const players = useResource(PLAYERS_PATH);
-  const assignments = useApiList(`${ASSIGNMENTS_PATH}?targetId=${encodeURIComponent(target.id)}`, { pageSize: 300 });
-  const approvals = useResource(APPROVALS_PATH);
+  const canReadTrials = canPerform(`${BASE}/trials`, "read", roles);
+  const canReadDueDiligence = canPerform(`${BASE}/due-diligence`, "read", roles);
+  const canReadMedical = canPerform(`${BASE}/medical-requests`, "read", roles);
+  const canReadSquadPlayers = canPerform("squad-player-coordination/players", "read", roles);
+  const canReadApprovals = canPerform(`${BASE}/approvals`, "read", roles);
+  const canReadAssignments = canPerform(`${BASE}/scouting-assignments`, "read", roles);
+  const canSubmitReports = canPerform(`${BASE}/scouting-reports`, "submit", roles);
+  const trials = useResource(TRIALS_PATH, canReadTrials);
+  const dueDiligence = useResource(DUE_DILIGENCE_PATH, canReadDueDiligence);
+  const medical = useResource(MEDICAL_PATH, canReadMedical);
+  const players = useResource(PLAYERS_PATH, canReadSquadPlayers);
+  const assignments = useApiList(`${ASSIGNMENTS_PATH}?targetId=${encodeURIComponent(target.id)}`, { pageSize: 300, enabled: canReadAssignments });
+  const approvals = useResource(APPROVALS_PATH, canReadApprovals);
   const openShortlists = useApiList(`${SHORTLISTS_PATH}?status=open`, { pageSize: 100 });
   const [editing, setEditing] = useState(false);
   const [shortlistId, setShortlistId] = useState("");
@@ -302,6 +314,12 @@ export default function CandidateProfile({
         ) : null}
 
         {isSigned && !isLinked ? (
+          <PermissionGate
+            resourceKey={TARGETS_RESOURCE_KEY}
+            action="update"
+            roles={roles}
+            fallback={null}
+          >
           <Box xcss={softPanelStyles}>
             <Stack space="space.100">
               <Text size="small" weight="semibold">
@@ -337,6 +355,7 @@ export default function CandidateProfile({
               </Inline>
             </Stack>
           </Box>
+          </PermissionGate>
         ) : null}
         {isLinked ? (
           <Text size="small" color="color.text.subtle">
@@ -392,7 +411,7 @@ export default function CandidateProfile({
         title="Scouting reports"
         subtitle="Structured evaluations for this player. Drafts can be edited until submitted."
         action={
-          reportForm ? null : (
+          reportForm || !canSubmitReports ? null : (
             <Button appearance="primary" onClick={() => setReportForm("new")}>
               New evaluation
             </Button>
@@ -424,7 +443,7 @@ export default function CandidateProfile({
             {targetReports.map((r) => (
               <Box key={r.id} xcss={softPanelStyles}>
                 <ScoutReportDetail report={r} />
-                {r.status === "draft" ? (
+                {r.status === "draft" && canSubmitReports ? (
                   <Inline space="space.100">
                     <Button
                       appearance="subtle"
@@ -455,6 +474,7 @@ export default function CandidateProfile({
         )}
       </Panel>
 
+      {canReadTrials ? (
       <Panel title="Trials" subtitle="Trial scheduling and outcomes.">
         <LoadingOrError loading={trials.loading} error={trials.error} />
         {targetTrials.length === 0 && !trials.loading ? (
@@ -542,7 +562,9 @@ export default function CandidateProfile({
           </Button>
         </Inline>
       </Panel>
+      ) : null}
 
+      {canReadDueDiligence ? (
       <Panel title="Due diligence" subtitle="Background checks and findings.">
         <LoadingOrError
           loading={dueDiligence.loading}
@@ -632,7 +654,9 @@ export default function CandidateProfile({
           </Button>
         </Inline>
       </Panel>
+      ) : null}
 
+      {canReadMedical ? (
       <Panel
         title="Medical assessment"
         subtitle="Request and track the recruit's medical."
@@ -727,6 +751,7 @@ export default function CandidateProfile({
           </Button>
         </Inline>
       </Panel>
+      ) : null}
 
       <Panel
         title="Scouting history"
@@ -760,7 +785,9 @@ export default function CandidateProfile({
         )}
       </Panel>
 
-      <RecruitmentApprovalPanel targetId={target.id} onChanged={onChanged} roles={roles} />
+      {canReadApprovals ? (
+        <RecruitmentApprovalPanel targetId={target.id} onChanged={onChanged} roles={roles} />
+      ) : null}
     </Stack>
   );
 }

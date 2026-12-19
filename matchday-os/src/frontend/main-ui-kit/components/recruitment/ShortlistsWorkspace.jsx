@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Box, Button, Checkbox, Inline, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
+import { canPerform } from "../../workflows/permissions";
 import StatusBadge from "../shared/StatusBadge";
 import FormRenderer from "../shared/FormRenderer";
 import {
@@ -30,15 +31,19 @@ import {
 const BASE = "/modules/recruitment-scouting-talent-identification";
 const SHORTLISTS_PATH = `${BASE}/shortlists`;
 const TARGETS_PATH = `${BASE}/targets`;
+const SHORTLISTS_RESOURCE_KEY = `${BASE}/shortlists`;
 
 /**
  * ShortlistsWorkspace is the SCOUT DESK Shortlists screen: shortlists
  * filtered by position/status, their member players, add/remove, and
  * a multi-player comparison built from SUBMITTED scouting reports
  * (conflicting scout opinions are shown side by side). The backend
- * decides which reports a caller may see.
+ * decides which reports a caller may see and enforces
+ * ShortlistsManage on every write; read-only roles (the recruitment
+ * director) get the comparison view without management controls.
  */
-export default function ShortlistsWorkspace() {
+export default function ShortlistsWorkspace({ roles = [] }) {
+  const canManage = canPerform(SHORTLISTS_RESOURCE_KEY, "manage", roles);
   const [position, setPosition] = useState("");
   const [status, setStatus] = useState("");
   const query = [
@@ -68,9 +73,11 @@ export default function ShortlistsWorkspace() {
         title="Shortlists"
         subtitle="Recruitment targets grouped by role. Add players, then compare them using their submitted scouting reports."
         action={
-          <Button appearance="primary" isDisabled={creating} onClick={() => setCreating(true)}>
-            New shortlist
-          </Button>
+          canManage ? (
+            <Button appearance="primary" isDisabled={creating} onClick={() => setCreating(true)}>
+              New shortlist
+            </Button>
+          ) : null
         }
       >
         {creating ? (
@@ -110,7 +117,11 @@ export default function ShortlistsWorkspace() {
         <LoadingOrError loading={shortlists.loading} error={shortlists.error} />
         {shortlists.items.length === 0 && !shortlists.loading ? (
           <Text size="small" color="color.text.subtle">
-            {position || status ? "No shortlists match these filters." : "No shortlists yet. Create one to start collecting targets."}
+            {position || status
+              ? "No shortlists match these filters."
+              : canManage
+                ? "No shortlists yet. Create one to start collecting targets."
+                : "No shortlists yet."}
           </Text>
         ) : (
           <Stack space="space.100">
@@ -139,15 +150,17 @@ export default function ShortlistsWorkspace() {
         )}
       </Panel>
 
-      {selected ? <ShortlistDetail key={selected.id} shortlist={selected} onChanged={() => shortlists.reload()} /> : null}
+      {selected ? <ShortlistDetail key={selected.id} shortlist={selected} canManage={canManage} onChanged={() => shortlists.reload()} /> : null}
     </Stack>
   );
 }
 
-function ShortlistDetail({ shortlist, onChanged }) {
+function ShortlistDetail({ shortlist, canManage, onChanged }) {
   const membersPath = `${SHORTLISTS_PATH}/${encodeURIComponent(shortlist.id)}/targets`;
   const members = useApiList(membersPath, { pageSize: 200 });
-  const targets = useApiList(TARGETS_PATH, { pageSize: 500 });
+  // The add-player picker only feeds the membership form, so it is
+  // not requested for read-only reviewers.
+  const targets = useApiList(TARGETS_PATH, { pageSize: 500, enabled: canManage });
   const isOpen = shortlist.status === "open";
 
   const [toAdd, setToAdd] = useState("");
@@ -206,12 +219,12 @@ function ShortlistDetail({ shortlist, onChanged }) {
   return (
     <Panel
       title={`${safeText(shortlist.title, 60)} · players`}
-      subtitle={isOpen ? "Add or remove players, then tick two or more to compare." : "This shortlist is closed: members are read-only."}
+      subtitle={isOpen ? (canManage ? "Add or remove players, then tick two or more to compare." : "Tick two or more players to compare their submitted reports.") : "This shortlist is closed: members are read-only."}
     >
       {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
       <LoadingOrError loading={members.loading} error={members.error} />
 
-      {isOpen ? (
+      {isOpen && canManage ? (
         <Inline space="space.100" alignBlock="end" shouldWrap>
           <Box xcss={{ minWidth: "260px" }}>
             <Select
@@ -255,7 +268,7 @@ function ShortlistDetail({ shortlist, onChanged }) {
                 </Inline>
                 <Inline space="space.100" alignBlock="center">
                   {m.stage ? <StatusBadge status={m.stage} /> : null}
-                  {isOpen ? (
+                  {isOpen && canManage ? (
                     <Button appearance="subtle" isDisabled={busy !== ""} onClick={() => void remove(m)}>
                       {busy === `remove-${m.targetId}` ? "Removing…" : "Remove"}
                     </Button>

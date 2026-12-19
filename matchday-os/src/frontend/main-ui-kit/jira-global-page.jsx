@@ -22,6 +22,7 @@ import {
 } from "./api";
 
 import AreaShell from "./components/navigation/AreaShell";
+import ClubMembersPanel from "./components/configuration/ClubMembersPanel";
 import ScoutAccountsPanel from "./components/recruitment/ScoutAccountsPanel";
 
 const API = {
@@ -70,6 +71,9 @@ const App = () => {
   const [clubNameDraft, setClubNameDraft] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [renameMessage, setRenameMessage] = useState("");
+  // Bumped when club membership or staff records change so the
+  // scout-account panel (which lists both) refetches its options.
+  const [memberDataVersion, setMemberDataVersion] = useState(0);
 
   /**
    * Switching clubs clears every piece of club-specific UI state
@@ -276,7 +280,12 @@ const App = () => {
             )) : <Text color="color.text.subtle">No club membership is assigned to this Forge account.</Text>}
           </Stack>
         </Box>
-        {activeClub ? <ScoutAccountsPanel /> : null}
+        {activeClub ? (
+          <ClubMembersPanel
+            onChanged={() => setMemberDataVersion((v) => v + 1)}
+          />
+        ) : null}
+        {activeClub ? <ScoutAccountsPanel key={memberDataVersion} /> : null}
         {activeClub ? (
           <Box xcss={panelStyles}>
             <Stack space="space.150">

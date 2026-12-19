@@ -56,7 +56,7 @@ describe("scouting report evaluation form", () => {
 
 describe("scout account linking UI", () => {
   it("is mounted in the admin-only Configuration settings panel", () => {
-    expect(read("jira-global-page.jsx")).toContain("<ScoutAccountsPanel />");
+    expect(read("jira-global-page.jsx")).toContain("<ScoutAccountsPanel");
   });
 
   it("calls the members and link endpoints", () => {
