@@ -127,6 +127,9 @@ export async function createJiraIssueFromActionPlan({
   issueTypeId,
   actionPlan,
   fixture,
+  assigneeAccountId,
+  priorityName,
+  linkToIssueKey,
 }) {
   const project = String(projectKey || "").trim();
   const issueType = String(issueTypeId || "").trim();
@@ -197,7 +200,24 @@ export async function createJiraIssueFromActionPlan({
         },
         labels: ["matchday-control", label],
         ...(actionPlan.dueOn ? { duedate: actionPlan.dueOn } : {}),
+        // Atlassian account id only - never a display name.
+        ...(assigneeAccountId ? { assignee: { accountId: String(assigneeAccountId) } } : {}),
+        ...(priorityName ? { priority: { name: String(priorityName) } } : {}),
       },
+      ...(JIRA_KEY_PATTERN.test(String(linkToIssueKey || ""))
+        ? {
+            update: {
+              issuelinks: [
+                {
+                  add: {
+                    type: { name: "Relates" },
+                    outwardIssue: { key: String(linkToIssueKey) },
+                  },
+                },
+              ],
+            },
+          }
+        : {}),
     }),
   });
   if (!response || !response.ok) {
@@ -211,5 +231,93 @@ export async function createJiraIssueFromActionPlan({
   if (!key) {
     throw new Error("Jira did not return an issue key.");
   }
+  return { key, url: issueUrl(base, key), reused: false };
+}
+
+/**
+ * Creates (or reuses) the ONE coordination issue for a fixture
+ * change, e.g. "MDC - Demo FC vs United - Kickoff Change". Reuse is
+ * keyed on the unique `matchday-change-<change event id>` label so a
+ * retry or a second approver never produces a second parent.
+ * `existingKey` (already persisted on the change event) short-circuits
+ * the lookup. Returns { key, url, reused }.
+ */
+export async function ensureCoordinationIssue({
+  projectKey,
+  issueTypeId,
+  changeEvent,
+  fixture,
+  existingKey,
+}) {
+  const base = await siteUrl();
+  if (JIRA_KEY_PATTERN.test(String(existingKey || ""))) {
+    return { key: existingKey, url: issueUrl(base, existingKey), reused: true };
+  }
+  const project = String(projectKey || "").trim();
+  const issueType = String(issueTypeId || "").trim();
+  if (!project || !issueType) throw new Error("Choose a Jira project and issue type first.");
+  if (!changeEvent?.id) throw new Error("The change event is missing its id.");
+
+  const label = `matchday-change-${changeEvent.id}`;
+  const search = await requestJira("/rest/api/3/search/jql", {
+    method: "POST",
+    headers: await jiraHeaders(),
+    body: JSON.stringify({
+      jql: `labels = "${label}" ORDER BY created ASC`,
+      maxResults: 1,
+      fields: ["summary"],
+    }),
+  });
+  if (!search || !search.ok) {
+    throw new Error(`Jira issue lookup failed (${search?.status ?? "no response"})`);
+  }
+  const found = await search.json();
+  const hit = Array.isArray(found?.issues) ? found.issues[0] : null;
+  if (hit?.key) {
+    return { key: String(hit.key), url: issueUrl(base, hit.key), reused: true };
+  }
+
+  const opponent = fixture?.opponent ? String(fixture.opponent) : "Fixture";
+  const kind = String(changeEvent.changeType || "change").replace(/_/g, " ");
+  const response = await requestJira("/rest/api/3/issue", {
+    method: "POST",
+    headers: await jiraHeaders(),
+    body: JSON.stringify({
+      fields: {
+        project: { key: project },
+        issuetype: { id: issueType },
+        summary: `MDC - ${opponent} - ${kind}`,
+        description: {
+          type: "doc",
+          version: 1,
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                {
+                  type: "text",
+                  text:
+                    `MATCHDAY CONTROL coordination issue\n` +
+                    `Fixture: ${opponent}\n` +
+                    `Kickoff: ${fixture?.kickoffAt ? String(fixture.kickoffAt) : ""}\n` +
+                    `Change: ${changeEvent.title || kind}`,
+                },
+              ],
+            },
+          ],
+        },
+        labels: ["matchday-control", label],
+      },
+    }),
+  });
+  if (!response || !response.ok) {
+    const detail = await response?.text?.().catch(() => "");
+    throw new Error(
+      `Jira coordination issue creation failed (${response?.status ?? "no response"})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+    );
+  }
+  const created = await response.json();
+  const key = String(created?.key || "");
+  if (!key) throw new Error("Jira did not return an issue key.");
   return { key, url: issueUrl(base, key), reused: false };
 }

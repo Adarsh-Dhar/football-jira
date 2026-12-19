@@ -60,7 +60,9 @@ export class InvalidForgeInvocationTokenError extends Error {
 
 export async function verifyForgeInvocationToken(
   token: string,
+  options: { requirePrincipal?: boolean } = {},
 ): Promise<ForgeInvocationContext> {
+  const requirePrincipal = options.requirePrincipal ?? true;
   if (!APP_ID) {
     throw new Error("FORGE_APP_ID is not configured");
   }
@@ -121,7 +123,7 @@ export async function verifyForgeInvocationToken(
   const accountId =
     typeof payload.principal === "string" ? payload.principal : undefined;
 
-  if (!installationId || !cloudId || !accountId) {
+  if (!installationId || !cloudId || (requirePrincipal && !accountId)) {
     console.error(
       "[forge] FIT missing identity claims:",
       JSON.stringify({
@@ -140,7 +142,19 @@ export async function verifyForgeInvocationToken(
     appId: app.id,
     installationId,
     cloudId,
-    accountId,
+    accountId: accountId ?? "",
     environment: app.environment?.type,
   };
+}
+
+/**
+ * Verifies a FIT on an app-level call (Jira product events). Events
+ * are not made on behalf of a user, so no principal is required -
+ * but the signature, issuer, audience, installation and cloud id are
+ * still all verified.
+ */
+export function verifyForgeSystemInvocation(
+  token: string,
+): Promise<ForgeInvocationContext> {
+  return verifyForgeInvocationToken(token, { requirePrincipal: false });
 }

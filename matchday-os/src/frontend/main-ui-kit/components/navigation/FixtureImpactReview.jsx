@@ -29,6 +29,7 @@ import { canPerform } from "../../workflows/permissions";
 import { departmentLabel, moduleLabel } from "../shared/departments";
 import {
   createJiraIssueFromActionPlan,
+  ensureCoordinationIssue,
   fetchJiraIssueTypes,
   fetchJiraProjects,
   fetchJiraWorkItems,
@@ -38,6 +39,7 @@ const CHANGE_EVENTS = "/modules/change-impact-engine/change-events";
 const ASSESSMENTS = "/modules/change-impact-engine/impact-assessments";
 const AFFECTED_MODULES = "/modules/change-impact-engine/affected-modules";
 const ACTION_PLANS = "/modules/change-impact-engine/action-plans";
+const JIRA_API = "/modules/change-impact-engine/jira";
 
 const rowStyles = xcss({
   borderColor: "color.border",
@@ -261,6 +263,7 @@ export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) 
                   key={plan.id}
                   plan={plan}
                   fixture={fixture}
+                  changeEvent={events.items.find((e) => normId(e.id) === eventId) || null}
                   jira={plan.jiraIssueKey ? jiraStatus[plan.jiraIssueKey] : null}
                   canManage={canManagePlans}
                   onChanged={() => plans.reload()}
@@ -316,7 +319,7 @@ function ChangeDetails({ details }) {
  * the issue via its unique label, and persists the returned key
  * through the action-plan PATCH endpoint.
  */
-function ActionPlanRow({ plan, fixture, jira, canManage, onChanged }) {
+function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged }) {
   const [projects, setProjects] = useState(null); // null = not loaded
   const [projectKey, setProjectKey] = useState("");
   const [issueTypes, setIssueTypes] = useState(null); // null = not loaded
@@ -424,11 +427,50 @@ function ActionPlanRow({ plan, fixture, jira, canManage, onChanged }) {
         throw new Error("The backend did not return an approval reservation.");
       }
 
+      // Staff-to-Atlassian mapping (account ids). Missing mapping
+      // must never block approval: the issue is just left unassigned.
+      let assigneeAccountId;
+      try {
+        const map = await apiRequest(`${JIRA_API}/staff-map`);
+        assigneeAccountId = (map?.data || []).find(
+          (m) => m.departmentKey === plan.departmentKey,
+        )?.atlassianAccountId;
+      } catch {
+        assigneeAccountId = undefined;
+      }
+
+      // One coordination (parent) issue per fixture change; the
+      // departmental task links to it. A coordination failure
+      // degrades to an unlinked task rather than blocking approval.
+      let coordinationKey;
+      if (changeEvent?.id) {
+        try {
+          const coordination = await ensureCoordinationIssue({
+            projectKey,
+            issueTypeId,
+            changeEvent,
+            fixture,
+            existingKey: changeEvent.jiraCoordinationKey,
+          });
+          coordinationKey = coordination.key;
+          if (!changeEvent.jiraCoordinationKey) {
+            await apiRequest(
+              `${JIRA_API}/change-events/${encodeURIComponent(changeEvent.id)}/coordination`,
+              { method: "POST", body: { issueKey: coordination.key } },
+            );
+          }
+        } catch {
+          coordinationKey = undefined;
+        }
+      }
+
       const result = await createJiraIssueFromActionPlan({
         projectKey,
         issueTypeId,
         actionPlan: plan,
         fixture,
+        assigneeAccountId,
+        linkToIssueKey: coordinationKey,
       });
       // Persist the authoritative key with the reservation token;
       // the same-key retry is idempotent so a repeated approve

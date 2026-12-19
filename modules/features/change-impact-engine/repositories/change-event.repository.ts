@@ -11,6 +11,7 @@ export interface ChangeEventRow {
   source_entity_id: string | null;
   change_type: string;
   details: Record<string, unknown> | null;
+  jira_coordination_key?: string | null;
   occurred_at: string | Date | null;
   status: string;
   created_at: string | Date;
@@ -58,6 +59,7 @@ export function toChangeEvent(row: ChangeEventRow) {
     sourceEntityId: row.source_entity_id ?? undefined,
     changeType: row.change_type,
     details: row.details ?? undefined,
+    jiraCoordinationKey: row.jira_coordination_key ?? undefined,
     occurredAt: iso(row.occurred_at),
     status: row.status,
     createdAt: iso(row.created_at),

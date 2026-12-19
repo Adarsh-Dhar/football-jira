@@ -537,7 +537,7 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
           impacts.loading ||
           matchweeks.loading ||
           signoffs.loading,
-        blockedCount: blockedActions,
+        blockedCount: blockedWorkItems,
         overdueCount: overdueActions + overdueChangePlans,
         declinedSignoffs: declinedCount,
         unsignedSignoffs,
@@ -551,7 +551,7 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
       impacts.loading,
       matchweeks.loading,
       signoffs.loading,
-      blockedActions,
+      blockedWorkItems,
       overdueActions,
       overdueChangePlans,
       declinedCount,

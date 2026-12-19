@@ -13,10 +13,166 @@ modules:
         endpoint: matchday-api-endpoint
       render: native
       title: MATCHDAY CONTROL
+  jira:issuePanel:
+    - key: matchday-context-panel
+      resource: issue-panel
+      resolver:
+        endpoint: matchday-api-endpoint
+      render: native
+      title: MATCHDAY Context
+  trigger:
+    - key: matchday-jira-issue-sync
+      endpoint: matchday-jira-events-endpoint
+      events:
+        - avi:jira:updated:issue
+        - avi:jira:assigned:issue
+        - avi:jira:deleted:issue
+      filter:
+        ignoreSelf: true
   endpoint:
     - key: matchday-api-endpoint
       remote: matchday-api
+    - key: matchday-jira-events-endpoint
+      remote: matchday-api
+      route:
+        path: /forge/jira-events
+      auth:
+        appSystemToken:
+          enabled: true
+    - key: matchday-rovo-list-fixtures
+      remote: matchday-api
+      route: { path: /forge/rovo/list-fixtures }
+    - key: matchday-rovo-fixture-readiness
+      remote: matchday-api
+      route: { path: /forge/rovo/fixture-readiness }
+    - key: matchday-rovo-fixture-change-history
+      remote: matchday-api
+      route: { path: /forge/rovo/fixture-change-history }
+    - key: matchday-rovo-preview-change-impact
+      remote: matchday-api
+      route: { path: /forge/rovo/preview-change-impact }
+    - key: matchday-rovo-list-operational-actions
+      remote: matchday-api
+      route: { path: /forge/rovo/list-operational-actions }
+    - key: matchday-rovo-department-readiness
+      remote: matchday-api
+      route: { path: /forge/rovo/department-readiness }
+  # One implementation, two surfaces: the Rovo agent below and the
+  # rovo:mcp module both reference these action keys. Every action is
+  # read-only or preview-only; nothing approves or confirms anything.
+  action:
+    - key: list-fixtures
+      name: List fixtures
+      endpoint: matchday-rovo-list-fixtures
+      actionVerb: GET
+      description: List the club's upcoming scheduled or postponed fixtures.
+      inputs:
+        limit:
+          title: Limit
+          type: integer
+          required: false
+          description: Maximum fixtures to return (1-25).
+    - key: get-fixture-readiness
+      name: Get fixture readiness
+      endpoint: matchday-rovo-fixture-readiness
+      actionVerb: GET
+      description: >
+        Outstanding and overdue operational actions for a fixture.
+        Covers change-driven actions only; department sign-offs are not
+        included.
+      inputs:
+        fixtureId: &fixtureId
+          title: Fixture ID
+          type: string
+          required: true
+          description: MATCHDAY CONTROL fixture ID (UUID).
+    - key: get-fixture-change-history
+      name: Get fixture change history
+      endpoint: matchday-rovo-fixture-change-history
+      actionVerb: GET
+      description: Previous and revised details for changes to a fixture.
+      inputs:
+        fixtureId: *fixtureId
+    - key: preview-change-impact
+      name: Preview change impact
+      endpoint: matchday-rovo-preview-change-impact
+      actionVerb: GET
+      description: >
+        Preview which impact rules would fire for a proposed fixture
+        change. Nothing is saved; staff must confirm in MATCHDAY CONTROL.
+      inputs:
+        fixtureId: *fixtureId
+        changeType:
+          title: Change type
+          type: string
+          required: true
+          description: Kind of change, e.g. kickoff_changed or postponed.
+    - key: list-operational-actions
+      name: List operational actions
+      endpoint: matchday-rovo-list-operational-actions
+      actionVerb: GET
+      description: Open, in-progress or waiting actions, optionally for one fixture.
+      inputs:
+        fixtureId:
+          title: Fixture ID
+          type: string
+          required: false
+          description: Limit to one fixture (UUID).
+        overdueOnly:
+          title: Overdue only
+          type: boolean
+          required: false
+          description: Only actions past their deadline.
+    - key: get-department-readiness
+      name: Get department readiness
+      endpoint: matchday-rovo-department-readiness
+      actionVerb: GET
+      description: Per-department outstanding and overdue action counts for a fixture.
+      inputs:
+        fixtureId: *fixtureId
+  rovo:agent:
+    - key: matchday-operations-agent
+      name: Matchday Operations
+      description: Football fixture operations and readiness.
+      prompt: |
+        You are the MATCHDAY OPERATIONS AGENT.
+
+        Answer questions about fixtures, fixture changes, operational
+        actions and readiness using ONLY data returned by your actions.
+        Clearly separate verified facts from recommendations.
+        Never invent fixture details or operational status.
+        Readiness data covers change-driven actions and excludes
+        department sign-offs - say so rather than declaring a fixture
+        "ready".
+        You can only read and preview. Never approve fixture changes,
+        approve action plans or sign off departments; tell staff to do
+        that in MATCHDAY CONTROL.
+      conversationStarters:
+        - Is our next fixture ready?
+        - What is blocking matchday readiness?
+        - What happens if kickoff changes?
+      actions:
+        - list-fixtures
+        - get-fixture-readiness
+        - get-fixture-change-history
+        - preview-change-impact
+        - list-operational-actions
+        - get-department-readiness
+  rovo:mcp:
+    - key: matchday-mcp
+      name: MATCHDAY MCP
+      tools:
+        - list-fixtures
+        - get-fixture-readiness
+        - get-fixture-change-history
+        - preview-change-impact
+        - list-operational-actions
+        - get-department-readiness
 resources:
+  - key: issue-panel
+    path: src/frontend/issue-panel
+    entry:
+      entry: issue-panel.jsx
   - key: main-ui-kit
     path: src/frontend/main-ui-kit
     entry:
@@ -30,6 +186,14 @@ remotes:
     storage:
       inScopeEUD: true
 app:
+  # Mandatory for apps using rovo:mcp / rovo:skill from 5 Jan 2027.
+  rovo:
+    tag: mdc
+    description: Football fixture operations and readiness
+    keywords:
+      - fixture-readiness
+      - matchday-operations
+      - change-impact
   runtime:
     name: nodejs24.x
     memoryMB: 256

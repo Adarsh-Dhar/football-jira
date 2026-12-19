@@ -39,6 +39,8 @@ import {
   pgConfigFromEnv,
 } from "./shared/database/index.ts";
 import forgeIdentityRoutes from "./forge/club-identity-routes.ts";
+import forgeJiraEventRoutes from "./forge/jira-events-routes.ts";
+import forgeRovoRoutes from "./forge/rovo-routes.ts";
 import {
   createMcpRouter,
   mcpAuth,
@@ -347,6 +349,8 @@ app.post("/", mcpAuth, mcpPost);
 // Forge identity endpoints: bootstrap, self-service club linking
 // and admin club rename. All require a verified Forge Invocation
 // Token; club provisioning identity always comes from the token.
+app.use("/forge", forgeJiraEventRoutes);
+app.use("/forge", forgeRovoRoutes);
 app.use("/forge", forgeIdentityRoutes);
 
 // Shared club operations (tasks, calendar, notifications,

@@ -14,6 +14,12 @@ export interface ActionPlanRow {
   jira_approval_token: string | null;
   jira_approval_actor_id: string | null;
   jira_approval_started_at: string | Date | null;
+  jira_status?: string | null;
+  jira_status_category?: string | null;
+  jira_assignee_account_id?: string | null;
+  jira_due_on?: string | Date | null;
+  jira_synced_at?: string | Date | null;
+  jira_needs_review?: boolean | null;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -66,6 +72,12 @@ export function toActionPlan(row: ActionPlanRow) {
           ? String(row.due_on).slice(0, 10)
           : undefined,
     jiraIssueKey: row.jira_issue_key ?? undefined,
+    jiraStatus: row.jira_status ?? undefined,
+    jiraStatusCategory: row.jira_status_category ?? undefined,
+    jiraAssigneeAccountId: row.jira_assignee_account_id ?? undefined,
+    jiraDueOn: row.jira_due_on ? String(row.jira_due_on instanceof Date ? row.jira_due_on.toISOString() : row.jira_due_on).slice(0, 10) : undefined,
+    jiraSyncedAt: iso(row.jira_synced_at),
+    jiraNeedsReview: row.jira_needs_review ?? false,
     status: row.status,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),

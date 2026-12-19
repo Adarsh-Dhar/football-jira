@@ -1,0 +1,200 @@
+import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
+import { actionPlanNotFound } from "../errors/index.ts";
+import {
+  planJiraPatch,
+  type JiraIssueState,
+} from "./jira-sync.logic.ts";
+
+export interface JiraLinkContext {
+  actionPlanId: string;
+  title: string;
+  status: string;
+  departmentKey: string | null;
+  dueOn: string | null;
+  jiraIssueKey: string;
+  jiraStatus: string | null;
+  jiraAssigneeAccountId: string | null;
+  jiraNeedsReview: boolean;
+  changeEventId: string;
+  changeTitle: string;
+  changeType: string;
+  fixtureId: string | null;
+  details: Record<string, unknown>;
+  coordinationKey: string | null;
+  siblings: Array<{
+    jiraIssueKey: string;
+    title: string;
+    departmentKey: string | null;
+    status: string;
+    jiraStatus: string | null;
+  }>;
+}
+
+const day = (v: unknown) => (v ? String(v).slice(0, 10) : null);
+
+export class JiraSyncService {
+  constructor(private readonly db: SqlClient) {}
+
+  /**
+   * Applies canonical Jira state to the plan linked to `state.key`.
+   * Idempotent: replaying the same state changes nothing. Must run
+   * inside runWithClubContext(clubId). Returns false when no plan in
+   * this club carries the key.
+   */
+  async applyIssueState(
+    clubId: string,
+    state: JiraIssueState,
+  ): Promise<boolean> {
+    const found = await this.db.query<{ id: string; status: string; jira_issue_id: string | null }>(
+      `SELECT id, status, jira_issue_id FROM impact_action_plans
+       WHERE club_id = $1 AND jira_issue_key = $2`,
+      [clubId, state.key],
+    );
+    const plan = found.rows[0];
+    if (!plan) return false;
+
+    const p = planJiraPatch(plan, state);
+    const sets: string[] = [];
+    const params: unknown[] = [clubId, plan.id];
+    const set = (col: string, v: unknown) => {
+      params.push(v);
+      sets.push(`${col} = $${params.length}`);
+    };
+    if (p.jiraIssueId !== undefined) set("jira_issue_id", p.jiraIssueId);
+    if (p.jiraStatus !== undefined) set("jira_status", p.jiraStatus);
+    if (p.jiraStatusCategory !== undefined) set("jira_status_category", p.jiraStatusCategory);
+    if (p.jiraAssigneeAccountId !== undefined) set("jira_assignee_account_id", p.jiraAssigneeAccountId);
+    if (p.jiraDueOn !== undefined) set("jira_due_on", p.jiraDueOn);
+    if (p.needsReview !== undefined) set("jira_needs_review", p.needsReview);
+    if (p.planStatus !== undefined) set("status", p.planStatus);
+    set("jira_synced_at", new Date().toISOString());
+    set("updated_at", new Date().toISOString());
+
+    await this.db.query(
+      `UPDATE impact_action_plans SET ${sets.join(", ")}
+       WHERE club_id = $1 AND id = $2`,
+      params,
+    );
+    return true;
+  }
+
+  /** Context for the Jira issue panel: only the linked plan's data. */
+  async contextForIssue(
+    clubId: string,
+    issueKey: string,
+  ): Promise<JiraLinkContext | null> {
+    const r = await this.db.query<Record<string, any>>(
+      `SELECT p.id AS plan_id, p.title, p.status, p.department_key,
+              p.due_on, p.jira_issue_key, p.jira_status,
+              p.jira_assignee_account_id, p.jira_needs_review,
+              c.id AS change_id, c.title AS change_title,
+              c.change_type, c.source_entity_id, c.details,
+              c.jira_coordination_key
+         FROM impact_action_plans p
+         JOIN impact_impact_assessments a
+           ON a.id = p.assessment_id AND a.club_id = p.club_id
+         JOIN impact_change_events c
+           ON c.id = a.change_event_id AND c.club_id = a.club_id
+        WHERE p.club_id = $1
+          AND (p.jira_issue_key = $2 OR c.jira_coordination_key = $2)
+        ORDER BY (p.jira_issue_key = $2) DESC, p.created_at ASC
+        LIMIT 1`,
+      [clubId, issueKey],
+    );
+    const row = r.rows[0];
+    if (!row) return null;
+
+    const sib = await this.db.query<Record<string, any>>(
+      `SELECT p.jira_issue_key, p.title, p.department_key, p.status, p.jira_status
+         FROM impact_action_plans p
+         JOIN impact_impact_assessments a
+           ON a.id = p.assessment_id AND a.club_id = p.club_id
+        WHERE p.club_id = $1 AND a.change_event_id = $2
+          AND p.jira_issue_key IS NOT NULL
+        ORDER BY p.created_at ASC`,
+      [clubId, row.change_id],
+    );
+
+    return {
+      actionPlanId: row.plan_id,
+      title: row.title,
+      status: row.status,
+      departmentKey: row.department_key ?? null,
+      dueOn: day(row.due_on),
+      jiraIssueKey: row.jira_issue_key,
+      jiraStatus: row.jira_status ?? null,
+      jiraAssigneeAccountId: row.jira_assignee_account_id ?? null,
+      jiraNeedsReview: Boolean(row.jira_needs_review),
+      changeEventId: row.change_id,
+      changeTitle: row.change_title,
+      changeType: row.change_type,
+      fixtureId: row.source_entity_id ?? null,
+      details: row.details ?? {},
+      coordinationKey: row.jira_coordination_key ?? null,
+      siblings: sib.rows
+        .filter((s) => s.jira_issue_key !== row.jira_issue_key)
+        .map((s) => ({
+          jiraIssueKey: s.jira_issue_key,
+          title: s.title,
+          departmentKey: s.department_key ?? null,
+          status: s.status,
+          jiraStatus: s.jira_status ?? null,
+        })),
+    };
+  }
+
+  async listStaffMap(clubId: string) {
+    const r = await this.db.query<{ department_key: string; atlassian_account_id: string }>(
+      `SELECT department_key, atlassian_account_id
+         FROM impact_jira_staff_map WHERE club_id = $1
+        ORDER BY department_key`,
+      [clubId],
+    );
+    return r.rows.map((x) => ({
+      departmentKey: x.department_key,
+      atlassianAccountId: x.atlassian_account_id,
+    }));
+  }
+
+  async upsertStaffMap(
+    clubId: string,
+    entries: Array<{ departmentKey: string; atlassianAccountId: string }>,
+  ) {
+    for (const e of entries) {
+      await this.db.query(
+        `INSERT INTO impact_jira_staff_map
+           (club_id, department_key, atlassian_account_id)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (club_id, department_key)
+         DO UPDATE SET atlassian_account_id = EXCLUDED.atlassian_account_id,
+                       updated_at = now()`,
+        [clubId, e.departmentKey, e.atlassianAccountId],
+      );
+    }
+    return this.listStaffMap(clubId);
+  }
+
+  /** First write wins: a coordination key is never silently replaced. */
+  async linkCoordinationIssue(
+    clubId: string,
+    changeEventId: string,
+    issueKey: string,
+  ): Promise<string> {
+    const r = await this.db.query<{ jira_coordination_key: string | null }>(
+      `UPDATE impact_change_events
+          SET jira_coordination_key = COALESCE(jira_coordination_key, $3),
+              updated_at = now()
+        WHERE club_id = $1 AND id = $2
+        RETURNING jira_coordination_key`,
+      [clubId, changeEventId, issueKey],
+    );
+    const key = r.rows[0]?.jira_coordination_key;
+    if (!key) throw actionPlanNotFound(changeEventId);
+    return key;
+  }
+}
+
+export async function getJiraSyncService(): Promise<JiraSyncService> {
+  return new JiraSyncService(await getDatabaseClient());
+}
