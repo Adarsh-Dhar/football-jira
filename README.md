@@ -4,18 +4,26 @@ An Atlassian Forge app for football scouting and recruitment: a player
 database and recruitment pipeline, scout assignments, structured
 scouting reports, shortlists and comparisons, tracked as Jira work.
 
-> **Conversion in progress.** This codebase started as MATCHDAY CONTROL
-> (matchweek operations). Phase 1 removed the matchday surface from the
-> active product; the scouting features are being activated and extended
-> on the existing `recruitment-scouting-talent-identification` module.
-> See `matchday-os/NAVIGATION.md` for the current surface.
+> This codebase started as MATCHDAY CONTROL (matchweek operations).
+> The matchday surface was removed from the active product and all
+> eleven conversion phases are implemented on the existing
+> `recruitment-scouting-talent-identification` module. See
+> `matchday-os/NAVIGATION.md` for the current surface.
 
 ## What works today
 
-- **Players**: the existing recruitment pipeline and candidate profiles.
-- **Shortlists**: players on shortlists, filtered by position, with a
-  multi-player comparison built from submitted scouting reports.
-- **Configuration** (admin only): club & Jira setup.
+- **Dashboard**: scouting department overview.
+- **Players**: player database and recruitment pipeline with profiles,
+  scouting history and stage moves.
+- **Assignments**: scout allocation and observation tasks, including
+  "My assignments" scoping and Jira task creation.
+- **Reports**: structured scouting evaluations with ratings,
+  recommendations and confidence.
+- **Shortlists**: membership management and multi-player comparison
+  built from submitted scouting reports.
+- **Configuration** (admin only): club, scout-account and Jira setup.
+- **Scout Intelligence**: read-only Rovo agent, two skills and six MCP
+  tools over the scouting data.
 
 ## Repository layout
 

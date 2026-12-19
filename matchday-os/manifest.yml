@@ -252,7 +252,7 @@ resources:
 # before deploying (add --allow-tunnel for a dev tunnel).
 remotes:
   - key: scout-api
-    baseUrl: https://scout-desk-backend.invalid
+    baseUrl: https://92f7-210-212-2-133.ngrok-free.app
     operations:
       - compute
       - storage

@@ -123,7 +123,7 @@ from `manifest.yml`.
 
 Intentionally NOT removed: every backend module, migration, permission
 and the fixture database (reused for scouting observations);
-`modules/forge/rovo-routes.ts` (replaced by the Scout Intelligence
+`modules/forge/rovo-routes.ts` (repurposed into the Scout Intelligence
 endpoints in Phase 10); the Jira event
 trigger and `jira-actions*.js` helpers (repurposed in Phase 8).
 
@@ -190,3 +190,47 @@ in `components/recruitment/shortlist-utils.js`.
   `rovo:agent` (Scout Intelligence - read-only, recommends only, never
   discusses medical or confidential data) and the `rovo:mcp` module.
 - `app.rovo` tag `sd` with scouting keywords.
+
+## Phase 8-9: Jira task sync and SCOUT Context panel
+
+**Backend**:
+
+- Migration `019` adds Jira mirror columns to
+  `recruit_scouting_assignments` (`jira_issue_key`, status, assignee,
+  due date, review flag, sync timestamp) with a unique
+  `(club_id, jira_issue_key)` index.
+- `services/scouting-jira.service.ts` applies canonical Jira state
+  idempotently: Jira "Done" only flags `jira_needs_review`, it never
+  completes the assignment (a submitted report still does that).
+  Scout assignees resolve server-side via `recruit_scout_accounts`.
+- Routes: `GET /scouting-assignments/jira-issues/:issueKey/context`,
+  `GET /scouting-assignments/:id/jira-context`,
+  `POST /scouting-assignments/:id/jira-link`. The Jira event webhook
+  tries the scouting sync first, then falls back to legacy action
+  plans.
+
+**Frontend**:
+
+- `AssignmentsWorkspace`: "Create Jira task" per unlinked assignment
+  (`JiraTaskCreator` with project/issue-type/priority pickers, issue
+  created via `requestJira` as the signed-in user, then linked);
+  linked rows show the Jira key, synced status and review flag.
+- `issue-panel.jsx` renders SCOUT Context for a Jira issue: player,
+  position, club, scout, fixture, deadline, latest submitted report
+  and a review warning when the issue closed or was deleted.
+
+## Phase 11: scout roles
+
+Three club roles join admin and staff: `head_scout`, `scout` and
+`recruitment_director`, each with its own backend permission bundle.
+
+- **Page gates** (`workflows/permissions.js`): all three see
+  Dashboard and Players; `scout` and `head_scout` also see
+  Assignments and Reports; `head_scout` and `recruitment_director`
+  see Shortlists. Configuration stays admin-only.
+- **Action gates**: head scout manages targets and raises approvals;
+  only admin and the recruitment director approve them. Scouts hold
+  no `.manage` grants and no medical-request access.
+- Scout accounts link an `hr_staff` record to a login via
+  `/scouts/me/link` (or a manager via `/scouts`), which is what the
+  Jira assignee resolution and the "mine" assignment scoping use.
