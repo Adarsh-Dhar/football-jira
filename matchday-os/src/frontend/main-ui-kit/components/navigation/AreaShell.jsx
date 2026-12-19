@@ -34,14 +34,16 @@ const panelStyles = xcss({
 
 /**
  * AreaShell is the single navigation layer for SCOUT DESK:
- * the scouting destinations in the top bar plus the role-restricted
- * Configuration destination. Sections render the EXISTING page
+ * Dashboard, Players, Assignments, Reports and Shortlists in the top
+ * bar plus the role-restricted Configuration destination. Sections render the EXISTING page
  * components and record hubs, so no workflow is reimplemented here.
  *
  * Props:
  *  - nav / onNavigate(areaId, sectionId, viewId?, ctx?) - owned by the shell
- *  - renderers - shell render functions for dashboard/calendar/briefings/
- *    reports/settings/explorer
+ *  - renderers - shell render functions for panels (e.g. settings)
+ *
+ * Pages receive `onNavigate` so a destination (the Dashboard) can link
+ * to another one.
  */
 export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {}, clubEpochRef, renderers = {} }) {
   const [views, setViews] = useState({}); // remembered view per section
@@ -72,7 +74,7 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
   }
 
   function renderTarget(target) {
-    const common = { roles, clubEpochRef, dashboard };
+    const common = { roles, clubEpochRef, dashboard, onNavigate: open };
     switch (target.kind) {
       case "page": {
         const Page = PAGE_COMPONENTS[target.pageId];

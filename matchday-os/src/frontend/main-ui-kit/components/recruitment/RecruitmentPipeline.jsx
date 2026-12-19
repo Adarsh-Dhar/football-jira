@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Button, Inline, Select, Stack, Text } from "@forge/react";
+import { Box, Button, Inline, Select, Stack, Text, Textfield } from "@forge/react";
 
 import StatusBadge from "../shared/StatusBadge";
 import FormRenderer from "../shared/FormRenderer";
@@ -12,6 +12,7 @@ import {
   softPanelStyles,
   useApiList,
 } from "../shared/ui";
+import { distinctValues, filterPlayers, hasActiveFilters } from "./player-utils";
 
 export const TARGETS_PATH =
   "/modules/recruitment-scouting-talent-identification/targets";
@@ -72,6 +73,9 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId, roles = [
   const dueDiligence = useApiList(`${RECRUIT}/due-diligence`, { pageSize: 200 });
   const approvals = useApiList(`${RECRUIT}/approvals`, { pageSize: 200 });
   const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [position, setPosition] = useState("");
+  const [club, setClub] = useState("");
   const [adding, setAdding] = useState(false);
   const didFocus = useRef(false);
 
@@ -107,21 +111,36 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId, roles = [
 
   const stageOf = (t) => derivedStage(t, linkedByTarget.get(t.id) || {});
 
+  // Search, position, club and stage filters all narrow the same
+  // list; the board below groups whatever remains by stage.
+  const criteria = { search, position, club, stage: filter };
+  const visible = useMemo(
+    () => filterPlayers(targets.items, criteria, stageOf),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [targets.items, linkedByTarget, search, position, club, filter],
+  );
+
   const byStage = useMemo(() => {
-    const map = new Map(PIPELINE_STAGES.map((s) => [s.id, []]));
-    for (const t of targets.items) {
+    const map = new Map(PIPELINE_STAGES.map((st) => [st.id, []]));
+    for (const t of visible) {
       const stage = stageOf(t);
       const list = map.get(stage) ?? map.get("discovered");
       list.push(t);
     }
     return map;
-  }, [targets.items, linkedByTarget]);
-
-  const filtered = useMemo(() => {
-    if (filter === "all") return null;
-    return targets.items.filter((t) => stageOf(t) === filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter, targets.items, linkedByTarget]);
+  }, [visible, linkedByTarget]);
+
+  const positionOptions = [{ label: "All positions", value: "" }, ...distinctValues(targets.items, "position").map((v) => ({ label: v, value: v }))];
+  const clubOptions = [{ label: "All clubs", value: "" }, ...distinctValues(targets.items, "currentClub").map((v) => ({ label: v, value: v }))];
+  const filtersActive = hasActiveFilters(criteria);
+
+  function clearFilters() {
+    setSearch("");
+    setPosition("");
+    setClub("");
+    setFilter("all");
+  }
 
   const filterOptions = FILTERS.map((f) => ({ label: f.label, value: f.id }));
 
@@ -135,7 +154,7 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId, roles = [
             {safeText(t.title, 50)}
           </Button>
           <Text size="small" color="color.text.subtle">
-            {[safeText(t.position, 30), safeText(t.currentClub, 30)]
+            {[safeText(t.position, 30), safeText(t.currentClub, 30), safeText(t.nationality, 30)]
               .filter((v) => v !== "—")
               .join(" · ") || "No details"}
           </Text>
@@ -153,7 +172,7 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId, roles = [
   return (
     <Panel
       title="Players"
-      subtitle="Player database grouped by recruitment stage. Select a player to open their profile, or filter to one stage."
+      subtitle="Player database grouped by recruitment stage. Search or filter by position, club and stage, then select a player to open their profile."
       action={
         <PermissionGate resourceKey={TARGETS_RESOURCE_KEY} action="create" roles={roles} fallback={<Text size="small" color="color.text.subtle">View only</Text>}>
           <Button appearance="primary" isDisabled={adding} onClick={() => setAdding(true)}>
@@ -173,8 +192,32 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId, roles = [
         />
       ) : null}
       <LoadingOrError loading={targets.loading} error={targets.error} />
-      <Inline space="space.100" alignBlock="center">
-        <Box xcss={{ minWidth: "200px" }}>
+      <Inline space="space.100" alignBlock="end" shouldWrap>
+        <Box xcss={{ minWidth: "220px" }}>
+          <Textfield
+            id="recruitment-search"
+            placeholder="Search name, club, nationality…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </Box>
+        <Box xcss={{ minWidth: "160px" }}>
+          <Select
+            id="recruitment-position-filter"
+            options={positionOptions}
+            value={optionValue(positionOptions, position) || positionOptions[0]}
+            onChange={(option) => setPosition(option?.value || "")}
+          />
+        </Box>
+        <Box xcss={{ minWidth: "160px" }}>
+          <Select
+            id="recruitment-club-filter"
+            options={clubOptions}
+            value={optionValue(clubOptions, club) || clubOptions[0]}
+            onChange={(option) => setClub(option?.value || "")}
+          />
+        </Box>
+        <Box xcss={{ minWidth: "180px" }}>
           <Select
             id="recruitment-stage-filter"
             options={filterOptions}
@@ -182,22 +225,22 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId, roles = [
             onChange={(option) => setFilter(option?.value || "all")}
           />
         </Box>
-        <Text size="small" color="color.text.subtle">
-          Trial, due-diligence and approval stages are derived from linked records.
-        </Text>
+        {filtersActive ? (
+          <Button appearance="subtle" onClick={clearFilters}>Clear filters</Button>
+        ) : null}
       </Inline>
+      <Text size="small" color="color.text.subtle">
+        {filtersActive ? `${visible.length} of ${targets.items.length} players` : `${targets.items.length} players`}
+        {" · "}Trial, due-diligence and approval stages are derived from linked records.
+      </Text>
       {targets.items.length === 0 && !targets.loading ? (
         <Text color="color.text.subtle" size="small">
           No players yet. Use “Add player” to create the first profile.
         </Text>
-      ) : filtered ? (
-        filtered.length === 0 ? (
-          <Text color="color.text.subtle" size="small">
-            No players at this stage.
-          </Text>
-        ) : (
-          <Stack space="space.100">{filtered.map(targetCard)}</Stack>
-        )
+      ) : visible.length === 0 && !targets.loading ? (
+        <Text color="color.text.subtle" size="small">
+          No players match the current search and filters.
+        </Text>
       ) : (
         // Compact default: one column grouped by stage, empty stages
         // omitted. The stage filter narrows to a single flat list.

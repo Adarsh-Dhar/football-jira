@@ -224,6 +224,45 @@ function opt(values, key) {
     : undefined;
 }
 
+// SCOUT DESK player profile (recruit_targets). Shared by the Add
+// player and Edit player forms so both send the same payload shape.
+const TARGET_PROFILE_FIELDS = [
+  text("title", "Player name", { required: true }),
+  text("position", "Position"),
+  text("currentClub", "Current club"),
+  text("currentLeague", "Current league"),
+  day("dateOfBirth", "Date of birth"),
+  text("nationality", "Nationality"),
+  selectField("preferredFoot", "Preferred foot", [
+    { label: "Left", value: "left" },
+    { label: "Right", value: "right" },
+    { label: "Both", value: "both" },
+  ]),
+  num("heightCm", "Height (cm)"),
+  text("profileUrl", "Profile / source URL", { placeholder: "https://" }),
+  text("providerRef", "Provider reference"),
+];
+
+function buildTargetProfile(values) {
+  const body = { title: values.title.trim() };
+  for (const key of ["position", "currentClub", "currentLeague", "nationality", "profileUrl", "providerRef"]) {
+    if (opt(values, key) && String(values[key]).trim()) body[key] = String(values[key]).trim();
+  }
+  if (opt(values, "dateOfBirth")) body.dateOfBirth = values.dateOfBirth;
+  if (opt(values, "preferredFoot")) body.preferredFoot = values.preferredFoot;
+  if (opt(values, "heightCm") !== undefined) {
+    const height = Number(values.heightCm);
+    if (!Number.isInteger(height) || height < 100 || height > 250) {
+      throw new Error("Height must be a whole number between 100 and 250 cm.");
+    }
+    body.heightCm = height;
+  }
+  if (body.profileUrl && !/^https?:\/\//i.test(body.profileUrl)) {
+    throw new Error("Profile / source URL must start with http:// or https://.");
+  }
+  return body;
+}
+
 export const FORM_DEFINITIONS = {
   // ------------------------------------------------------------------
   // Squad
@@ -1528,20 +1567,16 @@ export const FORM_DEFINITIONS = {
   "scouting-target-create": {
     title: "Add player",
     endpoint: { module: "recruitment-scouting-talent-identification", resource: "targets" },
-    fields: [
-      text("title", "Player name", { required: true }),
-      text("position", "Position"),
-      text("currentClub", "Current club"),
-      text("providerRef", "Provider reference"),
-    ],
-    build(values) {
-      return {
-        title: values.title.trim(),
-        ...(opt(values, "position") ? { position: values.position.trim() } : {}),
-        ...(opt(values, "currentClub") ? { currentClub: values.currentClub.trim() } : {}),
-        ...(opt(values, "providerRef") ? { providerRef: values.providerRef.trim() } : {}),
-      };
-    },
+    fields: TARGET_PROFILE_FIELDS,
+    build: buildTargetProfile,
+  },
+  // Edit mode (FormRenderer `record`): same fields, PATCH to the
+  // existing targets resource. Blank fields are left unchanged.
+  "scouting-target-edit": {
+    title: "Edit player",
+    endpoint: { module: "recruitment-scouting-talent-identification", resource: "targets" },
+    fields: TARGET_PROFILE_FIELDS,
+    build: buildTargetProfile,
   },
   "scouting-assignment-create": {
     title: "New scouting assignment",

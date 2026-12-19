@@ -61,6 +61,13 @@ export const PAGE_PERMISSIONS = {
   "player-relations": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   contracts: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
   recruitment: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  // SCOUT DESK destinations (Phase 3). Temporary mapping onto the
+  // existing admin/staff roles; Head Scout / Scout roles arrive in
+  // Phase 11. The backend remains authoritative.
+  "scout-dashboard": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  assignments: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  reports: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  shortlists: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   "club-operations": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   "people-academy": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   finance: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
@@ -114,6 +121,13 @@ export const ACTION_PERMISSIONS = {
   "finance-budgets-club-expenditure/purchase-requests": {
     create: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
     approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.FINANCE],
+  },
+  // Player profile edits and pipeline stage moves (PATCH targets).
+  // Temporary admin + staff mapping until the Head Scout role lands
+  // in Phase 11; the backend requires TargetsManage regardless.
+  "recruitment-scouting-talent-identification/targets": {
+    create: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+    update: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   },
   "recruitment-scouting-talent-identification/approvals": {
     approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],

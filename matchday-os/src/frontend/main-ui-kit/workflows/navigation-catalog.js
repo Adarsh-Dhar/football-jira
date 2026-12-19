@@ -1,14 +1,14 @@
 // Navigation source of truth for SCOUT DESK.
 //
-// PHASE 1 (interim): the matchday destinations (Matches, Action
-// Queue) are gone. The product surface is the Players workspace
-// (the existing Recruitment & Scouting pipeline) plus one
-// admin-only Configuration destination. Phase 3 replaces this list
-// with the six SCOUT DESK destinations: Dashboard, Players,
-// Assignments, Reports, Shortlists, Configuration.
+// PHASE 3: the six SCOUT DESK destinations are
+//   Dashboard · Players · Assignments · Reports · Shortlists · Configuration
+// Five operational destinations live in AREAS; Configuration is the
+// role-restricted ADMIN_AREA and is appended to the top bar by the shell.
 //
-// Backend modules, permissions and the non-scouting pages are
-// untouched - they are hidden from navigation, not deleted.
+// Every destination reuses the existing Recruitment & Scouting
+// backend module through the existing record components - no new
+// data system. Backend modules, permissions and the non-scouting
+// pages are untouched: they are hidden from navigation, not deleted.
 //
 // A section renders one of:
 //   - kind "page":    an existing dedicated page component (pageId)
@@ -17,8 +17,8 @@
 //   - kind "player360": the Player 360 record hub
 //   - `views`:        a small switcher between several of the above
 //
-// Nothing here changes permissions: `access` names the existing page id
-// whose PAGE_PERMISSIONS gate decides visibility. The backend stays
+// Nothing here changes permissions: `access` names the existing page
+// id whose PAGE_PERMISSIONS gate decides visibility. The backend stays
 // authoritative for every request.
 
 import { canSeePage } from "./permissions";
@@ -27,16 +27,43 @@ import { WORKSPACE_MODULES } from "../feature-catalog";
 
 export const AREAS = [
   {
+    id: "dashboard",
+    title: "Dashboard",
+    description: "Scouting department overview",
+    sections: [
+      { id: "overview", title: "Dashboard", access: "scout-dashboard", kind: "page", pageId: "scout-dashboard" },
+    ],
+  },
+  {
     id: "players",
     title: "Players",
+    description: "Player database and recruitment pipeline",
     sections: [
-      {
-        id: "pipeline",
-        title: "Players",
-        access: "recruitment",
-        kind: "page",
-        pageId: "recruitment",
-      },
+      { id: "pipeline", title: "Players", access: "recruitment", kind: "page", pageId: "recruitment" },
+    ],
+  },
+  {
+    id: "assignments",
+    title: "Assignments",
+    description: "Scout allocation and observation tasks",
+    sections: [
+      { id: "list", title: "Assignments", access: "assignments", kind: "page", pageId: "assignments" },
+    ],
+  },
+  {
+    id: "reports",
+    title: "Reports",
+    description: "Player evaluations and scouting reports",
+    sections: [
+      { id: "list", title: "Reports", access: "reports", kind: "page", pageId: "reports" },
+    ],
+  },
+  {
+    id: "shortlists",
+    title: "Shortlists",
+    description: "Recruitment targets and comparisons",
+    sections: [
+      { id: "list", title: "Shortlists", access: "shortlists", kind: "page", pageId: "shortlists" },
     ],
   },
 ];
@@ -94,10 +121,10 @@ export function visibleAreas(roles = []) {
   return AREAS.filter((area) => visibleSections(area, roles).length > 0);
 }
 
-// Default landing area. SCOUT DESK lands every role on Players.
-// A convenience only; never a permission.
+// Default landing area. SCOUT DESK lands every role on the
+// Dashboard. A convenience only; never a permission.
 export function defaultLanding(roles = []) {
-  return "players";
+  return "dashboard";
 }
 
 /**

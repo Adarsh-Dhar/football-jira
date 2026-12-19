@@ -31,6 +31,7 @@ export default function RecruitmentWorkspace({ initialTargetId, roles = [] }) {
         <CandidateProfile
           key={`${selected.id}-${refreshKey}`}
           target={selected}
+          roles={roles}
           onChanged={() => setRefreshKey((k) => k + 1)}
           onTargetChange={setSelected}
         />

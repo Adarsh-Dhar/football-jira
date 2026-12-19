@@ -28,6 +28,65 @@ describe("Add player form", () => {
   });
 });
 
+describe("Add / edit player profile forms", () => {
+  const create = getFormDefinition("scouting-target-create");
+  const edit = getFormDefinition("scouting-target-edit");
+
+  it("collects the Phase 4 profile fields", () => {
+    const names = create.fields.map((f) => f.name);
+    for (const n of ["title", "position", "currentClub", "currentLeague", "dateOfBirth", "nationality", "preferredFoot", "heightCm", "profileUrl", "providerRef"]) {
+      expect(names).toContain(n);
+    }
+    expect(edit.fields).toBe(create.fields);
+    expect(edit.endpoint).toEqual(create.endpoint);
+  });
+
+  it("builds the extended payload with typed values", () => {
+    expect(
+      create.build({
+        title: " A. Player ", position: "CM", currentClub: "", currentLeague: " Serie A ",
+        dateOfBirth: "2004-03-09", nationality: "Brazil", preferredFoot: "left",
+        heightCm: "181", profileUrl: " https://example.com/p/1 ", providerRef: "",
+      }),
+    ).toEqual({
+      title: "A. Player", position: "CM", currentLeague: "Serie A", dateOfBirth: "2004-03-09",
+      nationality: "Brazil", preferredFoot: "left", heightCm: 181, profileUrl: "https://example.com/p/1",
+    });
+  });
+
+  it("rejects an out-of-range height and non-http URLs before sending", () => {
+    expect(() => create.build({ title: "A", heightCm: "50" })).toThrow(/Height/);
+    expect(() => create.build({ title: "A", heightCm: "180.5" })).toThrow(/Height/);
+    expect(() => create.build({ title: "A", profileUrl: "javascript:alert(1)" })).toThrow(/http/);
+  });
+});
+
+describe("Phase 4 Players wiring", () => {
+  it("pipeline has search plus position, club and stage filters", () => {
+    const src = read("components/recruitment/RecruitmentPipeline.jsx");
+    for (const id of ["recruitment-search", "recruitment-position-filter", "recruitment-club-filter", "recruitment-stage-filter"]) {
+      expect(src).toContain(id);
+    }
+    expect(src).toContain("filterPlayers");
+  });
+
+  it("profile gates edits and stage moves, and shows history", () => {
+    const src = read("components/recruitment/CandidateProfile.jsx");
+    expect(src).toContain('action="update"');
+    expect(src).toContain("scouting-target-edit");
+    expect(src).toContain("Scouting history");
+    expect(read("components/recruitment/RecruitmentWorkspace.jsx")).toMatch(/CandidateProfile[\s\S]*roles=\{roles\}/);
+  });
+
+  it("admin and staff may update players; others may not", () => {
+    const key = "recruitment-scouting-talent-identification/targets";
+    expect(canPerform(key, "update", ["staff"])).toBe(true);
+    expect(canPerform(key, "update", ["admin"])).toBe(true);
+    expect(canPerform(key, "update", ["coach"])).toBe(false);
+    expect(canPerform(key, "create", ["viewer"])).toBe(false);
+  });
+});
+
 describe("Players workspace wiring", () => {
   it("pipeline renders a permission-gated Add player button using the form", () => {
     const src = read("components/recruitment/RecruitmentPipeline.jsx");

@@ -47,7 +47,7 @@ function normaliseError(error) {
 const App = () => {
   // Navigation: primary areas -> sections. `viewId`/`ctx` let search
   // results and record links open a specific view or record.
-  const [nav, setNav] = useState({ areaId: "players", sectionId: "pipeline", viewId: null, ctx: {} });
+  const [nav, setNav] = useState({ areaId: "dashboard", sectionId: "overview", viewId: null, ctx: {} });
   function go(areaId, sectionId, viewId = null, ctx = {}) {
     setNav({ areaId, sectionId, viewId, ctx });
   }

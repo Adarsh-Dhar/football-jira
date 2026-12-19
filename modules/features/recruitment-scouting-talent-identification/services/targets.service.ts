@@ -19,21 +19,33 @@ import {
   paginatedResult,
 } from "../utils/index.ts";
 
+export interface TargetsProfileInput {
+  dateOfBirth?: string;
+  nationality?: string;
+  preferredFoot?: string;
+  heightCm?: number;
+  currentLeague?: string;
+  profileUrl?: string;
+}
+
 export interface TargetsListQuery {
   status?: string;
+  position?: string;
+  currentClub?: string;
+  search?: string;
   page?: number;
   pageSize?: number;
   [key: string]: unknown;
 }
 
-export interface CreateTargetsInput {
+export interface CreateTargetsInput extends TargetsProfileInput {
   title: string;
   position?: string;
   currentClub?: string;
   providerRef?: string;
 }
 
-export interface UpdateTargetsInput {
+export interface UpdateTargetsInput extends TargetsProfileInput {
   title?: string;
   position?: string;
   currentClub?: string;
@@ -59,6 +71,9 @@ export class TargetsService {
 
     const { rows, total } = await this.repo.list(clubId, {
       status: query.status,
+      position: query.position,
+      currentClub: query.currentClub,
+      search: query.search,
       page,
       limit,
     });
@@ -89,6 +104,12 @@ export class TargetsService {
         position: input.position,
         currentClub: input.currentClub,
         providerRef: input.providerRef,
+        dateOfBirth: input.dateOfBirth,
+        nationality: input.nationality,
+        preferredFoot: input.preferredFoot,
+        heightCm: input.heightCm,
+        currentLeague: input.currentLeague,
+        profileUrl: input.profileUrl,
       });
 
       await outbox.append(
@@ -144,6 +165,12 @@ export class TargetsService {
         position: fields.position,
         currentClub: fields.currentClub,
         providerRef: fields.providerRef,
+        dateOfBirth: fields.dateOfBirth,
+        nationality: fields.nationality,
+        preferredFoot: fields.preferredFoot,
+        heightCm: fields.heightCm,
+        currentLeague: fields.currentLeague,
+        profileUrl: fields.profileUrl,
         status: fields.status,
       });
       if (!row) {

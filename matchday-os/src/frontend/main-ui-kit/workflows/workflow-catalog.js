@@ -194,6 +194,42 @@ export const PAGES = [
       { moduleId: "recruitment-scouting-talent-identification", resourceId: "reports", columns: ["title", "period", "status", "createdAt"] },
     ],
   },
+  // ---- SCOUT DESK destinations (Phase 3). These reuse the existing
+  // recruitment resources; no new data system is introduced.
+  {
+    id: "scout-dashboard",
+    title: "Dashboard",
+    description: "Scouting department overview: pipeline, assignments, reports and shortlists.",
+    modules: ["recruitment-scouting-talent-identification"],
+    sections: [],
+  },
+  {
+    id: "assignments",
+    title: "Assignments",
+    description: "Scout allocation and observation tasks.",
+    modules: ["recruitment-scouting-talent-identification"],
+    sections: [
+      { moduleId: "recruitment-scouting-talent-identification", resourceId: "scouting-assignments", columns: ["title", "scoutName", "dueOn", "status"], createForm: "scouting-assignment-create" },
+    ],
+  },
+  {
+    id: "reports",
+    title: "Reports",
+    description: "Player evaluations and scouting reports.",
+    modules: ["recruitment-scouting-talent-identification"],
+    sections: [
+      { moduleId: "recruitment-scouting-talent-identification", resourceId: "scouting-reports", columns: ["targetName", "createdAt", "summary", "status"] },
+    ],
+  },
+  {
+    id: "shortlists",
+    title: "Shortlists",
+    description: "Recruitment targets and comparisons.",
+    modules: ["recruitment-scouting-talent-identification"],
+    sections: [
+      { moduleId: "recruitment-scouting-talent-identification", resourceId: "shortlists", columns: ["title", "position", "status", "createdAt"], createForm: "shortlist-create" },
+    ],
+  },
   {
     id: "club-operations",
     title: "Club Operations",

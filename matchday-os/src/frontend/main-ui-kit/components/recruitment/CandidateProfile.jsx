@@ -1,15 +1,20 @@
 import React, { useMemo, useState } from "react";
-import { Box, Button, Inline, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
+import { Box, Button, Inline, Link, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
+import FormRenderer from "../shared/FormRenderer";
+import PermissionGate from "../shared/PermissionGate";
 import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 import ScoutReportDetail from "./ScoutReportDetail";
 import RecruitmentApprovalPanel from "./RecruitmentApprovalPanel";
-import { TARGETS_PATH } from "./RecruitmentPipeline";
+import { TARGETS_PATH, TARGETS_RESOURCE_KEY, derivedStage } from "./RecruitmentPipeline";
+import { buildHistory, profileDetails, safeProfileUrl } from "./player-utils";
 
 const BASE = "/modules/recruitment-scouting-talent-identification";
 const REPORTS_PATH = `${BASE}/scouting-reports`;
+const ASSIGNMENTS_PATH = `${BASE}/scouting-assignments`;
+const APPROVALS_PATH = `${BASE}/approvals`;
 const TRIALS_PATH = `${BASE}/trials`;
 const DUE_DILIGENCE_PATH = `${BASE}/due-diligence`;
 const MEDICAL_PATH = `${BASE}/medical-requests`;
@@ -49,6 +54,7 @@ function filterByTarget(items, targetId) {
  */
 export default function CandidateProfile({
   target,
+  roles = [],
   onChanged,
   onTargetChange,
 }) {
@@ -57,6 +63,9 @@ export default function CandidateProfile({
   const dueDiligence = useResource(DUE_DILIGENCE_PATH);
   const medical = useResource(MEDICAL_PATH);
   const players = useResource(PLAYERS_PATH);
+  const assignments = useResource(ASSIGNMENTS_PATH);
+  const approvals = useResource(APPROVALS_PATH);
+  const [editing, setEditing] = useState(false);
 
   const [linkPlayerId, setLinkPlayerId] = useState("");
   const [busy, setBusy] = useState("");
@@ -85,6 +94,36 @@ export default function CandidateProfile({
     () => filterByTarget(medical.items, target.id),
     [medical.items, target.id],
   );
+  const targetAssignments = useMemo(
+    () => filterByTarget(assignments.items, target.id),
+    [assignments.items, target.id],
+  );
+  const history = useMemo(
+    () =>
+      buildHistory({
+        assignments: targetAssignments,
+        reports: targetReports,
+        trials: targetTrials,
+        dueDiligence: targetDD,
+        medical: targetMedical,
+      }),
+    [targetAssignments, targetReports, targetTrials, targetDD, targetMedical],
+  );
+  // Effective stage = persisted status refined by linked records
+  // (same rule as the Players board).
+  const currentStage = derivedStage(target, {
+    trial: targetTrials.length > 0,
+    dueDiligence: targetDD.length > 0,
+    pendingApproval: approvals.items.some(
+      (a) =>
+        a.targetId === target.id &&
+        ["pending", "submitted", "requested", "draft", "proposed", "awaiting_approval", "open"].includes(
+          String(a.status || "").toLowerCase(),
+        ),
+    ),
+  });
+  const details = profileDetails(target);
+  const profileUrl = safeProfileUrl(target.profileUrl);
 
   const nextStatuses = NEXT_STATUSES[target.status] || [];
   const isSigned = target.status === "signed";
@@ -121,6 +160,20 @@ export default function CandidateProfile({
     );
   }
 
+  // Re-reads the player after an edit so the profile shows the saved
+  // values without leaving the page.
+  async function refreshTarget() {
+    setEditing(false);
+    try {
+      const res = await apiRequest(`${TARGETS_PATH}/${encodeURIComponent(target.id)}`);
+      const updated = res?.data || res;
+      if (updated && typeof updated === "object" && updated.id) onTargetChange?.(updated);
+      onChanged?.();
+    } catch (err) {
+      setError(normaliseError(err));
+    }
+  }
+
   function linkPlayer() {
     return run(
       "link",
@@ -147,7 +200,7 @@ export default function CandidateProfile({
     <Stack space="space.200">
       <Panel
         title={safeText(target.title, 80)}
-        subtitle={[safeText(target.position, 40), safeText(target.currentClub, 40)]
+        subtitle={[safeText(target.position, 40), safeText(target.currentClub, 40), safeText(target.currentLeague, 40)]
           .filter((v) => v !== "—")
           .join(" · ")}
         action={<StatusBadge status={target.status} />}
@@ -159,18 +212,66 @@ export default function CandidateProfile({
           <SectionMessage appearance="success">{notice}</SectionMessage>
         ) : null}
 
-        <Inline shouldWrap space="space.100">
-          {nextStatuses.map((s) => (
-            <Button
-              key={s}
-              appearance={s === "signed" ? "primary" : "subtle"}
-              isDisabled={busy !== ""}
-              onClick={() => void transition(s)}
-            >
-              Mark {s}
-            </Button>
-          ))}
+        <Inline shouldWrap space="space.100" alignBlock="center">
+          <Text size="small" color="color.text.subtle">Current stage</Text>
+          <StatusBadge status={currentStage} />
+          {currentStage !== target.status ? (
+            <Text size="small" color="color.text.subtle">
+              (recorded status: {target.status})
+            </Text>
+          ) : null}
         </Inline>
+
+        {details.length || profileUrl ? (
+          <Box xcss={softPanelStyles}>
+            <Stack space="space.050">
+              {details.map((row) => (
+                <Inline key={row.label} space="space.100">
+                  <Text size="small" color="color.text.subtle">{row.label}:</Text>
+                  <Text size="small">{safeText(row.value, 80)}</Text>
+                </Inline>
+              ))}
+              {profileUrl ? (
+                <Inline space="space.100">
+                  <Text size="small" color="color.text.subtle">Source:</Text>
+                  <Link href={profileUrl} openNewTab>{safeText(profileUrl, 80)}</Link>
+                </Inline>
+              ) : null}
+            </Stack>
+          </Box>
+        ) : null}
+
+        <PermissionGate resourceKey={TARGETS_RESOURCE_KEY} action="update" roles={roles} fallback={null}>
+          <Inline shouldWrap space="space.100" alignBlock="center">
+            <Button appearance="subtle" isDisabled={editing} onClick={() => setEditing(true)}>
+              Edit player
+            </Button>
+            {nextStatuses.length ? (
+              <Text size="small" color="color.text.subtle">Move to:</Text>
+            ) : (
+              <Text size="small" color="color.text.subtle">Rejected players cannot be moved.</Text>
+            )}
+            {nextStatuses.map((s) => (
+              <Button
+                key={s}
+                appearance={s === "signed" ? "primary" : "subtle"}
+                isDisabled={busy !== ""}
+                onClick={() => void transition(s)}
+              >
+                {s.charAt(0).toUpperCase() + s.slice(1)}
+              </Button>
+            ))}
+          </Inline>
+        </PermissionGate>
+
+        {editing ? (
+          <FormRenderer
+            formId="scouting-target-edit"
+            record={target}
+            onClose={() => setEditing(false)}
+            onUpdated={() => void refreshTarget()}
+          />
+        ) : null}
 
         {isSigned && !isLinked ? (
           <Box xcss={softPanelStyles}>
@@ -572,6 +673,38 @@ export default function CandidateProfile({
             Request medical
           </Button>
         </Inline>
+      </Panel>
+
+      <Panel
+        title="Scouting history"
+        subtitle="Assignments, reports, trials and checks recorded for this player, newest first."
+      >
+        <LoadingOrError loading={assignments.loading} error={assignments.error} />
+        {history.length === 0 && !assignments.loading ? (
+          <Text size="small" color="color.text.subtle">
+            No scouting activity recorded yet.
+          </Text>
+        ) : (
+          <Stack space="space.100">
+            {history.map((h) => (
+              <Box key={`${h.kind}-${h.id}`} xcss={softPanelStyles}>
+                <Inline spread="space-between" alignBlock="center" shouldWrap>
+                  <Stack space="space.025">
+                    <Text size="small" weight="semibold">
+                      {h.kind}: {safeText(h.title, 70)}
+                    </Text>
+                    <Text size="small" color="color.text.subtle">
+                      {[h.at ? formatDate(h.at) : "", safeText(h.detail, 80) === "—" ? "" : safeText(h.detail, 80)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                  </Stack>
+                  <StatusBadge status={h.status} />
+                </Inline>
+              </Box>
+            ))}
+          </Stack>
+        )}
       </Panel>
 
       <RecruitmentApprovalPanel targetId={target.id} onChanged={onChanged} />

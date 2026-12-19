@@ -10,13 +10,21 @@ import {
   visibleAreas,
   visibleSections,
 } from "../workflows/navigation-catalog";
+import { getPage } from "../workflows/workflow-catalog";
+import { rolesForPage } from "../workflows/permissions";
 
 const ALL = [...AREAS, ADMIN_AREA];
 const targets = ALL.flatMap((area) => area.sections.flatMap(sectionTargets));
 
-describe("navigation catalogue (SCOUT DESK phase 1)", () => {
-  it("exposes only Players as an operational destination", () => {
-    expect(AREAS.map((a) => a.id)).toEqual(["players"]);
+describe("navigation catalogue (SCOUT DESK phase 3)", () => {
+  it("exposes the five operational destinations in order", () => {
+    expect(AREAS.map((a) => a.id)).toEqual(["dashboard", "players", "assignments", "reports", "shortlists"]);
+  });
+
+  it("completes the six destinations with Configuration last", () => {
+    expect([...AREAS, ADMIN_AREA].map((a) => a.title)).toEqual([
+      "Dashboard", "Players", "Assignments", "Reports", "Shortlists", "Configuration",
+    ]);
   });
 
   it("has no matchday destinations or section kinds", () => {
@@ -32,24 +40,44 @@ describe("navigation catalogue (SCOUT DESK phase 1)", () => {
     expect(visibleSections(ADMIN_AREA, ["admin"]).map((s) => s.id)).toEqual(["settings"]);
   });
 
-  it("lands every role on Players", () => {
+  it("lands every role on the Dashboard", () => {
     for (const role of ["admin", "staff", "coach", "medical", "finance", "viewer"]) {
-      expect(defaultLanding([role]), role).toBe("players");
+      expect(defaultLanding([role]), role).toBe("dashboard");
     }
   });
 
-  it("renders the recruitment page for admin and staff only", () => {
-    expect(targets.some((t) => t.kind === "page" && t.pageId === "recruitment")).toBe(true);
-    expect(visibleAreas(["admin"]).map((a) => a.id)).toEqual(["players"]);
-    expect(visibleAreas(["staff"]).map((a) => a.id)).toEqual(["players"]);
+  it("shows all five operational destinations to admin and staff only", () => {
+    const expected = ["dashboard", "players", "assignments", "reports", "shortlists"];
+    expect(visibleAreas(["admin"]).map((a) => a.id)).toEqual(expected);
+    expect(visibleAreas(["staff"]).map((a) => a.id)).toEqual(expected);
     expect(visibleAreas(["viewer"])).toEqual([]);
+    expect(visibleAreas(["coach"])).toEqual([]);
   });
 
-  it("does not expose any non-scouting page through navigation", () => {
+  it("renders only scouting pages through navigation", () => {
     const pageIds = targets.filter((t) => t.kind === "page").map((t) => t.pageId);
-    expect(pageIds).toEqual(["recruitment"]);
+    expect(pageIds).toEqual(["scout-dashboard", "recruitment", "assignments", "reports", "shortlists"]);
     const panels = targets.filter((t) => t.kind === "panel").map((t) => t.panel);
     expect(panels).toEqual(["settings"]);
+  });
+
+  it("every navigation page id is registered, catalogued and gated", () => {
+    const root = path.resolve(__dirname, "..");
+    const registry = fs.readFileSync(path.join(root, "pages/page-registry.js"), "utf8");
+    const pageIds = targets.filter((t) => t.kind === "page").map((t) => t.pageId);
+    for (const id of pageIds) {
+      expect(getPage(id), `catalog ${id}`).not.toBeNull();
+      expect(rolesForPage(id), `permission ${id}`).toBeTruthy();
+      expect(registry, `registry ${id}`).toMatch(new RegExp(`["']?${id}["']?:\\s`));
+    }
+  });
+
+  it("reuses the existing recruitment resources for each destination", () => {
+    const M = "recruitment-scouting-talent-identification";
+    const resources = (id) => getPage(id).sections.map((s) => `${s.moduleId}/${s.resourceId}`);
+    expect(resources("assignments")).toEqual([`${M}/scouting-assignments`]);
+    expect(resources("reports")).toEqual([`${M}/scouting-reports`]);
+    expect(resources("shortlists")).toEqual([`${M}/shortlists`]);
   });
 });
 
