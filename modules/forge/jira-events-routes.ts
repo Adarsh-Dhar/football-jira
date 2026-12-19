@@ -15,6 +15,7 @@ import {
   JiraSyncService,
   jiraStateFromIssue,
   needsCanonicalFetch,
+  eventTimeFromPayload,
 } from "../features/change-impact-engine/services/index.ts";
 import type { JiraIssueState } from "../features/change-impact-engine/services/jira-sync.logic.ts";
 import { runWithClubContext } from "../shared/database/context.ts";
@@ -84,13 +85,23 @@ router.post("/jira-events", async (req, res) => {
     return;
   }
 
-  if (!state.deleted && needsCanonicalFetch(state)) {
+  // Canonical-first: events can be delayed, duplicated and reordered,
+  // so the issue is re-read from Jira whenever a system token is
+  // available. The payload is only the fallback (and its own event
+  // time is used to drop stale events).
+  state = { ...state, eventAt: eventTimeFromPayload(body) };
+  if (!state.deleted) {
     const canonical = await fetchCanonicalState(
       identity.cloudId,
       state.key,
       String(req.headers["x-forge-oauth-system"] ?? "") || undefined,
     );
-    if (canonical) state = { ...state, ...canonical };
+    if (canonical) {
+      state = { ...state, ...canonical, eventAt: Date.now() };
+    } else if (needsCanonicalFetch(state)) {
+      res.status(503).json({ error: "Canonical Jira state unavailable; retry" });
+      return;
+    }
   }
 
   const db = await getDatabaseClient();

@@ -290,6 +290,70 @@ export class ActionPlanService {
     return toActionPlan(updated);
   }
 
+  /**
+   * Reject (cancel) a proposed plan. Atomic against a concurrent
+   * Jira approval: see ActionPlanRepository.cancelIfNoLiveApproval.
+   * Idempotent for already-cancelled plans; plans that already have a
+   * Jira issue or are done cannot be rejected here.
+   */
+  async reject(
+    clubId: string,
+    actorId: string | undefined,
+    actionPlanId: string,
+  ) {
+    const current = await this.plans.findById(clubId, actionPlanId);
+    if (!current) throw actionPlanNotFound(actionPlanId);
+    if (current.status === "cancelled") return toActionPlan(current);
+    if (current.status === "done" || current.jira_issue_key) {
+      throw actionPlanInvalidStatus(current.status, "cancelled");
+    }
+    // Fast path; the atomic UPDATE below is what closes the race.
+    if (this.approvalLockFresh(current)) {
+      throw actionPlanApprovalInProgress({
+        actionPlanId,
+        actorId: current.jira_approval_actor_id ?? undefined,
+      });
+    }
+
+    const updated = await this.plans.cancelIfNoLiveApproval(
+      clubId,
+      actionPlanId,
+    );
+    if (!updated) {
+      // Lost the race (or the pre-check above was stale): report why.
+      const again = await this.plans.findById(clubId, actionPlanId);
+      if (!again) throw actionPlanNotFound(actionPlanId);
+      if (again.status === "cancelled") return toActionPlan(again);
+      if (this.approvalLockFresh(again)) {
+        throw actionPlanApprovalInProgress({
+          actionPlanId,
+          actorId: again.jira_approval_actor_id ?? undefined,
+        });
+      }
+      throw actionPlanInvalidStatus(again.status, "cancelled");
+    }
+
+    await this.outbox.append(
+      createActionPlanEvent(
+        "cancelled",
+        {
+          actionPlanId: updated.id,
+          assessmentId: updated.assessment_id,
+          title: updated.title,
+          status: updated.status,
+        },
+        {
+          clubId,
+          aggregateType: "action_plan",
+          aggregateId: updated.id,
+          correlationId: randomUUID(),
+          actorId,
+        },
+      ),
+    );
+    return toActionPlan(updated);
+  }
+
   async update(
     clubId: string,
     actorId: string | undefined,
@@ -298,7 +362,7 @@ export class ActionPlanService {
       status?: ActionPlanStatus;
       jiraApprovalToken?: string;
     },
-  ) {
+  ): Promise<ReturnType<typeof toActionPlan>> {
     const current = await this.plans.findById(clubId, actionPlanId);
     if (!current) {
       throw actionPlanNotFound(actionPlanId);
@@ -334,6 +398,16 @@ export class ActionPlanService {
         throw actionPlanInvalidStatus(current.status, "jira-link");
       }
       throw actionPlanApprovalTokenMismatch({ actionPlanId });
+    }
+
+    // Cancellation always goes through the atomic reject path so a
+    // PATCH {status:"cancelled"} cannot race a Jira approval either.
+    if (input.status === "cancelled" && current.status !== "cancelled") {
+      const { status: _omit, ...rest } = input;
+      const rejected = await this.reject(clubId, actorId, actionPlanId);
+      return Object.keys(rest).length
+        ? this.update(clubId, actorId, actionPlanId, rest)
+        : rejected;
     }
 
     if (

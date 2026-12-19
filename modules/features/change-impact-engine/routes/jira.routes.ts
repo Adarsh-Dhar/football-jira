@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { Permission } from "../policies/permissions.ts";
@@ -64,18 +65,50 @@ router.put(
   },
 );
 
+const eventParams = z.object({ id: z.uuid() });
+const COORD_AUDIT = { resourceType: "change-events" } as const;
+
+router.post(
+  "/change-events/:id/coordination/begin",
+  requirePermission(Permission.ChangeEventsManage),
+  validateParams(eventParams),
+  validateBody(z.strictObject({ token: z.uuid().optional() }).optional()),
+  auditMutation({ action: "jira.coordination.begin", ...COORD_AUDIT }),
+  async (req, res) => {
+    const svc = await getJiraSyncService();
+    res.json({
+      data: await svc.beginCoordination(
+        clubOf(req), req.params.id as string, randomUUID(), req.body?.token,
+      ),
+    });
+  },
+);
+
 router.post(
   "/change-events/:id/coordination",
   requirePermission(Permission.ChangeEventsManage),
-  validateParams(z.object({ id: z.uuid() })),
-  validateBody(z.strictObject({ issueKey: z.string().regex(KEY) })),
-  auditMutation({ action: "jira.coordination.link", resourceType: "change-events" }),
+  validateParams(eventParams),
+  validateBody(z.strictObject({ issueKey: z.string().regex(KEY), token: z.uuid() })),
+  auditMutation({ action: "jira.coordination.link", ...COORD_AUDIT }),
   async (req, res) => {
     const svc = await getJiraSyncService();
-    const key = await svc.linkCoordinationIssue(
-      clubOf(req), req.params.id as string, req.body.issueKey,
+    const r = await svc.linkCoordinationIssue(
+      clubOf(req), req.params.id as string, req.body.issueKey, req.body.token,
     );
-    res.json({ data: { jiraCoordinationKey: key } });
+    res.json({ data: { jiraCoordinationKey: r.key, duplicateCreated: r.duplicateCreated } });
+  },
+);
+
+router.post(
+  "/change-events/:id/coordination/release",
+  requirePermission(Permission.ChangeEventsManage),
+  validateParams(eventParams),
+  validateBody(z.strictObject({ token: z.uuid() })),
+  auditMutation({ action: "jira.coordination.release", ...COORD_AUDIT }),
+  async (req, res) => {
+    const svc = await getJiraSyncService();
+    await svc.releaseCoordination(clubOf(req), req.params.id as string, req.body.token);
+    res.json({ data: { released: true } });
   },
 );
 

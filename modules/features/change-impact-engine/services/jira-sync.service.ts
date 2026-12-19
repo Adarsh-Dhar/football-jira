@@ -1,7 +1,9 @@
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
 import { actionPlanNotFound } from "../errors/index.ts";
+import { HttpError } from "../errors/app-error.ts";
 import {
+  isStaleEvent,
   planJiraPatch,
   type JiraIssueState,
 } from "./jira-sync.logic.ts";
@@ -46,13 +48,23 @@ export class JiraSyncService {
     clubId: string,
     state: JiraIssueState,
   ): Promise<boolean> {
-    const found = await this.db.query<{ id: string; status: string; jira_issue_id: string | null }>(
-      `SELECT id, status, jira_issue_id FROM impact_action_plans
-       WHERE club_id = $1 AND jira_issue_key = $2`,
+    const found = await this.db.query<{
+      id: string; status: string; jira_issue_id: string | null;
+      jira_event_at: string | Date | null;
+    }>(
+      `SELECT id, status, jira_issue_id, jira_event_at
+         FROM impact_action_plans
+        WHERE club_id = $1 AND jira_issue_key = $2`,
       [clubId, state.key],
     );
     const plan = found.rows[0];
     if (!plan) return false;
+
+    // Out-of-order / replayed-late event: matched, but nothing to apply.
+    const storedAt = plan.jira_event_at
+      ? new Date(plan.jira_event_at).getTime()
+      : null;
+    if (isStaleEvent(storedAt, state.eventAt)) return true;
 
     const p = planJiraPatch(plan, state);
     const sets: string[] = [];
@@ -68,6 +80,7 @@ export class JiraSyncService {
     if (p.jiraDueOn !== undefined) set("jira_due_on", p.jiraDueOn);
     if (p.needsReview !== undefined) set("jira_needs_review", p.needsReview);
     if (p.planStatus !== undefined) set("status", p.planStatus);
+    set("jira_event_at", new Date(p.eventAt ?? Date.now()).toISOString());
     set("jira_synced_at", new Date().toISOString());
     set("updated_at", new Date().toISOString());
 
@@ -185,23 +198,105 @@ export class JiraSyncService {
     return this.listStaffMap(clubId);
   }
 
-  /** First write wins: a coordination key is never silently replaced. */
+  static readonly COORDINATION_LOCK_SECONDS = 120;
+
+  /**
+   * Reserve the right to create the ONE coordination issue for a
+   * change event. Returns the existing key when already linked;
+   * otherwise either a token (caller creates the issue) or
+   * inProgress:true (another approver is mid-flight; poll again).
+   */
+  async beginCoordination(
+    clubId: string,
+    changeEventId: string,
+    token: string,
+    resumeToken?: string,
+  ): Promise<{ key: string | null; token: string | null; inProgress: boolean }> {
+    const exists = await this.db.query<{ jira_coordination_key: string | null }>(
+      `SELECT jira_coordination_key FROM impact_change_events
+        WHERE club_id = $1 AND id = $2`,
+      [clubId, changeEventId],
+    );
+    if (!exists.rows[0]) throw actionPlanNotFound(changeEventId);
+    if (exists.rows[0].jira_coordination_key) {
+      return { key: exists.rows[0].jira_coordination_key, token: null, inProgress: false };
+    }
+
+    const got = await this.db.query(
+      `UPDATE impact_change_events
+          SET jira_coordination_token = $3,
+              jira_coordination_started_at = now()
+        WHERE club_id = $1 AND id = $2
+          AND jira_coordination_key IS NULL
+          AND (
+            jira_coordination_started_at IS NULL
+            OR jira_coordination_started_at
+               < now() - make_interval(secs => $5)
+            OR ($4::uuid IS NOT NULL AND jira_coordination_token = $4::uuid)
+          )
+        RETURNING id`,
+      [clubId, changeEventId, token, resumeToken ?? null,
+        JiraSyncService.COORDINATION_LOCK_SECONDS],
+    );
+    if (got.rows[0]) return { key: null, token, inProgress: false };
+
+    const again = await this.db.query<{ jira_coordination_key: string | null }>(
+      `SELECT jira_coordination_key FROM impact_change_events
+        WHERE club_id = $1 AND id = $2`,
+      [clubId, changeEventId],
+    );
+    const key = again.rows[0]?.jira_coordination_key ?? null;
+    return { key, token: null, inProgress: key === null };
+  }
+
+  /**
+   * Persist the coordination key. Only the reservation holder may
+   * write it; first write wins. If another key is already stored the
+   * caller created a duplicate: that is reported, never overwritten.
+   */
   async linkCoordinationIssue(
     clubId: string,
     changeEventId: string,
     issueKey: string,
-  ): Promise<string> {
-    const r = await this.db.query<{ jira_coordination_key: string | null }>(
+    token: string,
+  ): Promise<{ key: string; duplicateCreated: boolean }> {
+    const wrote = await this.db.query<{ jira_coordination_key: string }>(
       `UPDATE impact_change_events
-          SET jira_coordination_key = COALESCE(jira_coordination_key, $3),
+          SET jira_coordination_key = $3,
+              jira_coordination_token = NULL,
+              jira_coordination_started_at = NULL,
               updated_at = now()
         WHERE club_id = $1 AND id = $2
+          AND jira_coordination_key IS NULL
+          AND jira_coordination_token = $4::uuid
         RETURNING jira_coordination_key`,
-      [clubId, changeEventId, issueKey],
+      [clubId, changeEventId, issueKey, token],
     );
-    const key = r.rows[0]?.jira_coordination_key;
-    if (!key) throw actionPlanNotFound(changeEventId);
-    return key;
+    if (wrote.rows[0]) return { key: issueKey, duplicateCreated: false };
+
+    const cur = await this.db.query<{ jira_coordination_key: string | null }>(
+      `SELECT jira_coordination_key FROM impact_change_events
+        WHERE club_id = $1 AND id = $2`,
+      [clubId, changeEventId],
+    );
+    if (!cur.rows[0]) throw actionPlanNotFound(changeEventId);
+    const existing = cur.rows[0].jira_coordination_key;
+    if (existing) {
+      return { key: existing, duplicateCreated: existing !== issueKey };
+    }
+    throw new HttpError(409, "Coordination reservation does not match this request");
+  }
+
+  async releaseCoordination(clubId: string, changeEventId: string, token: string) {
+    await this.db.query(
+      `UPDATE impact_change_events
+          SET jira_coordination_token = NULL,
+              jira_coordination_started_at = NULL
+        WHERE club_id = $1 AND id = $2
+          AND jira_coordination_key IS NULL
+          AND jira_coordination_token = $3::uuid`,
+      [clubId, changeEventId, token],
+    );
   }
 }
 

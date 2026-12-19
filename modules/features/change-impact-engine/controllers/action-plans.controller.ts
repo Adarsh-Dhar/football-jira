@@ -54,6 +54,13 @@ export const controller = {
     res.json({ data: plan });
   },
 
+  async reject(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getActionPlanService();
+    const plan = await service.reject(clubId, actorId, req.params.id as string);
+    res.json({ data: plan });
+  },
+
   async beginJiraApproval(req: Request, res: Response) {
     const { clubId, actorId } = context(req);
     const service = await getActionPlanService();

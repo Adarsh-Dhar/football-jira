@@ -78,4 +78,4 @@ export {
 export { configureChangeImpactAccess } from "./access.providers.ts";
 
 export { JiraSyncService, getJiraSyncService } from "./jira-sync.service.ts";
-export { planJiraPatch, jiraStateFromIssue, needsCanonicalFetch } from "./jira-sync.logic.ts";
+export { planJiraPatch, jiraStateFromIssue, needsCanonicalFetch, isStaleEvent, eventTimeFromPayload } from "./jira-sync.logic.ts";

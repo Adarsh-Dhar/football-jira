@@ -95,3 +95,38 @@ describe("planJiraPatch", () => {
     assert.equal(p.needsReview, false);
   });
 });
+
+import { eventTimeFromPayload, isStaleEvent } from "../../services/jira-sync.logic.ts";
+
+describe("event ordering and reopen handling", () => {
+  it("drops events older than the newest applied one, applies equal/newer", () => {
+    assert.equal(isStaleEvent(2000, 1000), true);
+    assert.equal(isStaleEvent(2000, 2000), false);
+    assert.equal(isStaleEvent(2000, 3000), false);
+    assert.equal(isStaleEvent(null, 1000), false);
+    assert.equal(isStaleEvent(2000, undefined), false);
+  });
+
+  it("reads event time from the payload when present", () => {
+    assert.equal(eventTimeFromPayload({ timestamp: 1700000000000 }), 1700000000000);
+    assert.equal(
+      eventTimeFromPayload({ issue: { fields: { updated: "2026-12-01T10:00:00.000+0000" } } }),
+      Date.parse("2026-12-01T10:00:00.000+0000"),
+    );
+    assert.equal(eventTimeFromPayload({}), undefined);
+  });
+
+  it("flags a completed plan whose Jira issue was reopened, without reopening it", () => {
+    const p = planJiraPatch(
+      { status: "done" },
+      jiraStateFromIssue(issue())!, // indeterminate
+    );
+    assert.equal(p.needsReview, true);
+    assert.equal(p.planStatus, undefined);
+  });
+
+  it("carries the event time into the patch", () => {
+    const s = { ...jiraStateFromIssue(issue())!, eventAt: 123 };
+    assert.equal(planJiraPatch({ status: "open" }, s).eventAt, 123);
+  });
+});

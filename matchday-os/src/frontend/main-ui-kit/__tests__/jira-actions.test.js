@@ -201,3 +201,82 @@ describe("createJiraIssueFromActionPlan", () => {
     ).rejects.toThrow("403");
   });
 });
+
+describe("createJiraIssueFromActionPlan field fallbacks", () => {
+  const search = () => jiraResponse(200, { issues: [] });
+  const created = () => jiraResponse(201, { key: "MD-9" });
+  const verify = (fields) => jiraResponse(200, { fields });
+
+  beforeEach(() => vi.mocked(requestJira).mockReset());
+
+  it("retries without an assignee Jira rejects and reports it", async () => {
+    vi.mocked(requestJira)
+      .mockResolvedValueOnce(search())
+      .mockResolvedValueOnce(jiraResponse(400, { errors: { assignee: "User cannot be assigned issues." } }))
+      .mockResolvedValueOnce(created())
+      .mockResolvedValueOnce(verify({}));
+    const r = await createJiraIssueFromActionPlan({
+      projectKey: "MD", issueTypeId: "1", actionPlan: ACTION_PLAN, fixture: FIXTURE,
+      assigneeAccountId: "bad-account",
+    });
+    expect(r.key).toBe("MD-9");
+    expect(r.warnings.join(" ")).toMatch(/unassigned/);
+    const second = JSON.parse(vi.mocked(requestJira).mock.calls[2][1].body);
+    expect(second.fields.assignee).toBeUndefined();
+  });
+
+  it("retries without a priority the project does not accept", async () => {
+    vi.mocked(requestJira)
+      .mockResolvedValueOnce(search())
+      .mockResolvedValueOnce(jiraResponse(400, { errors: { priority: "Field 'priority' cannot be set." } }))
+      .mockResolvedValueOnce(created())
+      .mockResolvedValueOnce(verify({}));
+    const r = await createJiraIssueFromActionPlan({
+      projectKey: "MD", issueTypeId: "1", actionPlan: ACTION_PLAN, fixture: FIXTURE,
+      priorityName: "High",
+    });
+    expect(r.warnings.join(" ")).toMatch(/priority "High"/);
+  });
+
+  it("warns when the saved priority/assignee differ from what was requested", async () => {
+    vi.mocked(requestJira)
+      .mockResolvedValueOnce(search())
+      .mockResolvedValueOnce(created())
+      .mockResolvedValueOnce(verify({ assignee: { accountId: "other" }, priority: { name: "Low" } }));
+    const r = await createJiraIssueFromActionPlan({
+      projectKey: "MD", issueTypeId: "1", actionPlan: ACTION_PLAN, fixture: FIXTURE,
+      assigneeAccountId: "acct-1", priorityName: "High",
+    });
+    expect(r.warnings).toHaveLength(2);
+  });
+
+  it("does not warn when everything was stored", async () => {
+    vi.mocked(requestJira)
+      .mockResolvedValueOnce(search())
+      .mockResolvedValueOnce(created())
+      .mockResolvedValueOnce(verify({ assignee: { accountId: "acct-1" }, priority: { name: "High" } }));
+    const r = await createJiraIssueFromActionPlan({
+      projectKey: "MD", issueTypeId: "1", actionPlan: ACTION_PLAN, fixture: FIXTURE,
+      assigneeAccountId: "acct-1", priorityName: "High",
+    });
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("still surfaces unrelated Jira failures", async () => {
+    vi.mocked(requestJira)
+      .mockResolvedValueOnce(search())
+      .mockResolvedValueOnce(jiraResponse(403, { errorMessages: ["no permission"] }));
+    await expect(createJiraIssueFromActionPlan({
+      projectKey: "MD", issueTypeId: "1", actionPlan: ACTION_PLAN, fixture: FIXTURE,
+    })).rejects.toThrow(/403/);
+  });
+
+  it("reuses an existing issue after a partial earlier attempt (no duplicate)", async () => {
+    vi.mocked(requestJira).mockResolvedValueOnce(jiraResponse(200, { issues: [{ key: "MD-4" }] }));
+    const r = await createJiraIssueFromActionPlan({
+      projectKey: "MD", issueTypeId: "1", actionPlan: ACTION_PLAN, fixture: FIXTURE,
+    });
+    expect(r).toMatchObject({ key: "MD-4", reused: true });
+    expect(requestJira).toHaveBeenCalledTimes(1);
+  });
+});

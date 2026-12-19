@@ -10,5 +10,6 @@ import { migration as m8 } from "./009_create_impact_event_outbox.ts";
 import { migration as m9 } from "./010_add_fixture_provenance_and_jira_link.ts";
 import { migration as m10 } from "./011_change_event_details_department_and_approval_lock.ts";
 import { migration as m11 } from "./012_jira_sync_and_staff_map.ts";
+import { migration as m12 } from "./013_jira_coordination_lock_and_event_order.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12];

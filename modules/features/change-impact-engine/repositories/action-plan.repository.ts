@@ -218,6 +218,7 @@ export class ActionPlanRepository {
            updated_at = $5
        WHERE club_id = $1 AND id = $2
          AND jira_issue_key IS NULL
+         AND status NOT IN ('done', 'cancelled')
          AND (
            jira_approval_started_at IS NULL
            OR jira_approval_started_at < now() - interval '10 minutes'
@@ -232,6 +233,36 @@ export class ActionPlanRepository {
         now,
         input.resumeToken ?? null,
       ],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  /**
+   * Atomic rejection. The conditional WHERE is what makes reject and
+   * approve mutually exclusive: it matches no row while a live
+   * approval reservation exists, once a Jira issue is linked, or when
+   * the plan is already terminal. Pairs with acquireApprovalLock,
+   * which refuses terminal plans, so whichever statement commits
+   * first wins and the other sees zero rows.
+   */
+  async cancelIfNoLiveApproval(
+    clubId: string,
+    actionPlanId: string,
+  ): Promise<ActionPlanRow | null> {
+    const result = await this.db.query<ActionPlanRow>(
+      `UPDATE impact_action_plans
+       SET status = $3, jira_approval_token = NULL,
+           jira_approval_actor_id = NULL,
+           jira_approval_started_at = NULL, updated_at = $4
+       WHERE club_id = $1 AND id = $2
+         AND status IN ('open', 'in_progress', 'waiting')
+         AND jira_issue_key IS NULL
+         AND (
+           jira_approval_started_at IS NULL
+           OR jira_approval_started_at < now() - interval '10 minutes'
+         )
+       RETURNING *`,
+      [clubId, actionPlanId, "cancelled", new Date().toISOString()],
     );
     return result.rows[0] ?? null;
   }
@@ -293,7 +324,11 @@ export class ActionPlanRepository {
     const result = await this.db.query<ActionPlanRow>(
       `UPDATE impact_action_plans
        SET ${sets.join(", ")}
-       WHERE club_id = $1 AND id = $2
+       WHERE club_id = $1 AND id = $2${
+         // Persisting a first Jira link must never resurrect or
+         // decorate a plan that was cancelled/completed meanwhile.
+         fields.jiraIssueKey ? " AND status NOT IN ('done', 'cancelled')" : ""
+       }
        RETURNING *`,
       params,
     );

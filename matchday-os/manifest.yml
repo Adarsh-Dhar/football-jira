@@ -134,6 +134,28 @@ modules:
       description: Per-department outstanding and overdue action counts for a fixture.
       inputs:
         fixtureId: *fixtureId
+  # Playbooks the agent loads on demand (SKILL.md in each directory).
+  # Preview feature. Tools must be actions declared above.
+  rovo:skill:
+    - key: assess-fixture-change
+      source:
+        dir: src/rovo/skills/assess-fixture-change
+      dependencies:
+        tools:
+          - list-fixtures
+          - get-fixture-change-history
+          - preview-change-impact
+          - get-fixture-readiness
+    - key: review-match-readiness
+      source:
+        dir: src/rovo/skills/review-match-readiness
+      dependencies:
+        tools:
+          - list-fixtures
+          - get-fixture-readiness
+          - get-department-readiness
+          - list-operational-actions
+          - get-fixture-change-history
   rovo:agent:
     - key: matchday-operations-agent
       name: Matchday Operations
@@ -162,6 +184,9 @@ modules:
         - preview-change-impact
         - list-operational-actions
         - get-department-readiness
+      skills:
+        - assess-fixture-change
+        - review-match-readiness
   rovo:mcp:
     - key: matchday-mcp
       name: MATCHDAY MCP

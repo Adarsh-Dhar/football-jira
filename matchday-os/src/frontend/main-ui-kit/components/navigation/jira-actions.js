@@ -188,16 +188,33 @@ export async function createJiraIssueFromActionPlan({
       key: String(existing.key),
       url: issueUrl(base, existing.key),
       reused: true,
+      warnings: [],
     };
   }
 
   const opponent = fixture?.opponent ? String(fixture.opponent) : "Fixture";
   const kickoff = fixture?.kickoffAt ? String(fixture.kickoffAt) : "";
 
-  const response = await requestJira("/rest/api/3/issue", {
-    method: "POST",
-    headers: await jiraHeaders(),
-    body: JSON.stringify({
+  const warnings = [];
+  let assignee = assigneeAccountId ? String(assigneeAccountId) : "";
+  let priority = priorityName ? String(priorityName) : "";
+  const linkBlock = JIRA_KEY_PATTERN.test(String(linkToIssueKey || ""))
+    ? {
+        update: {
+          issuelinks: [
+            {
+              add: {
+                type: { name: "Relates" },
+                outwardIssue: { key: String(linkToIssueKey) },
+              },
+            },
+          ],
+        },
+      }
+    : {};
+
+  const buildBody = () =>
+    JSON.stringify({
       fields: {
         project: { key: project },
         issuetype: { id: issueType },
@@ -224,37 +241,80 @@ export async function createJiraIssueFromActionPlan({
         labels: ["matchday-control", label],
         ...(actionPlan.dueOn ? { duedate: actionPlan.dueOn } : {}),
         // Atlassian account id only - never a display name.
-        ...(assigneeAccountId ? { assignee: { accountId: String(assigneeAccountId) } } : {}),
-        ...(priorityName ? { priority: { name: String(priorityName) } } : {}),
+        ...(assignee ? { assignee: { accountId: assignee } } : {}),
+        ...(priority ? { priority: { name: priority } } : {}),
       },
-      ...(JIRA_KEY_PATTERN.test(String(linkToIssueKey || ""))
-        ? {
-            update: {
-              issuelinks: [
-                {
-                  add: {
-                    type: { name: "Relates" },
-                    outwardIssue: { key: String(linkToIssueKey) },
-                  },
-                },
-              ],
-            },
-          }
-        : {}),
-    }),
-  });
-  if (!response || !response.ok) {
-    const detail = await response?.text?.().catch(() => "");
+      ...linkBlock,
+    });
+
+  // Jira rejects the WHOLE create when one optional field is invalid
+  // (unassignable account, priority not on the project's screen).
+  // Drop only the offending optional field, say so, and retry once
+  // per field; every other failure surfaces unchanged.
+  let response;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    response = await requestJira("/rest/api/3/issue", {
+      method: "POST",
+      headers: await jiraHeaders(),
+      body: buildBody(),
+    });
+    if (response?.ok) break;
+    const raw = await response?.text?.().catch(() => "");
+    let errors = {};
+    try {
+      errors = JSON.parse(raw || "{}")?.errors || {};
+    } catch {
+      errors = {};
+    }
+    if (response?.status === 400 && assignee && errors.assignee) {
+      warnings.push(
+        `Jira would not assign this issue to the mapped account (${String(errors.assignee).slice(0, 120)}); it was created unassigned. Check the staff mapping and project permissions.`,
+      );
+      assignee = "";
+      continue;
+    }
+    if (response?.status === 400 && priority && errors.priority) {
+      warnings.push(
+        `Jira would not set priority "${priority}" on this project (${String(errors.priority).slice(0, 120)}); the project default was used.`,
+      );
+      priority = "";
+      continue;
+    }
     throw new Error(
-      `Jira issue creation failed (${response?.status ?? "no response"})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+      `Jira issue creation failed (${response?.status ?? "no response"})${raw ? `: ${raw.slice(0, 200)}` : ""}`,
     );
+  }
+  if (!response || !response.ok) {
+    throw new Error(`Jira issue creation failed (${response?.status ?? "no response"})`);
   }
   const created = await response.json();
   const key = String(created?.key || "");
   if (!key) {
     throw new Error("Jira did not return an issue key.");
   }
-  return { key, url: issueUrl(base, key), reused: false };
+
+  // Read the issue back: confirm the requested assignee/priority were
+  // really stored (workflow validators or automation can change them).
+  // A failed read-back is not an error.
+  try {
+    if (!assignee && !priority) throw new Error("nothing to verify");
+    const check = await requestJira(
+      `/rest/api/3/issue/${encodeURIComponent(key)}?fields=assignee,priority`,
+      { method: "GET", headers: await jiraHeaders() },
+    );
+    if (check?.ok) {
+      const saved = (await check.json())?.fields || {};
+      if (assignee && saved.assignee?.accountId !== assignee) {
+        warnings.push(`Jira did not keep the requested assignee on ${key}; check it in Jira.`);
+      }
+      if (priority && saved.priority?.name !== priority) {
+        warnings.push(`Jira did not keep priority "${priority}" on ${key}; check it in Jira.`);
+      }
+    }
+  } catch {
+    /* verification is best-effort */
+  }
+  return { key, url: issueUrl(base, key), reused: false, warnings };
 }
 
 /**

@@ -13,7 +13,7 @@ import {
   xcss,
 } from "@forge/react";
 
-import { apiRequest, extractCollection } from "../../api";
+import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
 import {
   Field,
@@ -35,12 +35,18 @@ import {
   fetchJiraProjects,
   fetchJiraWorkItems,
 } from "./jira-actions";
+import {
+  describeWarnings,
+  resolveAssignee,
+  resolveCoordination,
+} from "./jira-approval-flow";
 
 const CHANGE_EVENTS = "/modules/change-impact-engine/change-events";
 const ASSESSMENTS = "/modules/change-impact-engine/impact-assessments";
 const AFFECTED_MODULES = "/modules/change-impact-engine/affected-modules";
 const ACTION_PLANS = "/modules/change-impact-engine/action-plans";
 const JIRA_API = "/modules/change-impact-engine/jira";
+const JIRA_REFRESH_MS = 60_000;
 
 const rowStyles = xcss({
   borderColor: "color.border",
@@ -117,26 +123,51 @@ export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) 
     [plans.items],
   );
   const [jiraStatus, setJiraStatus] = useState({});
+  const [jiraStatusError, setJiraStatusError] = useState("");
+  const [jiraLoading, setJiraLoading] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  // Jira status is re-read when the linked keys change, on demand
+  // ("Refresh") and every minute while the workspace stays open, so
+  // changes made in Jira show up without reloading the page.
+  useEffect(() => {
+    const timer = setInterval(() => setRefreshTick((n) => n + 1), JIRA_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     if (!linkedKeys.length) {
       setJiraStatus({});
+      setJiraStatusError("");
       return undefined;
     }
     let alive = true;
+    setJiraLoading(true);
     fetchJiraWorkItems({ issueKeys: linkedKeys })
       .then(({ rows }) => {
         if (!alive) return;
         const map = {};
         for (const row of rows) map[row.jiraKey] = row;
         setJiraStatus(map);
+        setJiraStatusError("");
       })
-      .catch(() => {
-        if (alive) setJiraStatus({});
+      .catch((err) => {
+        if (!alive) return;
+        setJiraStatus({});
+        setJiraStatusError(err?.message || "Jira status could not be loaded.");
+      })
+      .finally(() => {
+        if (alive) setJiraLoading(false);
       });
     return () => {
       alive = false;
     };
-  }, [linkedKeys.join(",")]);
+  }, [linkedKeys.join(","), refreshTick]);
+
+  function refreshJira() {
+    plans.reload();
+    setRefreshTick((n) => n + 1);
+  }
 
   if (!fixtureId) {
     return (
@@ -252,6 +283,21 @@ export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) 
             title="Proposed actions"
             subtitle="Approve an action to create its Jira issue, or reject it."
           >
+            {linkedKeys.length ? (
+              <Inline space="space.100" alignBlock="center">
+                <Button appearance="subtle" isDisabled={jiraLoading} onClick={refreshJira}>
+                  {jiraLoading ? "Refreshing Jira…" : "Refresh Jira status"}
+                </Button>
+                <Text size="small" color="color.text.subtle">
+                  Updates automatically every minute.
+                </Text>
+              </Inline>
+            ) : null}
+            {jiraStatusError ? (
+              <SectionMessage appearance="warning">
+                Jira details (status, assignee, due date) are unavailable: {jiraStatusError}
+              </SectionMessage>
+            ) : null}
             <LoadingOrError loading={plans.loading} error={plans.error} />
             {!plans.loading && !plans.items.length ? (
               <Text color="color.text.subtle" size="small">
@@ -266,8 +312,15 @@ export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) 
                   fixture={fixture}
                   changeEvent={events.items.find((e) => normId(e.id) === eventId) || null}
                   jira={plan.jiraIssueKey ? jiraStatus[plan.jiraIssueKey] : null}
+                  jiraUnavailable={Boolean(jiraStatusError)}
                   canManage={canManagePlans}
-                  onChanged={() => plans.reload()}
+                  onChanged={() => {
+                    plans.reload();
+                    // The coordination key is saved on the change
+                    // event: reload it so the next approval reuses it.
+                    events.reload();
+                    setRefreshTick((n) => n + 1);
+                  }}
                 />
               ))}
             </Stack>
@@ -320,7 +373,7 @@ function ChangeDetails({ details }) {
  * the issue via its unique label, and persists the returned key
  * through the action-plan PATCH endpoint.
  */
-function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged }) {
+function ActionPlanRow({ plan, fixture, changeEvent, jira, jiraUnavailable, canManage, onChanged }) {
   const [projects, setProjects] = useState(null); // null = not loaded
   const [projectKey, setProjectKey] = useState("");
   const [issueTypes, setIssueTypes] = useState(null); // null = not loaded
@@ -329,14 +382,14 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
   const [issueTypeId, setIssueTypeId] = useState("");
   const [priorities, setPriorities] = useState(null); // null = not loaded
   const [priorityName, setPriorityName] = useState("");
+  const [priorityWarning, setPriorityWarning] = useState("");
+  const [assignee, setAssignee] = useState(null); // { accountId?, warning? }
+  const [coordinationError, setCoordinationError] = useState("");
+  const [warnings, setWarnings] = useState([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const project = useMemo(
-    () => (projects || []).find((p) => p.key === projectKey) || null,
-    [projects, projectKey],
-  );
   const issueTypeOptions = useMemo(
     () =>
       (issueTypes || []).map((t) => ({
@@ -361,7 +414,9 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
   const decided = linked || cancelled || plan.status === "done";
 
   async function ensureProjects() {
-    if (projects) return projects;
+    // An empty list is re-fetched so the user can retry after
+    // being granted access.
+    if (projects && projects.length) return projects;
     const list = await fetchJiraProjects();
     setProjects(list);
     return list;
@@ -372,10 +427,15 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
     try {
       const list = await fetchJiraPriorities();
       setPriorities(list);
+      setPriorityWarning("");
       return list;
-    } catch {
-      // Priority is optional: a lookup failure must not block approval.
+    } catch (err) {
+      // Priority is optional: a lookup failure must not block
+      // approval, but the approver is told the default will be used.
       setPriorities([]);
+      setPriorityWarning(
+        `Jira priorities could not be loaded (${err?.message || "unknown error"}); the project's default priority will be used.`,
+      );
       return [];
     }
   }
@@ -402,7 +462,12 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
     setNotice("");
     setBusy("projects");
     try {
-      const [list] = await Promise.all([ensureProjects(), ensurePriorities()]);
+      const [list, , mapped] = await Promise.all([
+        ensureProjects(),
+        ensurePriorities(),
+        resolveAssignee(apiRequest, plan.departmentKey, departmentLabel(plan.departmentKey)),
+      ]);
+      setAssignee(mapped);
       if (list.length && !projectKey) {
         const first = list[0];
         setProjectKey(first.key);
@@ -429,9 +494,11 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
     if (next) void loadIssueTypes(next);
   }
 
-  async function approve() {
+  async function approve({ skipCoordination = false } = {}) {
     setError("");
     setNotice("");
+    setWarnings([]);
+    setCoordinationError("");
     setBusy("approve");
     let approvalToken = null;
     try {
@@ -453,41 +520,46 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
         throw new Error("The backend did not return an approval reservation.");
       }
 
-      // Staff-to-Atlassian mapping (account ids). Missing mapping
-      // must never block approval: the issue is just left unassigned.
-      let assigneeAccountId;
-      try {
-        const map = await apiRequest(`${JIRA_API}/staff-map`);
-        assigneeAccountId = (map?.data || []).find(
-          (m) => m.departmentKey === plan.departmentKey,
-        )?.atlassianAccountId;
-      } catch {
-        assigneeAccountId = undefined;
-      }
+      const collected = [];
 
-      // One coordination (parent) issue per fixture change; the
-      // departmental task links to it. A coordination failure
-      // degrades to an unlinked task rather than blocking approval.
+      // Assignee: a missing/failed mapping never blocks approval but
+      // is always reported.
+      const mapped =
+        assignee ||
+        (await resolveAssignee(apiRequest, plan.departmentKey, departmentLabel(plan.departmentKey)));
+      if (mapped.warning) collected.push(mapped.warning);
+      if (priorityWarning) collected.push(priorityWarning);
+
+      // One coordination (parent) issue per fixture change. A failure
+      // is surfaced with Retry / Continue-without-link rather than
+      // silently producing an unlinked task.
       let coordinationKey;
-      if (changeEvent?.id) {
+      if (changeEvent?.id && !skipCoordination) {
         try {
-          const coordination = await ensureCoordinationIssue({
-            projectKey,
-            issueTypeId,
+          const coordination = await resolveCoordination({
+            apiRequest,
             changeEvent,
-            fixture,
-            existingKey: changeEvent.jiraCoordinationKey,
+            ensureIssue: () =>
+              ensureCoordinationIssue({
+                projectKey,
+                issueTypeId,
+                changeEvent,
+                fixture,
+                existingKey: changeEvent.jiraCoordinationKey,
+              }),
           });
           coordinationKey = coordination.key;
-          if (!changeEvent.jiraCoordinationKey) {
-            await apiRequest(
-              `${JIRA_API}/change-events/${encodeURIComponent(changeEvent.id)}/coordination`,
-              { method: "POST", body: { issueKey: coordination.key } },
-            );
-          }
-        } catch {
-          coordinationKey = undefined;
+          if (coordination.warning) collected.push(coordination.warning);
+        } catch (err) {
+          setCoordinationError(
+            err?.message || "The coordination issue could not be created.",
+          );
+          throw Object.assign(new Error("coordination"), { coordination: true });
         }
+      } else if (skipCoordination) {
+        collected.push(
+          "Created without a coordination-issue link, as requested. Link it in Jira if needed.",
+        );
       }
 
       const result = await createJiraIssueFromActionPlan({
@@ -495,10 +567,11 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
         issueTypeId,
         actionPlan: plan,
         fixture,
-        assigneeAccountId,
+        assigneeAccountId: mapped.accountId,
         priorityName: priorityName || undefined,
         linkToIssueKey: coordinationKey,
       });
+      collected.push(...(result.warnings || []));
       // Persist the authoritative key with the reservation token;
       // the same-key retry is idempotent so a repeated approve
       // cannot duplicate the link.
@@ -512,6 +585,7 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
             : {}),
         },
       });
+      setWarnings(describeWarnings(collected));
       setNotice(
         result.reused
           ? `Reused existing Jira issue ${result.key}.`
@@ -527,7 +601,9 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
           { method: "POST", body: { token: approvalToken } },
         ).catch(() => {});
       }
-      setError(err?.message || "Jira issue creation failed.");
+      if (!err?.coordination) {
+        setError(err?.message || "Jira issue creation failed.");
+      }
     } finally {
       setBusy("");
     }
@@ -538,9 +614,11 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
     setNotice("");
     setBusy("reject");
     try {
-      await apiRequest(`${ACTION_PLANS}/${encodeURIComponent(plan.id)}`, {
-        method: "PATCH",
-        body: { status: "cancelled" },
+      // Dedicated endpoint: atomic against a concurrent approval, so a
+      // plan another approver is turning into a Jira issue is never
+      // cancelled underneath them.
+      await apiRequest(`${ACTION_PLANS}/${encodeURIComponent(plan.id)}/reject`, {
+        method: "POST",
       });
       onChanged();
     } catch (err) {
@@ -568,7 +646,15 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
                     ? `Due ${formatDate(plan.dueOn)}`
                     : "No due date",
                 jira?.status ? `Jira: ${jira.status}` : null,
-                plan.ownerId ? `Owner ${safeText(plan.ownerId, 24)}` : null,
+                plan.jiraIssueKey && jira
+                  ? `Jira assignee: ${safeText(jira.owner || "Unassigned", 40)}`
+                  : null,
+                plan.jiraIssueKey && jira
+                  ? jira.due
+                    ? `Jira due ${formatDate(jira.due)}`
+                    : "No Jira due date"
+                  : null,
+                !plan.jiraIssueKey && plan.ownerId ? `Owner ${safeText(plan.ownerId, 24)}` : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -581,8 +667,22 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
           </Inline>
         </Inline>
 
+        {plan.jiraNeedsReview ? (
+          <SectionMessage appearance="warning">
+            Jira changed since this action was linked (issue deleted, or reopened after completion).
+            Review it in Jira before relying on this status.
+          </SectionMessage>
+        ) : null}
+        {plan.jiraIssueKey && jiraUnavailable && !jira ? (
+          <Text size="small" color="color.text.subtle">
+            Jira assignee and due date are unavailable right now.
+          </Text>
+        ) : null}
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
         {notice ? <SectionMessage appearance="success">{notice}</SectionMessage> : null}
+        {warnings.map((w) => (
+          <SectionMessage key={w} appearance="warning">{w}</SectionMessage>
+        ))}
 
         {!decided && !canManage ? (
           <Text color="color.text.subtle" size="small">
@@ -592,7 +692,13 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
 
         {!decided && canManage ? (
           <Stack space="space.100">
-            {!projects ? (
+            {projects && !projects.length ? (
+              <SectionMessage appearance="warning">
+                You have no accessible Jira projects. Ask a Jira administrator to
+                give you Create Issues permission in a project, then try again.
+              </SectionMessage>
+            ) : null}
+            {!projects || !projects.length ? (
               <Inline space="space.100">
                 <Button
                   appearance="primary"
@@ -607,6 +713,12 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
               </Inline>
             ) : (
               <>
+                {assignee?.warning ? (
+                  <SectionMessage appearance="warning">{assignee.warning}</SectionMessage>
+                ) : null}
+                {priorityWarning ? (
+                  <SectionMessage appearance="information">{priorityWarning}</SectionMessage>
+                ) : null}
                 <Inline space="space.150" shouldWrap alignBlock="end">
                   <Field label="Jira project">
                     <Select
@@ -647,6 +759,28 @@ function ActionPlanRow({ plan, fixture, changeEvent, jira, canManage, onChanged 
                   <Text color="color.text.subtle" size="small">
                     No issue types available for this project.
                   </Text>
+                ) : null}
+                {coordinationError ? (
+                  <SectionMessage appearance="warning">
+                    <Stack space="space.100">
+                      <Text>
+                        The coordination issue for this change could not be created
+                        or linked: {coordinationError}
+                      </Text>
+                      <Inline space="space.100">
+                        <Button isDisabled={busy !== ""} onClick={() => void approve()}>
+                          Retry
+                        </Button>
+                        <Button
+                          appearance="subtle"
+                          isDisabled={busy !== ""}
+                          onClick={() => void approve({ skipCoordination: true })}
+                        >
+                          Create without coordination link
+                        </Button>
+                      </Inline>
+                    </Stack>
+                  </SectionMessage>
                 ) : null}
                 <Inline space="space.100">
                   <Button

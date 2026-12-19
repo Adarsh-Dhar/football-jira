@@ -14,6 +14,8 @@ export interface JiraIssueState {
   /** undefined = unknown; null = no due date. ISO date (YYYY-MM-DD). */
   dueOn?: string | null;
   deleted?: boolean;
+  /** When this state was observed in Jira (ms epoch). */
+  eventAt?: number;
 }
 
 export interface PlanJiraSnapshot {
@@ -28,6 +30,7 @@ export interface PlanJiraPatch {
   jiraAssigneeAccountId?: string | null;
   jiraDueOn?: string | null;
   needsReview?: boolean;
+  eventAt?: number;
   /** New operational status for the plan, only when allowed. */
   planStatus?: ActionPlanStatus;
 }
@@ -58,6 +61,16 @@ export function planJiraPatch(
   if (state.deleted) return { needsReview: true };
 
   const patch: PlanJiraPatch = { needsReview: false };
+  if (state.eventAt !== undefined) patch.eventAt = state.eventAt;
+  // Jira moved a plan we already completed back out of Done: do not
+  // silently reopen or ignore it - flag it for a human.
+  if (
+    plan.status === "done" &&
+    state.statusCategory &&
+    state.statusCategory !== "done"
+  ) {
+    patch.needsReview = true;
+  }
   if (state.id) patch.jiraIssueId = state.id;
   if (state.statusName !== undefined) patch.jiraStatus = state.statusName;
   if (state.statusCategory) patch.jiraStatusCategory = state.statusCategory;
@@ -122,4 +135,35 @@ export function needsCanonicalFetch(state: JiraIssueState): boolean {
     state.assigneeAccountId === undefined ||
     state.dueOn === undefined
   );
+}
+
+/**
+ * Forge events are asynchronous, can be redelivered and can arrive out
+ * of order. An event observed BEFORE the newest one already applied
+ * must be dropped. Equal timestamps are applied (idempotent).
+ */
+export function isStaleEvent(
+  storedAt: number | null | undefined,
+  eventAt: number | undefined,
+): boolean {
+  return (
+    storedAt !== null &&
+    storedAt !== undefined &&
+    eventAt !== undefined &&
+    eventAt < storedAt
+  );
+}
+
+/** Best-effort event time from a Forge payload (ms epoch) or undefined. */
+export function eventTimeFromPayload(body: unknown): number | undefined {
+  const b = (body ?? {}) as Record<string, any>;
+  const candidates = [b.issue?.fields?.updated, b.timestamp, b.eventTime];
+  for (const c of candidates) {
+    if (typeof c === "number" && Number.isFinite(c)) return c;
+    if (typeof c === "string") {
+      const t = Date.parse(c);
+      if (!Number.isNaN(t)) return t;
+    }
+  }
+  return undefined;
 }
