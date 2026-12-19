@@ -13,6 +13,7 @@ describe("computeFixtureReadiness", () => {
     blockedCount: 0,
     overdueCount: 0,
     declinedSignoffs: 0,
+    unsignedSignoffs: 0,
     hasOperationalPlan: true,
     hasWorkItems: true,
     incompleteCount: 0,
@@ -67,6 +68,14 @@ describe("computeFixtureReadiness", () => {
     expect(
       computeFixtureReadiness({ ...base, incompleteCount: 2 }),
     ).not.toMatchObject({ label: "Ready" });
+  });
+
+  it("stays In progress while required sign-offs are missing or pending", () => {
+    // The audit's second readiness bug: all tasks and change
+    // actions resolved, but departments have not signed off yet.
+    expect(
+      computeFixtureReadiness({ ...base, unsignedSignoffs: 3 }),
+    ).toEqual({ label: "In progress", appearance: "inprogress" });
   });
 
   it("is In progress for a matchweek with no tasks yet", () => {

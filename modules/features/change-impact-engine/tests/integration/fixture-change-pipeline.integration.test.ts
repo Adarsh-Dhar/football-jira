@@ -237,4 +237,75 @@ describe("fixture-change pipeline (real Postgres)", {
     assert.equal(counts.rows[0].events, "2");
     assert.equal(counts.rows[0].plans, "10");
   });
+
+  it("supersedes waiting plans when the postponed fixture is rescheduled", async () => {
+    // A replacement date arrives for the SAME fixture: the engine
+    // must cancel the stale "waiting" plans from the postponement
+    // instead of leaving duplicate unresolved work in the queue.
+    const replacementKickoff = new Date(
+      Date.now() + 14 * 86_400_000,
+    ).toISOString();
+    await insertOutboxEvent("rescheduled", postponedFixtureId, {
+      fixture: {
+        ...fixturePayload(postponedFixtureId, "Northbridge"),
+        kickoffAt: replacementKickoff,
+        status: "scheduled",
+      },
+      previousKickoff: null,
+      newKickoff: replacementKickoff,
+    });
+
+    const drained = await drain();
+    assert.ok(drained.processed >= 1);
+    assert.equal(drained.failed, 0);
+
+    const events = await t.owner.query<{ id: string }>(
+      `SELECT id FROM impact_change_events
+       WHERE club_id = $1 AND source_entity_id = $2
+       ORDER BY created_at`,
+      [CLUB_A, postponedFixtureId],
+    );
+    assert.equal(events.rows.length, 2);
+    const [postponedEvent, rescheduledEvent] = events.rows;
+
+    const oldAssessment = (
+      await t.owner.query<{ id: string }>(
+        `SELECT id FROM impact_impact_assessments
+         WHERE club_id = $1 AND change_event_id = $2`,
+        [CLUB_A, postponedEvent.id],
+      )
+    ).rows[0];
+    const oldPlans = await t.owner.query<{ status: string }>(
+      `SELECT status FROM impact_action_plans
+       WHERE club_id = $1 AND assessment_id = $2`,
+      [CLUB_A, oldAssessment.id],
+    );
+    assert.equal(oldPlans.rows.length, 5);
+    for (const plan of oldPlans.rows) {
+      assert.equal(plan.status, "cancelled");
+    }
+
+    const newAssessment = (
+      await t.owner.query<{ id: string }>(
+        `SELECT id FROM impact_impact_assessments
+         WHERE club_id = $1 AND change_event_id = $2`,
+        [CLUB_A, rescheduledEvent.id],
+      )
+    ).rows[0];
+    assert.ok(newAssessment, "reschedule produced a new assessment");
+    const newPlans = await t.owner.query<{
+      status: string;
+      due_on: string | null;
+    }>(
+      `SELECT status, due_on::text FROM impact_action_plans
+       WHERE club_id = $1 AND assessment_id = $2`,
+      [CLUB_A, newAssessment.id],
+    );
+    assert.equal(newPlans.rows.length, 5);
+    for (const plan of newPlans.rows) {
+      assert.notEqual(plan.status, "waiting");
+      assert.notEqual(plan.status, "cancelled");
+      assert.ok(plan.due_on, "new plan has a kickoff-relative deadline");
+    }
+  });
 });

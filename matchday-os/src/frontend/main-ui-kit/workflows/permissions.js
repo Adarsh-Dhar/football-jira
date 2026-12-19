@@ -131,6 +131,16 @@ export const ACTION_PERMISSIONS = {
     approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
     reject: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   },
+  // Fixture controls inside Matches: proposing/confirming kickoff
+  // changes and postponing fixtures are match-operations writes.
+  // Coaches and viewers keep read-only fixture access.
+  "fixture-matchweek-manager/kickoff-changes": {
+    create: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  },
+  "fixture-matchweek-manager/fixtures": {
+    update: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  },
 };
 
 export function rolesForPage(pageId) {

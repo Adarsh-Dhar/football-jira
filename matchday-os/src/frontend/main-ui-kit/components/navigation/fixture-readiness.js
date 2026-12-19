@@ -11,6 +11,8 @@
  * @param {number} input.blockedCount - blocked matchweek tasks
  * @param {number} input.overdueCount - overdue tasks + overdue open plans
  * @param {number} input.declinedSignoffs - declined department sign-offs
+ * @param {number} input.unsignedSignoffs - required departments with no
+ *   signed sign-off yet (missing or still pending)
  * @param {boolean} input.hasOperationalPlan - a matchweek or any plan/task exists
  * @param {boolean} input.hasWorkItems - tasks or change plans exist at all
  * @param {number} input.incompleteCount - open tasks + unresolved plans
@@ -21,6 +23,7 @@ export function computeFixtureReadiness({
   blockedCount = 0,
   overdueCount = 0,
   declinedSignoffs = 0,
+  unsignedSignoffs = 0,
   hasOperationalPlan = false,
   hasWorkItems = false,
   incompleteCount = 0,
@@ -34,7 +37,10 @@ export function computeFixtureReadiness({
   if (!hasOperationalPlan) {
     return { label: "Plan required", appearance: "warning" };
   }
-  if (hasWorkItems && incompleteCount === 0) {
+  // Everything is closed: Ready also requires every required
+  // department to have signed off - a missing or still-pending
+  // sign-off means the match is NOT ready.
+  if (hasWorkItems && incompleteCount === 0 && unsignedSignoffs === 0) {
     return { label: "Ready", appearance: "success" };
   }
   return { label: "In progress", appearance: "inprogress" };

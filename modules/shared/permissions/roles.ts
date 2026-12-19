@@ -82,6 +82,18 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "shared.notifications.*",
     "shared.documents.read",
     "shared.audit.read",
+    // Matchweek fixtures and kickoff changes: staff run match
+    // operations, including proposing and confirming kickoff
+    // changes that feed the Change Impact Engine. The module's
+    // permission prefix is "fixt." - the legacy "fixture.*" grant
+    // above does not cover it. Restricted matchday-squad grants
+    // (fixt.restricted.*) stay out of this bundle.
+    "fixt.competitions.*",
+    "fixt.fixtures.*",
+    "fixt.matchweeks.*",
+    "fixt.matchweek-tasks.*",
+    "fixt.match-reports.*",
+    "fixt.kickoff-changes.*",
     // Matchweek sign-offs: staff run club operations readiness.
     "fixt.matchweek-signoffs.read",
     "fixt.matchweek-signoffs.operations.manage",
@@ -112,6 +124,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "shared.notifications.read",
     "fixt.matchweek-signoffs.read",
     "fixt.matchweek-signoffs.tactical.manage",
+    // Matchweek fixtures: coaches review fixtures, matchweeks,
+    // tasks and kickoff changes but cannot mutate them.
+    "fixt.*.read",
     // Changes workflow: coaches can review fixture-change impact
     // but cannot approve operational Jira actions.
     "impact.change-events.read",
@@ -133,6 +148,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "shared.notifications.read",
     "fixt.matchweek-signoffs.read",
     "fixt.matchweek-signoffs.medical.manage",
+    "fixt.*.read",
   ],
   finance: [
     "squad.players.read",
@@ -166,6 +182,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
   viewer: [
     "squad.players.read",
     "fixture.*.read",
+    "fixt.*.read",
     "injury.*.read",
     "coaching.*.read",
     "shared.calendar.read",

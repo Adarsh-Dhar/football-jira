@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, Button, Heading, Inline, Lozenge, SectionMessage, Select, Stack, Text } from "@forge/react";
+import { Box, Button, Heading, Inline, Lozenge, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 
 import StatusBadge from "../shared/StatusBadge";
 import MatchweekWorkspace from "../matchweek/MatchweekWorkspace";
@@ -8,12 +8,13 @@ import { computeFixtureReadiness } from "./fixture-readiness";
 import { LoadingOrError, Panel, formatDate, normaliseError, safeText, softPanelStyles, useApiList } from "../shared/ui";
 import { departmentLabel, moduleLabel } from "../shared/departments";
 import { apiRequest, extractCollection } from "../../api";
-import { canSeePage } from "../../workflows/permissions";
+import { canPerform, canSeePage } from "../../workflows/permissions";
 
 const FIXTURES = "/modules/fixture-matchweek-manager/fixtures";
 const MATCHWEEKS = "/modules/fixture-matchweek-manager/matchweeks";
 const MATCHWEEK_TASKS = "/modules/fixture-matchweek-manager/matchweek-tasks";
 const SIGNOFFS = "/modules/fixture-matchweek-manager/matchweek-signoffs";
+const KICKOFF_CHANGES = "/modules/fixture-matchweek-manager/kickoff-changes";
 const CHANGE_EVENTS = "/modules/change-impact-engine/change-events";
 const ASSESSMENTS = "/modules/change-impact-engine/impact-assessments";
 const AFFECTED_MODULES = "/modules/change-impact-engine/affected-modules";
@@ -31,6 +32,18 @@ export const TABS = [
 const CLOSED_TASK = ["done", "completed", "cancelled"];
 const BLOCKED_TASK = ["blocked"];
 const RESOLVED_PLAN = ["done", "cancelled", "completed"];
+
+// The five departments required to sign off a matchweek before the
+// fixture can be called Ready. Mirrors the backend
+// MATCHWEEK_SIGNOFF_DEPARTMENTS list; kept here so readiness can
+// count missing/pending sign-offs, not just declined ones.
+const SIGNOFF_DEPARTMENTS = [
+  "medical",
+  "tactical",
+  "travel",
+  "security",
+  "operations",
+];
 
 /** Normalise whatever id shape arrives (string, uuid object, number). */
 function normId(value) {
@@ -161,6 +174,228 @@ function useFixtureImpacts(fixtureId, enabled) {
 }
 
 /**
+ * Fixture-change controls: the hero workflow trigger lives INSIDE
+ * the app. Staff propose a new kickoff (two-step: propose, then a
+ * second person/system confirms), and authorised roles can
+ * postpone or reinstate the fixture. Every action goes through the
+ * real kickoff-changes / fixtures APIs - the backend emits the
+ * fixture events the Change Impact Engine consumes; nothing here
+ * fabricates change events client-side.
+ */
+function FixtureActionsPanel({ fixture, roles = [], onChanged }) {
+  const canManageChanges = canPerform(
+    "fixture-matchweek-manager/kickoff-changes",
+    "create",
+    roles,
+  );
+  const canUpdateFixture = canPerform(
+    "fixture-matchweek-manager/fixtures",
+    "update",
+    roles,
+  );
+  const canManage = canManageChanges && canUpdateFixture;
+
+  const proposed = useApiList(
+    fixture?.id && canManage
+      ? `${KICKOFF_CHANGES}?fixtureId=${encodeURIComponent(fixture.id)}&status=proposed&pageSize=10`
+      : "",
+    { enabled: Boolean(fixture?.id && canManage) },
+  );
+
+  const [showPropose, setShowPropose] = useState(false);
+  const [newKickoff, setNewKickoff] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [confirmingPostpone, setConfirmingPostpone] = useState(false);
+
+  if (!fixture || !canManage) {
+    return null;
+  }
+
+  const postponed = fixture.status === "postponed";
+
+  async function run(action, fn) {
+    setBusy(action);
+    setError("");
+    setNotice("");
+    try {
+      await fn();
+      proposed.reload();
+      onChanged?.();
+    } catch (err) {
+      setError(normaliseError(err));
+    } finally {
+      setBusy("");
+      setConfirmingPostpone(false);
+    }
+  }
+
+  function proposeChange() {
+    if (!newKickoff) {
+      setError("Choose the proposed new kick-off time.");
+      return;
+    }
+    const iso = new Date(newKickoff);
+    if (Number.isNaN(iso.getTime())) {
+      setError("The proposed kick-off time is not valid.");
+      return;
+    }
+    return run("propose", async () => {
+      await apiRequest(KICKOFF_CHANGES, {
+        method: "POST",
+        body: {
+          fixtureId: fixture.id,
+          newKickoff: iso.toISOString(),
+          ...(reason.trim() ? { reason: reason.trim() } : {}),
+        },
+      });
+      setShowPropose(false);
+      setNewKickoff("");
+      setReason("");
+      setNotice("Kick-off change proposed. Confirm it below to apply it.");
+    });
+  }
+
+  function confirmChange(change) {
+    return run(`confirm-${change.id}`, async () => {
+      await apiRequest(`${KICKOFF_CHANGES}/${encodeURIComponent(change.id)}`, {
+        method: "PATCH",
+        body: { status: "confirmed" },
+      });
+      setNotice("Kick-off updated. Impact assessment is being generated.");
+    });
+  }
+
+  function togglePostponed() {
+    return run("postpone", async () => {
+      await apiRequest(`${FIXTURES}/${encodeURIComponent(fixture.id)}`, {
+        method: "PATCH",
+        body: { status: postponed ? "scheduled" : "postponed" },
+      });
+      setNotice(
+        postponed
+          ? "Fixture reinstated as scheduled."
+          : "Fixture postponed. Impact assessment is being generated.",
+      );
+    });
+  }
+
+  return (
+    <Panel
+      title="Fixture changes"
+      subtitle="Propose a kick-off change, confirm it, or postpone the fixture. Confirmed changes generate the impact assessment."
+    >
+      <LoadingOrError loading={proposed.loading} error={proposed.error} />
+      {error ? <Text color="color.text.danger">{error}</Text> : null}
+      {notice ? <Text color="color.text.success">{notice}</Text> : null}
+
+      {proposed.items.map((change) => (
+        <Box key={change.id} xcss={softPanelStyles}>
+          <Inline spread="space-between" alignBlock="center">
+            <Stack space="space.025">
+              <Text size="small" weight="semibold">
+                Proposed kick-off: {formatDate(change.newKickoff)}
+              </Text>
+              <Text size="small" color="color.text.subtle">
+                Was {formatDate(change.previousKickoff)}
+                {change.reason ? ` · ${safeText(change.reason, 80)}` : ""}
+              </Text>
+            </Stack>
+            <Button
+              appearance="primary"
+              isDisabled={busy !== ""}
+              onClick={() => confirmChange(change)}
+            >
+              {busy === `confirm-${change.id}` ? "Confirming…" : "Confirm change"}
+            </Button>
+          </Inline>
+        </Box>
+      ))}
+
+      {showPropose ? (
+        <Stack space="space.100">
+          <Textfield
+            label="New kick-off"
+            type="datetime-local"
+            value={newKickoff}
+            onChange={(e) => setNewKickoff(e?.target?.value ?? e?.value ?? "")}
+          />
+          <TextArea
+            label="Reason"
+            value={reason}
+            onChange={(e) => setReason(e?.target?.value ?? e?.value ?? "")}
+          />
+          <Inline space="space.100">
+            <Button
+              appearance="primary"
+              isDisabled={busy !== ""}
+              onClick={proposeChange}
+            >
+              {busy === "propose" ? "Proposing…" : "Propose change"}
+            </Button>
+            <Button
+              appearance="subtle"
+              isDisabled={busy !== ""}
+              onClick={() => setShowPropose(false)}
+            >
+              Cancel
+            </Button>
+          </Inline>
+        </Stack>
+      ) : (
+        <Inline space="space.100" shouldWrap>
+          {!proposed.items.length ? (
+            <Button
+              appearance="primary"
+              isDisabled={busy !== ""}
+              onClick={() => setShowPropose(true)}
+            >
+              Propose kick-off change
+            </Button>
+          ) : (
+            <Text size="small" color="color.text.subtle">
+              A kick-off change is already proposed - confirm or reject it first.
+            </Text>
+          )}
+          {confirmingPostpone ? (
+            <>
+              <Button
+                appearance="danger"
+                isDisabled={busy !== ""}
+                onClick={togglePostponed}
+              >
+                {busy === "postpone"
+                  ? "Working…"
+                  : postponed
+                    ? "Confirm reinstate"
+                    : "Confirm postpone"}
+              </Button>
+              <Button
+                appearance="subtle"
+                isDisabled={busy !== ""}
+                onClick={() => setConfirmingPostpone(false)}
+              >
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <Button
+              appearance="subtle"
+              isDisabled={busy !== ""}
+              onClick={() => setConfirmingPostpone(true)}
+            >
+              {postponed ? "Reinstate fixture" : "Postpone fixture"}
+            </Button>
+          )}
+        </Inline>
+      )}
+    </Panel>
+  );
+}
+
+/**
  * Fixture Centre is the integrated match workspace: pick ONE
  * fixture and work through Overview, Runbook and Changes without
  * losing the fixture context. Overview reports real readiness from
@@ -231,6 +466,23 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
 
   const declinedCount = signoffs.items.filter((s) => s.status === "declined").length;
 
+  // Required sign-offs that are NOT yet signed: departments with a
+  // pending row OR no row at all. A fixture cannot be Ready while
+  // any required department has not signed off. Only applies when
+  // a matchweek exists - sign-offs are matchweek-scoped.
+  const unsignedDepartments = useMemo(() => {
+    const signed = new Set(
+      signoffs.items
+        .filter((s) => s.status === "signed")
+        .map((s) => s.department),
+    );
+    return SIGNOFF_DEPARTMENTS.filter((d) => !signed.has(d));
+  }, [signoffs.items]);
+  const unsignedSignoffs = matchweek ? unsignedDepartments.length : 0;
+  const signedCount = matchweek
+    ? SIGNOFF_DEPARTMENTS.length - unsignedSignoffs
+    : 0;
+
   // ONE readiness calculation across every operational input:
   // matchweek tasks, fixture-change action plans and departmental
   // sign-offs. Open impact work can never leave the fixture
@@ -238,10 +490,15 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
   const readiness = useMemo(
     () =>
       computeFixtureReadiness({
-        loading: tasks.loading || impacts.loading,
+        loading:
+          tasks.loading ||
+          impacts.loading ||
+          matchweeks.loading ||
+          signoffs.loading,
         blockedCount: blockedActions,
         overdueCount: overdueActions + overdueChangePlans,
         declinedSignoffs: declinedCount,
+        unsignedSignoffs,
         hasOperationalPlan: Boolean(matchweek) || taskRows.length > 0 || changePlans.length > 0,
         hasWorkItems: totalActions > 0 || changePlans.length > 0,
         incompleteCount: remainingActions + openChangePlans.length,
@@ -250,10 +507,13 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
     [
       tasks.loading,
       impacts.loading,
+      matchweeks.loading,
+      signoffs.loading,
       blockedActions,
       overdueActions,
       overdueChangePlans,
       declinedCount,
+      unsignedSignoffs,
       matchweek,
       taskRows.length,
       changePlans.length,
@@ -270,6 +530,14 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
     return true;
   });
   const activeTab = tabs.some((t) => t.id === tab) ? tab : "overview";
+
+  // Fixture-change controls mutate the fixture itself, so every
+  // fixture-scoped view (header, readiness, impacts, kickoff-change
+  // proposals) reloads afterwards.
+  const refreshAfterFixtureChange = () => {
+    fixtures.reload();
+    impacts.events.reload();
+  };
 
   return (
     <Stack space="space.200">
@@ -309,6 +577,14 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
             </Box>
           ) : null}
 
+          {fixture ? (
+            <FixtureActionsPanel
+              fixture={fixture}
+              roles={roles}
+              onChanged={refreshAfterFixtureChange}
+            />
+          ) : null}
+
           <Inline space="space.100" shouldWrap>
             {tabs.map((t) => (
               <Button
@@ -330,14 +606,18 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
                 <Inline shouldWrap space="space.150">
                   <CountTile label="Total actions" value={totalActions} loading={tasks.loading} />
                   <CountTile label="Completed" value={completedActions} loading={tasks.loading} />
-                  <CountTile label="Blocked" value={blockedActions + overdueActions} loading={tasks.loading || impacts.loading} />
+                  <CountTile label="Blocked" value={blockedActions} loading={tasks.loading} />
+                  <CountTile label="Overdue" value={overdueActions + overdueChangePlans} loading={tasks.loading || impacts.loading} />
                   <CountTile label="Change actions open" value={openChangePlans.length} loading={impacts.loading} />
                 </Inline>
                 <Inline spread="space-between" alignBlock="center">
                   <Lozenge appearance={readiness.appearance}>{readiness.label}</Lozenge>
                   <Text size="small" color="color.text.subtle">
                     {matchweek ? `Matchweek: ${safeText(matchweek.label, 40)}` : "No matchweek covers this fixture"}
-                    {declinedCount > 0 ? ` · ${declinedCount} sign-off${declinedCount > 1 ? "s" : ""} declined` : ""}
+                    {matchweek
+                      ? ` · Sign-offs ${signedCount}/${SIGNOFF_DEPARTMENTS.length} signed`
+                      : ""}
+                    {declinedCount > 0 ? ` · ${declinedCount} declined` : ""}
                   </Text>
                 </Inline>
               </Panel>

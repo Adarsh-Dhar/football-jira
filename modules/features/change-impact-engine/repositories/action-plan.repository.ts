@@ -184,15 +184,18 @@ export class ActionPlanRepository {
    * Atomically reserve the Jira-approval slot for a plan. The
    * conditional WHERE makes the reservation safe under
    * concurrency: a second approver's UPDATE matches no row while
-   * a fresh lock held by a different actor exists. The same
-   * actor may re-acquire (retry after a failed Jira call or a
-   * lost response) and stale locks expire after the TTL.
+   * ANY fresh lock exists - including one held by the same actor,
+   * so two browser sessions cannot race. Re-acquisition is only
+   * possible by presenting the existing reservation token (a
+   * genuine retry) or after the lock goes stale.
    */
   async acquireApprovalLock(input: {
     clubId: string;
     actionPlanId: string;
     actorId: string;
     token: string;
+    /** Existing reservation token when retrying a held lock. */
+    resumeToken?: string;
   }): Promise<ActionPlanRow | null> {
     const now = new Date().toISOString();
     const result = await this.db.query<ActionPlanRow>(
@@ -206,10 +209,17 @@ export class ActionPlanRepository {
          AND (
            jira_approval_started_at IS NULL
            OR jira_approval_started_at < now() - interval '10 minutes'
-           OR jira_approval_actor_id = $4
+           OR ($6::uuid IS NOT NULL AND jira_approval_token = $6::uuid)
          )
        RETURNING *`,
-      [input.clubId, input.actionPlanId, input.token, input.actorId, now],
+      [
+        input.clubId,
+        input.actionPlanId,
+        input.token,
+        input.actorId,
+        now,
+        input.resumeToken ?? null,
+      ],
     );
     return result.rows[0] ?? null;
   }

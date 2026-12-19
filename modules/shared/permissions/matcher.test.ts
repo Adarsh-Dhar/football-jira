@@ -341,6 +341,35 @@ describe("role permission bundles", () => {
     }
   });
 
+  it("staff can drive fixture changes; coach and viewer are read-only", () => {
+    const staff = permissionsForRoles(["staff"]);
+    for (const required of [
+      "fixt.fixtures.read",
+      "fixt.fixtures.manage",
+      "fixt.matchweeks.read",
+      "fixt.matchweek-tasks.read",
+      "fixt.kickoff-changes.read",
+      "fixt.kickoff-changes.manage",
+    ]) {
+      assert.ok(hasPermission(staff, required), `staff lacks ${required}`);
+    }
+    // Restricted matchday-squad grants stay behind their own
+    // permission even for staff.
+    assert.ok(
+      !hasPermission(staff, "fixt.restricted.matchday-squads.read"),
+    );
+
+    const coach = permissionsForRoles(["coach"]);
+    assert.ok(hasPermission(coach, "fixt.fixtures.read"));
+    assert.ok(hasPermission(coach, "fixt.kickoff-changes.read"));
+    assert.ok(!hasPermission(coach, "fixt.fixtures.manage"));
+    assert.ok(!hasPermission(coach, "fixt.kickoff-changes.manage"));
+
+    const viewer = permissionsForRoles(["viewer"]);
+    assert.ok(hasPermission(viewer, "fixt.fixtures.read"));
+    assert.ok(!hasPermission(viewer, "fixt.kickoff-changes.manage"));
+  });
+
   it("every default role resolves its intended read permissions", () => {
     // The "<domain>.*.read" patterns must actually match through
     // the segment wildcard - a regression here silently strips

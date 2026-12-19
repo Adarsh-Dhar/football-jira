@@ -38,12 +38,17 @@ describe("ChangeEventService", () => {
     });
 
     assert.equal(event.clubId, CLUB);
-    assert.equal(event.status, "detected");
+    // create() runs rule evaluation after the row commits and
+    // advances the event to "analysed" in the same transaction as
+    // the artefacts, so a successful create is never left
+    // half-evaluated.
+    assert.equal(event.status, "analysed");
     assert.equal(db.tables.impact_change_events.length, 1);
 
     const outbox = db.outboxEvents();
-    assert.equal(outbox.length, 1);
-    assert.equal(outbox[0]!.event_type, "impact.change_event.detected");
+    const types = outbox.map((r) => r.event_type);
+    assert.ok(types.includes("impact.change_event.detected"));
+    assert.ok(types.includes("impact.change_event.analysed"));
   });
 
   it("evaluates matching rules and creates assessment artefacts", async () => {

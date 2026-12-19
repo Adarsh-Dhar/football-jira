@@ -1,16 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Button, Heading, Inline, ProgressBar, SectionMessage, Select, Stack, Text } from "@forge/react";
+import { Box, Button, Inline, SectionMessage, Select, Stack, Text } from "@forge/react";
 
 import { apiRequest, toQueryString } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
+import { signoffDepartmentLabel } from "../shared/departments";
 import {Field, LoadingOrError, Panel, formatDate, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 
 const FIXTURES_PATH = "/modules/fixture-matchweek-manager/fixtures";
-const SQUADS_PATH = "/modules/fixture-matchweek-manager/matchday-squads";
 const MATCHWEEKS_PATH = "/modules/fixture-matchweek-manager/matchweeks";
 const TASKS_PATH = "/modules/fixture-matchweek-manager/matchweek-tasks";
 const SIGNOFFS_PATH = "/modules/fixture-matchweek-manager/matchweek-signoffs";
-const APPROVALS_PATH = "/shared/approvals";
 
 // Mirrors MATCHWEEK_SIGNOFF_DEPARTMENTS in the backend. The API
 // also returns the authoritative list; this constant is only the
@@ -25,9 +24,10 @@ const SIGNOFF_DEPARTMENTS = [
 
 /**
  * MatchweekWorkspace is the match-preparation command view: pick a
- * fixture and see readiness at a glance - squad approval progress,
- * provisional (unverified) selections, open preparation tasks for
- * the fixture's matchweek and outstanding approvals relevant to it.
+ * fixture and see readiness at a glance - departmental sign-offs
+ * and open preparation tasks for the fixture's matchweek. Squad
+ * selection stats and generic approval queues live elsewhere;
+ * this runbook stays focused on matchday operations.
  */
 export default function MatchweekWorkspace({ roles = [], fixtureId: controlledFixtureId, onFixtureChange }) {
   const fixtures = useApiList(FIXTURES_PATH, { pageSize: 100 });
@@ -144,13 +144,8 @@ export default function MatchweekWorkspace({ roles = [], fixtureId: controlledFi
 
       {fixtureId ? (
         <>
-          <SquadReadiness fixtureId={fixtureId} />
           <DepartmentSignoffs matchweekId={matchweek?.id} />
           <PreparationTasks matchweekId={matchweek?.id} />
-          <OutstandingApprovals
-            fixtureId={fixtureId}
-            matchweekId={matchweek?.id}
-          />
         </>
       ) : (
         <Box xcss={softPanelStyles}>
@@ -160,82 +155,6 @@ export default function MatchweekWorkspace({ roles = [], fixtureId: controlledFi
         </Box>
       )}
     </Stack>
-  );
-}
-
-function SquadReadiness({ fixtureId }) {
-  const squads = useApiList(
-    `${SQUADS_PATH}${toQueryString({ fixtureId })}`,
-  );
-
-  const stats = useMemo(() => {
-    const rows = squads.items;
-    // Matchday squad = starters + substitutes only; reserves and
-    // excluded players are not part of the submitted team sheet.
-    const active = rows.filter(isMatchdaySquadMember);
-    const approved = active.filter((r) => r.approvalStatus === "approved");
-    const pending = active.filter((r) => r.approvalStatus === "pending");
-    const rejected = active.filter((r) => r.approvalStatus === "rejected");
-    const provisional = active.filter(
-      (r) => r.eligibility?.provisional === true,
-    );
-    const unverified = active.filter(
-      (r) => r.eligibility && r.eligibility.canFinalize === false,
-    );
-    return {
-      total: active.length,
-      approved: approved.length,
-      pending: pending.length,
-      rejected: rejected.length,
-      provisional: provisional.length,
-      unverified: unverified.length,
-      pct: active.length ? Math.round((approved.length / active.length) * 100) : 0,
-    };
-  }, [squads.items]);
-
-  return (
-    <Panel
-      title="Squad readiness"
-      subtitle="Team-sheet approval progress and eligibility verification."
-    >
-      <LoadingOrError loading={squads.loading} error={squads.error} />
-      <Stack space="space.150">
-        <Inline spread="space-between" alignBlock="center">
-          <Text size="small">
-            {stats.approved}/{stats.total} selections approved
-          </Text>
-          <Text size="small" color="color.text.subtle">
-            {stats.pct}%
-          </Text>
-        </Inline>
-        <ProgressBar progress={stats.pct} />
-        <Inline shouldWrap space="space.200" alignBlock="start">
-          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
-            <Text size="small" color="color.text.subtle">Pending approval</Text>
-            <Heading as="h4">{stats.pending}</Heading>
-          </Box>
-          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
-            <Text size="small" color="color.text.subtle">Provisional (unverified)</Text>
-            <Heading as="h4">{stats.provisional}</Heading>
-          </Box>
-          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
-            <Text size="small" color="color.text.subtle">Cannot finalise</Text>
-            <Heading as="h4">{stats.unverified}</Heading>
-          </Box>
-          <Box xcss={{ ...softPanelStyles, flexGrow: 1, minWidth: "140px" }}>
-            <Text size="small" color="color.text.subtle">Rejected</Text>
-            <Heading as="h4">{stats.rejected}</Heading>
-          </Box>
-        </Inline>
-        {stats.unverified > 0 ? (
-          <SectionMessage appearance="warning">
-            {stats.unverified} player(s) have incomplete eligibility
-            verification. They can be proposed but cannot be approved
-            until every mandatory check completes.
-          </SectionMessage>
-        ) : null}
-      </Stack>
-    </Panel>
   );
 }
 
@@ -330,7 +249,7 @@ function DepartmentSignoffs({ matchweekId }) {
                   <Inline spread="space-between" alignBlock="center">
                     <Inline space="space.200" alignBlock="center">
                       <Text size="small" weight="semibold">
-                        {safeText(dept)}
+                        {signoffDepartmentLabel(dept)}
                       </Text>
                       <StatusBadge status={status} />
                     </Inline>
@@ -436,41 +355,4 @@ function PreparationTasks({ matchweekId }) {
   );
 }
 
-import { approvalRelevant, isMatchdaySquadMember } from "./matchweek-utils";
 
-function OutstandingApprovals({ fixtureId, matchweekId }) {
-  const approvals = useApiList(`${APPROVALS_PATH}?status=pending`);
-  const relevant = useMemo(
-    () => approvals.items.filter((a) => approvalRelevant(a, fixtureId, matchweekId)),
-    [approvals.items, fixtureId, matchweekId],
-  );
-
-  return (
-    <Panel
-      title="Outstanding approvals"
-      subtitle="Pending decisions linked to this fixture or its matchweek."
-    >
-      <LoadingOrError loading={approvals.loading} error={approvals.error} />
-      {relevant.length === 0 && !approvals.loading ? (
-        <Text color="color.text.subtle" size="small">
-          No pending approvals for this fixture.
-        </Text>
-      ) : (
-        <Stack space="space.100">
-          {relevant.slice(0, 10).map((a) => (
-            <Box key={a.id} xcss={softPanelStyles}>
-              <Inline spread="space-between" alignBlock="center">
-                <Text size="small">{safeText(a.title, 80)}</Text>
-                <StatusBadge status={a.status} />
-              </Inline>
-              <Text size="small" color="color.text.subtle">
-                {a.sourceModule ? `${a.sourceModule} · ` : ""}
-                requested {formatDate(a.createdAt)}
-              </Text>
-            </Box>
-          ))}
-        </Stack>
-      )}
-    </Panel>
-  );
-}

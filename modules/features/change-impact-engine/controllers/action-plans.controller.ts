@@ -61,6 +61,7 @@ export const controller = {
       clubId,
       actorId,
       req.params.id as string,
+      typeof req.body?.token === "string" ? req.body.token : undefined,
     );
     res.json({ data: result });
   },

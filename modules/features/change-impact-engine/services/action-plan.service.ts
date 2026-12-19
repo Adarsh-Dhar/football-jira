@@ -177,16 +177,20 @@ export class ActionPlanService {
 
   /**
    * Reserve the right to create the Jira issue for this plan.
-   * Only one actor may hold a fresh reservation; the same actor
-   * re-acquiring gets the same token back so retries after a
-   * failed Jira call or a lost PATCH can resume. A plan that
-   * already has a jira_issue_key returns it immediately - the
-   * caller should treat the plan as already linked.
+   * Only ONE reservation may exist at a time: a fresh lock held
+   * by anyone - including the same actor in another session -
+   * rejects the request. A genuine retry presents the
+   * `resumeToken` it received earlier (same actor only) and gets
+   * that same token back. A plan that already has a
+   * jira_issue_key returns it immediately - the caller should
+   * treat the plan as already linked. Completed or cancelled
+   * plans cannot start an approval at all.
    */
   async beginJiraApproval(
     clubId: string,
     actorId: string | undefined,
     actionPlanId: string,
+    resumeToken?: string,
   ) {
     const actor = actorId ?? "unknown";
     const current = await this.plans.findById(clubId, actionPlanId);
@@ -201,17 +205,30 @@ export class ActionPlanService {
         alreadyLinked: true,
       };
     }
+    if (current.status === "done" || current.status === "cancelled") {
+      throw actionPlanInvalidStatus(current.status, "jira-approval");
+    }
 
-    // Friendly pre-check; the conditional UPDATE in
-    // acquireApprovalLock is the atomic guard against races.
-    if (
-      this.approvalLockFresh(current) &&
-      current.jira_approval_actor_id &&
-      current.jira_approval_actor_id !== actor
-    ) {
+    // A fresh reservation exists. The only way through is a
+    // retry presenting the SAME token held by the SAME actor;
+    // every other caller - including the lock holder's second
+    // session - is rejected until the lock goes stale.
+    if (this.approvalLockFresh(current)) {
+      if (
+        resumeToken &&
+        current.jira_approval_token === resumeToken &&
+        current.jira_approval_actor_id === actor
+      ) {
+        return {
+          actionPlanId,
+          jiraIssueKey: null,
+          token: resumeToken,
+          alreadyLinked: false,
+        };
+      }
       throw actionPlanApprovalInProgress({
         actionPlanId,
-        actorId: current.jira_approval_actor_id,
+        actorId: current.jira_approval_actor_id ?? undefined,
       });
     }
 
@@ -221,6 +238,7 @@ export class ActionPlanService {
       actionPlanId,
       actorId: actor,
       token,
+      resumeToken,
     });
     if (!locked) {
       const again = await this.plans.findById(clubId, actionPlanId);
@@ -301,15 +319,20 @@ export class ActionPlanService {
       });
     }
 
-    // When an approval reservation is held, only its token holder
-    // may persist the Jira key - this is what stops two approvers
-    // from each creating an issue and both linking successfully.
+    // A FIRST-TIME Jira link always requires the reservation
+    // token: without it any caller could persist a key for an
+    // issue they never created through the approval flow. Once a
+    // key exists, re-submitting the same key stays idempotent.
     if (
       input.jiraIssueKey !== undefined &&
       !current.jira_issue_key &&
-      current.jira_approval_token &&
-      input.jiraApprovalToken !== current.jira_approval_token
+      (current.status === "done" || current.status === "cancelled" ||
+        !current.jira_approval_token ||
+        input.jiraApprovalToken !== current.jira_approval_token)
     ) {
+      if (current.status === "done" || current.status === "cancelled") {
+        throw actionPlanInvalidStatus(current.status, "jira-link");
+      }
       throw actionPlanApprovalTokenMismatch({ actionPlanId });
     }
 

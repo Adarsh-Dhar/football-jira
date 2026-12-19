@@ -18,7 +18,7 @@ router.patch("/:id", requirePermission(Permission.ActionPlansManage), validatePa
 // Jira approval reservation: begin must run before the client
 // creates the Jira issue so concurrent approvers cannot both
 // create one; release frees the slot when creation fails.
-router.post("/:id/jira-approval", requirePermission(Permission.ActionPlansManage), validateParams(idParamsSchema), auditMutation({ action: "action-plans.jira-approval.begin", resourceType: "action-plans" }), controller.beginJiraApproval);
+router.post("/:id/jira-approval", requirePermission(Permission.ActionPlansManage), validateParams(idParamsSchema), validateBody(z.object({ token: z.uuid().optional() }).optional()), auditMutation({ action: "action-plans.jira-approval.begin", resourceType: "action-plans" }), controller.beginJiraApproval);
 router.post("/:id/jira-approval/release", requirePermission(Permission.ActionPlansManage), validateParams(idParamsSchema), validateBody(z.object({ token: z.uuid() })), auditMutation({ action: "action-plans.jira-approval.release", resourceType: "action-plans" }), controller.releaseJiraApproval);
 
 export default router;

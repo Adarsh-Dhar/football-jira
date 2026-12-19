@@ -41,3 +41,22 @@ export function moduleLabel(moduleKey) {
   if (!moduleKey) return "";
   return MODULE_KEY_LABELS[moduleKey] ?? humanize(moduleKey);
 }
+
+// Matchweek departmental sign-off keys (backend
+// MATCHWEEK_SIGNOFF_DEPARTMENTS). These are readiness
+// attestations - a different concern from the impact engine's
+// follow-up department owners above, but both resolve to
+// display names here so the UI speaks one department language.
+const SIGNOFF_DEPARTMENT_LABELS = {
+  medical: "Medical",
+  tactical: "Tactical",
+  travel: "Travel",
+  security: "Security",
+  operations: "Operations",
+};
+
+/** Label for a matchweek sign-off department key. */
+export function signoffDepartmentLabel(department) {
+  if (!department) return "";
+  return SIGNOFF_DEPARTMENT_LABELS[department] ?? humanize(department);
+}

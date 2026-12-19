@@ -164,6 +164,15 @@ export class FakeSqlClient implements SqlClient {
   // ---------------------------------------------------------- update --
 
   private update(sql: string, p: unknown[]) {
+    // Jira approval reservation: the WHERE clause is the
+    // concurrency guard, so it must be evaluated here - the
+    // generic path would apply the SET unconditionally.
+    if (
+      sql.includes("jira_approval_token = $3") &&
+      sql.includes("jira_issue_key IS NULL")
+    ) {
+      return this.acquireApprovalLock(sql, p);
+    }
     const m = sql.match(
       /^UPDATE (\w+) SET (.+?) WHERE club_id = \$(\d+) AND id = \$(\d+)/,
     );
@@ -197,6 +206,50 @@ export class FakeSqlClient implements SqlClient {
     if (!setPart.includes("updated_at")) {
       row.updated_at = now();
     }
+    return this.ok(sql.includes("RETURNING") ? [row] : []);
+  }
+
+  /**
+   * Mirrors ActionPlanRepository.acquireApprovalLock: params are
+   * (clubId, actionPlanId, token, actorId, now, resumeToken?).
+   * The row is only updated when it has no Jira key and either
+   * no fresh lock, a stale lock, or a matching resume token.
+   */
+  private acquireApprovalLock(sql: string, p: unknown[]) {
+    const [clubId, id, token, actorId, startedAt, resumeToken] = p as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string | null,
+    ];
+    const table = "impact_action_plans" as TableName;
+    const row = this.tables[table].find(
+      (r) => r.club_id === clubId && r.id === id,
+    );
+    const staleBefore = Date.now() - 10 * 60 * 1000;
+    const lockStarted = row?.jira_approval_started_at
+      ? new Date(String(row.jira_approval_started_at)).getTime()
+      : NaN;
+    const lockFresh = !Number.isNaN(lockStarted) && lockStarted >= staleBefore;
+    const resumable =
+      typeof resumeToken === "string" &&
+      resumeToken.length > 0 &&
+      row?.jira_approval_token === resumeToken;
+
+    if (
+      !row ||
+      row.jira_issue_key != null ||
+      (lockFresh && !resumable)
+    ) {
+      return this.ok([], 0);
+    }
+
+    row.jira_approval_token = token;
+    row.jira_approval_actor_id = actorId;
+    row.jira_approval_started_at = startedAt;
+    row.updated_at = startedAt;
     return this.ok(sql.includes("RETURNING") ? [row] : []);
   }
 

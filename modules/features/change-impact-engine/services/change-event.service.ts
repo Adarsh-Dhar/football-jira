@@ -68,12 +68,10 @@ export interface IngestExternalInput
 
 export class ChangeEventService {
   private readonly events: ChangeEventRepository;
-  private readonly engine: ImpactEngineService;
   private readonly outbox: EventOutboxWriter;
 
   constructor(private readonly db: SqlClient) {
     this.events = new ChangeEventRepository(db);
-    this.engine = new ImpactEngineService(db);
     this.outbox = new EventOutboxWriter(db);
   }
 
@@ -142,11 +140,59 @@ export class ChangeEventService {
       return row;
     });
 
-    // Rule evaluation + workflow triggers run after commit so a
-    // failing rule cannot roll back the detection itself.
-    await this.engine.evaluateRules(clubId, created, actorId);
+    // Rule evaluation + workflow triggers run after the event
+    // commits, inside their own transaction together with the
+    // status advance to "analysed". A failing evaluation rolls
+    // back every artefact it created, so the event stays
+    // "detected" and a later ingest retry can evaluate it again
+    // without producing duplicates.
+    await this.evaluateAndAnalyse(clubId, created, actorId);
 
-    return toChangeEvent(created);
+    // Return the post-evaluation row: callers (and the outbox
+    // consumer's dedupe path) must see the "analysed" status, not
+    // the stale "detected" snapshot taken before evaluation.
+    const refreshed = await this.events.findById(clubId, created.id);
+    return toChangeEvent(refreshed ?? created);
+  }
+
+  /**
+   * Runs the impact engine for a persisted event and marks it
+   * "analysed" - atomically. Any failure leaves the event in
+   * "detected" with no partial assessments, action plans or
+   * workflow runs, so ingestion can safely retry.
+   */
+  private async evaluateAndAnalyse(
+    clubId: string,
+    row: ChangeEventRow,
+    actorId?: string,
+  ): Promise<void> {
+    await withTransaction(this.db, async (tx) => {
+      const engine = new ImpactEngineService(tx);
+      await engine.evaluateRules(clubId, row, actorId);
+
+      const events = new ChangeEventRepository(tx);
+      const updated = await events.update(clubId, row.id, {
+        status: "analysed",
+      });
+      if (updated) {
+        await new EventOutboxWriter(tx).append(
+          createChangeEvent(
+            "analysed",
+            {
+              changeEventId: updated.id,
+              status: updated.status,
+            },
+            {
+              clubId,
+              aggregateType: "change_event",
+              aggregateId: updated.id,
+              correlationId: randomUUID(),
+              actorId,
+            },
+          ),
+        );
+      }
+    });
   }
 
   /**
@@ -167,6 +213,22 @@ export class ChangeEventService {
     });
 
     if (existing) {
+      // A previously ingested event whose rule evaluation failed
+      // is still "detected": retry the evaluation now instead of
+      // returning it unevaluated forever. The engine's artefacts
+      // commit atomically with the status advance, so a repeated
+      // delivery cannot duplicate them.
+      if (existing.status === "detected") {
+        await this.evaluateAndAnalyse(clubId, existing);
+        const refreshed = await this.events.findById(
+          clubId,
+          existing.id,
+        );
+        return {
+          event: toChangeEvent(refreshed ?? existing),
+          deduplicated: true,
+        };
+      }
       return { event: toChangeEvent(existing), deduplicated: true };
     }
 
