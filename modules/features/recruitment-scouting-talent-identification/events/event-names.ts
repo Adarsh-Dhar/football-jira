@@ -52,6 +52,8 @@ export const RECRUIT_EVENT_NAMES = {
     updated: "recruit.shortlists.updated",
     open: "recruit.shortlists.open",
     closed: "recruit.shortlists.closed",
+    targetAdded: "recruit.shortlists.target_added",
+    targetRemoved: "recruit.shortlists.target_removed",
   },
   targets: {
     created: "recruit.targets.created",

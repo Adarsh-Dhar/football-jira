@@ -55,6 +55,18 @@ describe("ShortlistsService", () => {
     assert.equal(result.meta.total, 1);
   });
 
+  it("filters shortlists by position", async () => {
+    const db = new FakeSqlClient();
+    seedShortlists(db, { id: "s-rw", position: "RW" });
+    seedShortlists(db, { id: "s-cb", position: "CB" });
+    const service = new ShortlistsService(db);
+
+    const result = await service.list(CLUB, { position: "rw" });
+
+    assert.equal(result.data.length, 1);
+    assert.equal(result.data[0]!.id, "s-rw");
+  });
+
   it("returns not-found for unknown ids", async () => {
     const db = new FakeSqlClient();
     const service = new ShortlistsService(db);

@@ -16,3 +16,20 @@ export function shortlistsInvalidTransition(
     details,
   });
 }
+
+export function shortlistsClosed(shortlistsId: string) {
+  return recruitError({
+    code: RECRUIT_ERROR_CODES.SHORTLISTS_CLOSED,
+    details: { shortlistsId },
+  });
+}
+
+export function shortlistTargetNotFound(
+  shortlistsId: string,
+  targetId: string,
+) {
+  return recruitError({
+    code: RECRUIT_ERROR_CODES.SHORTLISTS_TARGET_NOT_FOUND,
+    details: { shortlistsId, targetId },
+  });
+}

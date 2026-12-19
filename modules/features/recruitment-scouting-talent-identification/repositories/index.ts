@@ -82,6 +82,14 @@ export {
   ShortlistsRepository,
   toShortlists,
 } from "./shortlists.repository.ts";
+export {
+  ShortlistTargetsRepository,
+  toShortlistTarget,
+} from "./shortlist-targets.repository.ts";
+export type {
+  ShortlistTargetRow,
+  ShortlistTarget,
+} from "./shortlist-targets.repository.ts";
 export type {
   ShortlistsRow,
   Shortlists,

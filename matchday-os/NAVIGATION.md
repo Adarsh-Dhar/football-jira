@@ -15,7 +15,7 @@ Dashboard · Players · Assignments · Reports · Shortlists · Configuration
 | Players | `recruitment` | `RecruitmentPage` -> pipeline + profile | targets (+ trials, due-diligence, approvals) |
 | Assignments | `assignments` | `AssignmentsWorkspace` | scouting-assignments (My/All tabs, start/complete, notes) |
 | Reports | `reports` | `ReportsWorkspace` | scouting-reports (structured evaluations, draft submit) |
-| Shortlists | `shortlists` | `DepartmentPage` | shortlists (create form included) |
+| Shortlists | `shortlists` | `ShortlistsWorkspace` | shortlists, shortlist members, scouting-reports (comparison) |
 | Configuration | n/a (`ADMIN_AREA`) | club & Jira setup panel | n/a, admin only |
 
 Every role lands on **Dashboard** (`defaultLanding`). Visibility uses the
@@ -24,7 +24,7 @@ map temporarily to admin + staff until the Head Scout / Scout roles in
 Phase 11. The backend remains authoritative for every request.
 
 Pages receive `onNavigate` from `AreaShell`, which the Dashboard uses for
-its "Open" links. Shortlist membership is Phase 7; Assignments and
+its "Open" links. Shortlist membership and comparison are Phase 7 (below); Assignments and
 Reports now render their dedicated workspaces (see Phase 5-6 below).
 
 ## Phase 5-6: assignments and structured reports
@@ -125,3 +125,36 @@ Intentionally NOT removed: every backend module, migration, permission
 and the fixture database (reused for scouting observations);
 `modules/forge/rovo-routes.ts` (replaced in Phase 10); the Jira event
 trigger and `jira-actions*.js` helpers (repurposed in Phase 8).
+
+## Phase 7: shortlist membership and player comparison
+
+**Backend** (`recruitment-scouting-talent-identification`):
+
+- Migration `018` adds `recruit_shortlist_targets` (the junction between a
+  shortlist and a player) with a unique `(shortlist_id, target_id)` and
+  composite `(club_id, id)` foreign keys, so a membership can never join
+  records of two clubs. It also adds the `(club_id, id)` unique keys on
+  `recruit_shortlists` and `recruit_targets` those foreign keys need.
+  Deleting a shortlist or a player removes its memberships.
+- `GET /shortlists?position=` filters shortlists by position (case-insensitive,
+  exact).
+- `GET /shortlists/:id/targets[?position=]` lists members with player details.
+- `POST /shortlists/:id/targets` `{ targetId, note? }` adds a player (201), or
+  returns the existing membership (200) if already on the list. Open
+  shortlists only (409 once closed). Needs `recruit.shortlists.manage` and
+  `recruit.restricted.targets.read`.
+- `DELETE /shortlists/:id/targets/:targetId` removes a player (open only).
+- `GET /shortlists/:id/compare[?targetIds=a,b,c]` compares 2 to 6 members
+  (default: all members). Every figure is derived from SUBMITTED scouting
+  reports: per-attribute average/min/max/spread, recommendation tallies,
+  a `conflict` flag (recommend vs do-not-recommend, or a 3+ point spread)
+  and each scout's report. Drafts never appear. Reviewers (report manage
+  permission) see every scout's reports; anyone else sees only their own and
+  `allScoutsIncluded` is `false`. Needs shortlists read + targets read +
+  scouting-reports read.
+- Events `recruit.shortlists.target_added` / `target_removed` go to the outbox.
+- Adding a player to a shortlist does not change their recruitment stage.
+
+**Frontend**: `ShortlistsWorkspace` (position/status filters, create, open a
+shortlist, add/remove players, tick 2 to 6 players, compare) with pure helpers
+in `components/recruitment/shortlist-utils.js`.

@@ -104,6 +104,14 @@ export const ERROR_CATALOGUE: Record<
     status: 422,
     message: "Invalid shortlists status transition",
   },
+  [CODES.SHORTLISTS_CLOSED]: {
+    status: 409,
+    message: "The shortlist is closed and its members cannot change",
+  },
+  [CODES.SHORTLISTS_TARGET_NOT_FOUND]: {
+    status: 404,
+    message: "The player is not on this shortlist",
+  },
 
   [CODES.TARGETS_NOT_FOUND]: {
     status: 404,

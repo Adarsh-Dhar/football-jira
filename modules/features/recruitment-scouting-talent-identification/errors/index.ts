@@ -61,6 +61,8 @@ export {
 export {
   shortlistsNotFound,
   shortlistsInvalidTransition,
+  shortlistsClosed,
+  shortlistTargetNotFound,
 } from "./shortlists.errors.ts";
 export {
   targetsNotFound,

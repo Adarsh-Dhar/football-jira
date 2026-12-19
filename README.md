@@ -13,6 +13,8 @@ scouting reports, shortlists and comparisons, tracked as Jira work.
 ## What works today
 
 - **Players**: the existing recruitment pipeline and candidate profiles.
+- **Shortlists**: players on shortlists, filtered by position, with a
+  multi-player comparison built from submitted scouting reports.
 - **Configuration** (admin only): club & Jira setup.
 
 ## Repository layout

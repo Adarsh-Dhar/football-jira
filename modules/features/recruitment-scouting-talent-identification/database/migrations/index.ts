@@ -16,5 +16,6 @@ import { migration as m14 } from "./014_link_recruit_targets_to_squad_players.ts
 import { migration as m15 } from "./015_extend_recruit_targets_profile.ts";
 import { migration as m16 } from "./016_scout_accounts_and_evaluations.ts";
 import { migration as m17 } from "./017_report_recommendation_enum.ts";
+import { migration as m18 } from "./018_create_recruit_shortlist_targets.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m13, m14, m15, m16, m17];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m13, m14, m15, m16, m17, m18];

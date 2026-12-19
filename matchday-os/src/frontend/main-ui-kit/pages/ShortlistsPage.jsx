@@ -1,19 +1,12 @@
 import React from "react";
 
-import DepartmentPage from "../components/domain/DepartmentPage";
+import ShortlistsWorkspace from "../components/recruitment/ShortlistsWorkspace";
 
 /**
- * SCOUT DESK Shortlists destination. Renders the existing recruitment
- * resource section(s) declared for page id "shortlists" in
- * workflows/workflow-catalog.js; no separate data system.
+ * SCOUT DESK Shortlists destination (Phase 7): shortlists with real
+ * player membership and report-based comparison, on the existing
+ * recruitment shortlists/targets/scouting-reports APIs.
  */
-export default function ShortlistsPage(props) {
-  return (
-    <DepartmentPage
-      pageId="shortlists"
-      title="Shortlists"
-      description="Recruitment targets and comparisons."
-      {...props}
-    />
-  );
+export default function ShortlistsPage() {
+  return <ShortlistsWorkspace />;
 }
