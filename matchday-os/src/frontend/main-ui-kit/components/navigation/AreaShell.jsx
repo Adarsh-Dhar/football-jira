@@ -3,8 +3,6 @@ import { Box, Button, Inline, SectionMessage, Stack, Text, xcss } from "@forge/r
 
 import { PAGE_COMPONENTS } from "../../pages/page-registry";
 import SectionRecords from "./SectionRecords";
-import MyActions from "./MyActions";
-import FixtureCentre from "./FixtureCentre";
 import Player360 from "../player/Player360";
 import {
   AREAS,
@@ -35,13 +33,10 @@ const panelStyles = xcss({
 });
 
 /**
- * AreaShell is the single navigation layer for MATCHDAY CONTROL:
- * the operational destinations in the top bar (Matches, Action
- * Queue) plus the role-restricted Configuration destination. Each
- * destination has exactly one section, so there is no sidebar -
- * the top bar IS the navigation. Sections render the EXISTING
- * page components and record hubs, so no workflow is
- * reimplemented here.
+ * AreaShell is the single navigation layer for SCOUT DESK:
+ * the scouting destinations in the top bar plus the role-restricted
+ * Configuration destination. Sections render the EXISTING page
+ * components and record hubs, so no workflow is reimplemented here.
  *
  * Props:
  *  - nav / onNavigate(areaId, sectionId, viewId?, ctx?) - owned by the shell
@@ -63,7 +58,7 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roles.join("|")]);
 
-  // A navigation request may name a view (e.g. Fixture Centre).
+  // A navigation request may name a view within a section.
   useEffect(() => {
     if (nav.viewId) setViews((current) => ({ ...current, [nav.sectionId]: nav.viewId }));
   }, [nav.areaId, nav.sectionId, nav.viewId]);
@@ -81,9 +76,9 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
     switch (target.kind) {
       case "page": {
         const Page = PAGE_COMPONENTS[target.pageId];
-        // Context keys let actions deep-link into a record:
-        // playerId opens Player 360, fixtureId opens the Fixture
-        // Centre, targetId opens a candidate profile.
+        // Context keys let links deep-link into a record:
+        // playerId opens Player 360, targetId opens a candidate
+        // profile, fixtureId is passed through for observations.
         return Page ? <Page {...common} playerId={nav.ctx?.playerId} fixtureId={nav.ctx?.fixtureId} targetId={nav.ctx?.targetId} /> : <SectionMessage appearance="warning">Unknown page “{target.pageId}”.</SectionMessage>;
       }
       case "records":
@@ -92,12 +87,8 @@ export default function AreaShell({ nav, onNavigate, roles = [], dashboard = {},
         const render = renderers[target.panel];
         return render ? render() : null;
       }
-      case "actions":
-        return <MyActions roles={roles} onNavigate={(a, s, v) => open(a, s, v)} />;
       case "player360":
         return <Player360 initialPlayerId={nav.ctx?.playerId} roles={roles} />;
-      case "fixture-centre":
-        return <FixtureCentre initialFixtureId={nav.ctx?.fixtureId} roles={roles} clubEpochRef={clubEpochRef} onNavigate={(a, s, v, c) => open(a, s, v, c)} />;
       default:
         return null;
     }

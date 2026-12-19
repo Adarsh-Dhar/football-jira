@@ -47,23 +47,23 @@ function Panel() {
   }, [issueKey]);
 
   if (!context) return <Spinner />;
-  if (!issueKey) return <Text>Open a Jira issue to see its MATCHDAY context.</Text>;
+  if (!issueKey) return <Text>Open a Jira issue to see its SCOUT context.</Text>;
 
   const state = panelState(error);
   if (state === "unlinked") {
-    return <Text>This issue is not linked to a MATCHDAY CONTROL action.</Text>;
+    return <Text>This issue is not linked to a SCOUT DESK assignment.</Text>;
   }
   if (state === "denied") {
     return (
       <SectionMessage appearance="warning">
-        <Text>You do not have access to MATCHDAY CONTROL data for this club.</Text>
+        <Text>You do not have access to SCOUT DESK data for this club.</Text>
       </SectionMessage>
     );
   }
   if (state === "error") {
     return (
       <SectionMessage appearance="error">
-        <Text>MATCHDAY context could not be loaded.</Text>
+        <Text>SCOUT context could not be loaded.</Text>
       </SectionMessage>
     );
   }
@@ -75,7 +75,7 @@ function Panel() {
       <Text weight="semibold">{data.changeTitle}</Text>
       {data.jiraNeedsReview ? (
         <SectionMessage appearance="warning">
-          <Text>A linked Jira issue was deleted. Review this action in MATCHDAY CONTROL.</Text>
+          <Text>A linked Jira issue was deleted. Review this assignment in SCOUT DESK.</Text>
         </SectionMessage>
       ) : null}
       {kickoff.map((l) => (

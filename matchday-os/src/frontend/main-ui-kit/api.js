@@ -1,7 +1,7 @@
 import { invokeRemote } from "@forge/bridge";
 
 // The active club is resolved from the authenticated Forge user's
-// MATCHDAY CONTROL memberships during /forge/bootstrap. The frontend never
+// SCOUT DESK memberships during /forge/bootstrap. The frontend never
 // decides which clubs a user is allowed to access.
 let activeClubId = null;
 // The authenticated Atlassian account id, set during /forge/bootstrap.

@@ -1,12 +1,11 @@
 permissions:
   scopes:
-    # Lets My Actions fetch the signed-in user's own Jira work items
-    # via requestJira (asUser), and lets the Changes tab create Jira
-    # issues when a manager approves a fixture-change action plan.
+    # Jira work item read/write: SCOUT DESK creates and reads the Jira
+    # tasks linked to scouting assignments (wired up in Phase 8).
     - read:jira-work
     - write:jira-work
-    # Lets the Jira staff-mapping settings resolve invite emails to
-    # Atlassian account IDs via the Jira user-search endpoint.
+    # Resolves scout emails to Atlassian account IDs via the Jira
+    # user-search endpoint (per-scout mapping, Phase 8).
     - read:jira-user
     # The Jira event endpoint runs with appSystemToken enabled, so the
     # backend can re-read canonical issue state with the system token.
@@ -18,14 +17,14 @@ modules:
       resolver:
         endpoint: matchday-api-endpoint
       render: native
-      title: MATCHDAY CONTROL
+      title: SCOUT DESK
   jira:issuePanel:
     - key: matchday-context-panel
       resource: issue-panel/entry
       resolver:
         endpoint: matchday-api-endpoint
       render: native
-      title: MATCHDAY Context
+      title: SCOUT Context
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   trigger:
     - key: matchday-jira-issue-sync
@@ -46,163 +45,9 @@ modules:
       auth:
         appSystemToken:
           enabled: true
-    - key: md-rovo-list-fixtures
-      remote: matchday-api
-      route: { path: /forge/rovo/list-fixtures }
-    - key: md-rovo-fixture-ready
-      remote: matchday-api
-      route: { path: /forge/rovo/fixture-readiness }
-    - key: md-rovo-change-history
-      remote: matchday-api
-      route: { path: /forge/rovo/fixture-change-history }
-    - key: md-rovo-preview-impact
-      remote: matchday-api
-      route: { path: /forge/rovo/preview-change-impact }
-    - key: md-rovo-ops-actions
-      remote: matchday-api
-      route: { path: /forge/rovo/list-operational-actions }
-    - key: md-rovo-dept-readiness
-      remote: matchday-api
-      route: { path: /forge/rovo/department-readiness }
-  # One implementation, two surfaces: the Rovo agent below and the
-  # rovo:mcp module both reference these action keys. Every action is
-  # read-only or preview-only; nothing approves or confirms anything.
-  action:
-    - key: list-fixtures
-      name: List fixtures
-      endpoint: md-rovo-list-fixtures
-      actionVerb: GET
-      description: List the club's upcoming scheduled or postponed fixtures.
-      inputs:
-        limit:
-          title: Limit
-          type: integer
-          required: false
-          description: Maximum fixtures to return (1-25).
-    - key: get-fixture-readiness
-      name: Get fixture readiness
-      endpoint: md-rovo-fixture-ready
-      actionVerb: GET
-      description: >
-        Full operational readiness for a fixture: matchweek tasks,
-        departmental sign-offs and change-driven actions, with an
-        overall readiness label and blockers.
-      inputs:
-        fixtureId: &fixtureId
-          title: Fixture ID
-          type: string
-          required: true
-          description: MATCHDAY CONTROL fixture ID (UUID).
-    - key: get-fixture-change-history
-      name: Get fixture change history
-      endpoint: md-rovo-change-history
-      actionVerb: GET
-      description: Previous and revised details for changes to a fixture.
-      inputs:
-        fixtureId: *fixtureId
-    - key: preview-change-impact
-      name: Preview change impact
-      endpoint: md-rovo-preview-impact
-      actionVerb: GET
-      description: >
-        Preview which impact rules would fire for a proposed fixture
-        change. Nothing is saved; staff must confirm in MATCHDAY CONTROL.
-      inputs:
-        fixtureId: *fixtureId
-        changeType:
-          title: Change type
-          type: string
-          required: true
-          description: Kind of change, e.g. kickoff_changed or postponed.
-    - key: list-operational-actions
-      name: List operational actions
-      endpoint: md-rovo-ops-actions
-      actionVerb: GET
-      description: Open, in-progress or waiting actions, optionally for one fixture.
-      inputs:
-        fixtureId:
-          title: Fixture ID
-          type: string
-          required: false
-          description: Limit to one fixture (UUID).
-        overdueOnly:
-          title: Overdue only
-          type: boolean
-          required: false
-          description: Only actions past their deadline.
-    - key: get-department-readiness
-      name: Get department readiness
-      endpoint: md-rovo-dept-readiness
-      actionVerb: GET
-      description: >
-        Per-department readiness for a fixture: change-driven action
-        totals plus matchweek departmental sign-off status.
-      inputs:
-        fixtureId: *fixtureId
-  # Playbooks the agent loads on demand (SKILL.md in each directory).
-  # Preview feature. Tools must be actions declared above.
-  rovo:skill:
-    - key: assess-fixture-change
-      source:
-        dir: src/rovo/skills/assess-fixture-change
-      dependencies:
-        tools:
-          - list-fixtures
-          - get-fixture-change-history
-          - preview-change-impact
-          - get-fixture-readiness
-    - key: review-match-readiness
-      source:
-        dir: src/rovo/skills/review-match-readiness
-      dependencies:
-        tools:
-          - list-fixtures
-          - get-fixture-readiness
-          - get-department-readiness
-          - list-operational-actions
-          - get-fixture-change-history
-  rovo:agent:
-    - key: matchday-operations-agent
-      name: Matchday Operations
-      description: Football fixture operations and readiness.
-      prompt: |
-        You are the MATCHDAY OPERATIONS AGENT.
-
-        Answer questions about fixtures, fixture changes, operational
-        actions and readiness using ONLY data returned by your actions.
-        Clearly separate verified facts from recommendations.
-        Never invent fixture details or operational status.
-        Readiness data covers matchweek tasks, departmental sign-offs
-        and change-driven actions. Use the readiness label and blocker
-        reasons the actions return; only say a fixture is "ready" when
-        the readiness label is Ready.
-        You can only read and preview. Never approve fixture changes,
-        approve action plans or sign off departments; tell staff to do
-        that in MATCHDAY CONTROL.
-      conversationStarters:
-        - Is our next fixture ready?
-        - What is blocking matchday readiness?
-        - What happens if kickoff changes?
-      actions:
-        - list-fixtures
-        - get-fixture-readiness
-        - get-fixture-change-history
-        - preview-change-impact
-        - list-operational-actions
-        - get-department-readiness
-      skills:
-        - assess-fixture-change
-        - review-match-readiness
-  rovo:mcp:
-    - key: matchday-mcp
-      name: MATCHDAY MCP
-      tools:
-        - list-fixtures
-        - get-fixture-readiness
-        - get-fixture-change-history
-        - preview-change-impact
-        - list-operational-actions
-        - get-department-readiness
+  # Phase 10 adds the Scout Intelligence endpoints, actions, skills,
+  # agent and rovo:mcp module here. The Matchday Operations agent,
+  # its six fixture actions and both fixture skills are removed.
 resources:
   - key: issue-panel
     path: src/frontend/issue-panel
@@ -221,14 +66,6 @@ remotes:
     storage:
       inScopeEUD: true
 app:
-  # Mandatory for apps using rovo:mcp / rovo:skill from 5 Jan 2027.
-  rovo:
-    tag: mdc
-    description: Football fixture operations and readiness
-    keywords:
-      - fixture-readiness
-      - matchday-operations
-      - change-impact
   runtime:
     name: nodejs24.x
     memoryMB: 256

@@ -22,8 +22,6 @@ import {
 } from "./api";
 
 import AreaShell from "./components/navigation/AreaShell";
-import JiraStaffInvites from "./components/navigation/JiraStaffInvites";
-import JiraStaffMapSettings from "./components/navigation/JiraStaffMapSettings";
 
 const API = {
   bootstrap: "/forge/bootstrap",
@@ -39,22 +37,22 @@ const panelStyles = xcss({
 });
 
 function normaliseError(error) {
-  if (error?.status === 401) return "Your Forge session could not be verified. Refresh Jira and reopen MATCHDAY CONTROL.";
-  if (error?.status === 403) return "Your MATCHDAY CONTROL account does not have permission to access this information.";
+  if (error?.status === 401) return "Your Forge session could not be verified. Refresh Jira and reopen SCOUT DESK.";
+  if (error?.status === 403) return "Your SCOUT DESK account does not have permission to access this information.";
   if (error?.status === 404) return "This backend resource is not available at the requested endpoint.";
   if (error?.status >= 500) return "The backend encountered an error. Check the backend logs and try again.";
   return error?.message || "An unexpected error occurred.";
 }
 
 const App = () => {
-  // Navigation: six primary areas -> sections. `viewId`/`ctx` let search
+  // Navigation: primary areas -> sections. `viewId`/`ctx` let search
   // results and record links open a specific view or record.
-  const [nav, setNav] = useState({ areaId: "matches", sectionId: "fixtures", viewId: null, ctx: {} });
+  const [nav, setNav] = useState({ areaId: "players", sectionId: "pipeline", viewId: null, ctx: {} });
   function go(areaId, sectionId, viewId = null, ctx = {}) {
     setNav({ areaId, sectionId, viewId, ctx });
   }
   const [retryCount, setRetryCount] = useState(0);
-  const [status, setStatus] = useState("Connecting to MATCHDAY CONTROL…");
+  const [status, setStatus] = useState("Connecting to SCOUT DESK…");
   const [bootstrap, setBootstrap] = useState(null);
   const [activeClub, setActiveClub] = useState(null);
   const [bootError, setBootError] = useState("");
@@ -222,14 +220,14 @@ const App = () => {
 
         const memberships = context.clubs || [];
         if (!memberships.length) {
-          setStatus("Your Atlassian account is verified but has not been assigned to a MATCHDAY CONTROL club.");
+          setStatus("Your Atlassian account is verified but has not been assigned to a SCOUT DESK club.");
           return;
         }
 
         const club = memberships.find((item) => item.clubId === context.activeClubId) || memberships[0];
         setActiveClub(club);
         setActiveClubId(club.clubId);
-        setStatus("Connected to MATCHDAY CONTROL");
+        setStatus("Connected to SCOUT DESK");
       } catch (error) {
         if (!alive) return;
         setBootError(normaliseError(error));
@@ -254,7 +252,7 @@ const App = () => {
               <Heading as="h3">Backend connection</Heading>
               <Lozenge appearance={activeClub ? "success" : "removed"}>{activeClub ? "Connected" : "Not connected"}</Lozenge>
             </Inline>
-            <Inline spread="space-between"><Text color="color.text.subtle">Application</Text><Text weight="medium">MATCHDAY CONTROL</Text></Inline>
+            <Inline spread="space-between"><Text color="color.text.subtle">Application</Text><Text weight="medium">SCOUT DESK</Text></Inline>
             <Inline spread="space-between"><Text color="color.text.subtle">Forge account</Text><Text weight="medium">{bootstrap?.accountId || "—"}</Text></Inline>
             <Inline spread="space-between"><Text color="color.text.subtle">Jira Cloud ID</Text><Text weight="medium">{bootstrap?.cloudId || "—"}</Text></Inline>
             <Inline spread="space-between"><Text color="color.text.subtle">Installation</Text><Text weight="medium">{bootstrap?.installationId || "—"}</Text></Inline>
@@ -330,10 +328,6 @@ const App = () => {
             </Stack>
           </Box>
         ) : null}
-        <JiraStaffInvites />
-        {(activeClub?.roles || []).includes("admin") ? (
-          <JiraStaffMapSettings />
-        ) : null}
         <SectionMessage appearance="information">
           Access to every feature is checked by the backend. A workspace that returns 403 requires an authorised role or permission assignment; the frontend does not bypass those checks.
         </SectionMessage>
@@ -346,7 +340,7 @@ const App = () => {
       <Box padding="space.300">
         <Stack space="space.200" alignInline="center">
           <Spinner size="large" />
-          <Heading as="h2">MATCHDAY CONTROL</Heading>
+          <Heading as="h2">SCOUT DESK</Heading>
           <Text color="color.text.subtle">Verifying your Jira identity and connecting to club data…</Text>
         </Stack>
       </Box>
@@ -364,7 +358,7 @@ const App = () => {
     return (
       <Box padding="space.300">
         <Stack space="space.200">
-          <Heading as="h1">MATCHDAY CONTROL</Heading>
+          <Heading as="h1">SCOUT DESK</Heading>
           <SectionMessage appearance="information">
             Your Atlassian account is verified. Create a new club (you will become its administrator), or accept an invitation from an existing club's administrator to join it.
           </SectionMessage>
@@ -469,7 +463,7 @@ const App = () => {
     return (
       <Box padding="space.300">
         <Stack space="space.200">
-          <Heading as="h1">MATCHDAY CONTROL</Heading>
+          <Heading as="h1">SCOUT DESK</Heading>
           <SectionMessage appearance="error">{bootError}</SectionMessage>
           <Button appearance="primary" onClick={() => { setBootError(""); setStatus("Reconnecting…"); setRetryCount((count) => count + 1); }}>Retry connection</Button>
         </Stack>
@@ -482,8 +476,8 @@ const App = () => {
       <Stack space="space.250">
         <Inline spread="space-between" alignBlock="center">
           <Stack space="space.025">
-            <Heading as="h1">MATCHDAY CONTROL</Heading>
-            <Text color="color.text.subtle" size="small">PROFESSIONAL FOOTBALL CLUB OPERATIONS</Text>
+            <Heading as="h1">SCOUT DESK</Heading>
+            <Text color="color.text.subtle" size="small">FOOTBALL SCOUTING &amp; RECRUITMENT</Text>
           </Stack>
           <Stack space="space.050" alignInline="end">
             <Lozenge appearance={activeClub ? "success" : "removed"}>{activeClub ? "Connected" : "Disconnected"}</Lozenge>
@@ -538,7 +532,7 @@ const App = () => {
 
         <Inline spread="space-between" alignBlock="center">
           <Text color="color.text.subtle" size="small">{status}</Text>
-          <Text color="color.text.subtle" size="small">MATCHDAY CONTROL · Connected to your club backend</Text>
+          <Text color="color.text.subtle" size="small">SCOUT DESK · Connected to your club backend</Text>
         </Inline>
       </Stack>
     </Box>

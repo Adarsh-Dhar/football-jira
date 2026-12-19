@@ -1526,7 +1526,7 @@ export const FORM_DEFINITIONS = {
     },
   },
   "scouting-target-create": {
-    title: "New scouting target",
+    title: "Add player",
     endpoint: { module: "recruitment-scouting-talent-identification", resource: "targets" },
     fields: [
       text("title", "Player name", { required: true }),

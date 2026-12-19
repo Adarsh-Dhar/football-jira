@@ -15,14 +15,14 @@ const panelStyles = xcss({
 });
 
 const TABS = [
-  { id: "pipeline", label: "Recruitment pipeline" },
+  { id: "pipeline", label: "Players" },
   { id: "records", label: "All records" },
 ];
 
 /**
- * Recruitment & Scouting: the primary screen is the pipeline and
- * candidate workflow; the generic records view remains as a
- * secondary tab.
+ * SCOUT DESK Players page: the primary screen is the player
+ * pipeline and profile workflow; the generic records view remains
+ * as an admin-only secondary tab.
  */
 export default function RecruitmentPage(props) {
   const tabs = TABS.filter((t) => t.id !== "records" || canSeeRecordsTab(props.roles));
@@ -32,10 +32,10 @@ export default function RecruitmentPage(props) {
     <Stack space="space.300">
       <Box xcss={panelStyles}>
         <Stack space="space.050">
-          <Heading as="h2">Recruitment &amp; Scouting</Heading>
+          <Heading as="h2">Players</Heading>
           <Text color="color.text.subtle">
-            Talent pipeline, scouting reports, trials, due diligence,
-            medicals and sign-off approvals.
+            Player database and recruitment pipeline: profiles, scouting
+            reports and recruitment decisions.
           </Text>
         </Stack>
       </Box>
@@ -55,12 +55,12 @@ export default function RecruitmentPage(props) {
       ) : null}
 
       {tab === "pipeline" ? (
-        <RecruitmentWorkspace initialTargetId={props.targetId} />
+        <RecruitmentWorkspace initialTargetId={props.targetId} roles={props.roles} />
       ) : (
         <DepartmentPage
           pageId="recruitment"
-          title="Recruitment & Scouting"
-          description="Scouting assignments, reports, shortlists and trial pipeline."
+          title="Scouting records"
+          description="Scouting assignments, reports, shortlists and trial records."
           {...props}
         />
       )}

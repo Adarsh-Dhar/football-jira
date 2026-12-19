@@ -1,30 +1,19 @@
-# MATCHDAY CONTROL
+# SCOUT DESK
 
-An Atlassian Forge app for professional football club matchweek
-operations. When a fixture changes — a kickoff time moves, a match is
-postponed — MATCHDAY CONTROL detects the change, assesses its impact
-across the club's departments, and turns approved follow-up work into
-real Jira issues that stay linked to the fixture.
+An Atlassian Forge app for football scouting and recruitment: a player
+database and recruitment pipeline, scout assignments, structured
+scouting reports, shortlists and comparisons, tracked as Jira work.
 
-## What it does
+> **Conversion in progress.** This codebase started as MATCHDAY CONTROL
+> (matchweek operations). Phase 1 removed the matchday surface from the
+> active product; the scouting features are being activated and extended
+> on the existing `recruitment-scouting-talent-identification` module.
+> See `matchday-os/NAVIGATION.md` for the current surface.
 
-- **Matches → Fixtures**: one integrated workspace per fixture —
-  overview, matchweek runbook (squad readiness, department sign-offs,
-  preparation tasks, approvals), and a **Changes** tab showing exactly
-  what changed (previous vs new kickoff), which departments are
-  affected, and the action plans generated for each change.
-- **Action Queue**: every open matchday task — matchweek tasks,
-  matchday checklist items and fixture-change action plans — in one
-  place. Approving an action plan creates (or reuses) a Jira issue in
-  the project and issue type you choose, and the issue key is stored
-  on the plan so the link survives reloads.
+## What works today
+
+- **Players**: the existing recruitment pipeline and candidate profiles.
 - **Configuration** (admin only): club & Jira setup.
-
-Fixture changes flow through a transactional outbox: the
-fixture-matchweek-manager writes `fixt.fixture.*` events, the
-change-impact-engine consumes them, evaluates seeded impact rules, and
-produces an assessment + affected departments + action plans with
-department ownership and kickoff-relative deadlines.
 
 ## Repository layout
 
@@ -45,8 +34,7 @@ npm run dev            # or: npm run build && npm start
 
 The backend must be reachable over public HTTPS — the Forge manifest's
 `remotes[].baseUrl` points at it, and `FORGE_APP_ID` must match the app
-id in `matchday-os/manifest.yml`. The in-process job scheduler (which
-runs the fixture outbox worker) requires a persistent runtime — do not
+id in `matchday-os/manifest.yml`. The in-process job scheduler requires a persistent runtime — do not
 deploy to a scale-to-zero host.
 
 Useful commands:
@@ -73,11 +61,7 @@ npx forge install --non-interactive --upgrade --site <site> --product jira --env
 
 ## Roles
 
-| Role  | Changes tab | Approve / reject actions | Jira issue creation |
-| ----- | ----------- | ------------------------ | ------------------- |
-| Admin | yes         | yes                      | yes                 |
-| Staff | yes         | yes                      | yes                 |
-| Coach | yes (read)  | no — view only           | no                  |
-
-The backend permission checks are the security boundary; the frontend
-only hides controls a role cannot use.
+Role-specific scouting permissions (Head Scout, Scout, Recruitment
+Director) arrive in Phase 11. Until then admin and staff reach the
+Players workspace. The backend permission checks are the security
+boundary; the frontend only hides controls a role cannot use.

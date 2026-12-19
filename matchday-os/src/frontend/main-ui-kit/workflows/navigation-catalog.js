@@ -1,16 +1,20 @@
-// Navigation source of truth for MATCHDAY CONTROL.
+// Navigation source of truth for SCOUT DESK.
 //
-// The product surface is deliberately narrow: Matches and Action
-// Queue for every operational role, plus one admin-only
-// Configuration destination. Specialist club-management pages are
-// hidden from navigation (their modules and permissions are
-// untouched) rather than deleted.
+// PHASE 1 (interim): the matchday destinations (Matches, Action
+// Queue) are gone. The product surface is the Players workspace
+// (the existing Recruitment & Scouting pipeline) plus one
+// admin-only Configuration destination. Phase 3 replaces this list
+// with the six SCOUT DESK destinations: Dashboard, Players,
+// Assignments, Reports, Shortlists, Configuration.
+//
+// Backend modules, permissions and the non-scouting pages are
+// untouched - they are hidden from navigation, not deleted.
 //
 // A section renders one of:
 //   - kind "page":    an existing dedicated page component (pageId)
 //   - kind "records": curated record lists picked from PAGES (picks)
-//   - kind "panel":   a renderer supplied by the shell (dashboard, ...)
-//   - kind "actions" / "player360" / "fixture-centre": record hubs
+//   - kind "panel":   a renderer supplied by the shell (settings, ...)
+//   - kind "player360": the Player 360 record hub
 //   - `views`:        a small switcher between several of the above
 //
 // Nothing here changes permissions: `access` names the existing page id
@@ -23,26 +27,15 @@ import { WORKSPACE_MODULES } from "../feature-catalog";
 
 export const AREAS = [
   {
-    id: "matches",
-    title: "Matches",
+    id: "players",
+    title: "Players",
     sections: [
       {
-        id: "fixtures",
-        title: "Fixtures",
-        access: "matchweek",
-        kind: "fixture-centre",
-      },
-    ],
-  },
-  {
-    id: "action-queue",
-    title: "Action Queue",
-    sections: [
-      {
-        id: "actions",
-        title: "Action Queue",
-        access: "matchweek",
-        kind: "actions",
+        id: "pipeline",
+        title: "Players",
+        access: "recruitment",
+        kind: "page",
+        pageId: "recruitment",
       },
     ],
   },
@@ -101,11 +94,10 @@ export function visibleAreas(roles = []) {
   return AREAS.filter((area) => visibleSections(area, roles).length > 0);
 }
 
-// Default landing area. MATCHDAY CONTROL is a matchweek tool, so
-// every operational role lands on Matches. A convenience only;
-// never a permission.
+// Default landing area. SCOUT DESK lands every role on Players.
+// A convenience only; never a permission.
 export function defaultLanding(roles = []) {
-  return "matches";
+  return "players";
 }
 
 /**

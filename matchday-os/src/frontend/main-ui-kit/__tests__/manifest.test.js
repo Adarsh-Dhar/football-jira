@@ -14,7 +14,7 @@ const backendRovo = readFileSync(resolve(root, "../modules/forge/rovo-routes.ts"
 const backendEvents = readFileSync(resolve(root, "../modules/forge/jira-events-routes.ts"), "utf8");
 
 const endpoints = new Map(m.endpoint.map((e) => [e.key, e]));
-const actions = new Map(m.action.map((a) => [a.key, a]));
+const actions = new Map((m.action || []).map((a) => [a.key, a]));
 const skills = new Map((m["rovo:skill"] || []).map((s) => [s.key, s]));
 const remotes = new Set(manifest.remotes.map((r) => r.key));
 
@@ -36,10 +36,13 @@ describe("manifest cross-references", () => {
     for (const p of m["jira:issuePanel"]) {
       expect(resourceKeys.has(p.resource.split("/")[0]), p.key).toBe(true);
     }
-    const agent = m["rovo:agent"][0];
-    for (const a of agent.actions) expect(actions.has(a), a).toBe(true);
-    for (const s of agent.skills) expect(skills.has(s), s).toBe(true);
-    for (const t of m["rovo:mcp"][0].tools) expect(actions.has(t), t).toBe(true);
+    for (const agent of m["rovo:agent"] || []) {
+      for (const a of agent.actions) expect(actions.has(a), a).toBe(true);
+      for (const s of agent.skills) expect(skills.has(s), s).toBe(true);
+    }
+    for (const mcp of m["rovo:mcp"] || []) {
+      for (const t of mcp.tools) expect(actions.has(t), t).toBe(true);
+    }
   });
 
   it("endpoint keys are unique and short enough", () => {
@@ -48,9 +51,24 @@ describe("manifest cross-references", () => {
   });
 });
 
+describe("matchday removal (SCOUT DESK phase 1)", () => {
+  it("declares no matchday Rovo agent, skills, actions or MCP module", () => {
+    expect(m["rovo:agent"]).toBeUndefined();
+    expect(m["rovo:skill"]).toBeUndefined();
+    expect(m["rovo:mcp"]).toBeUndefined();
+    expect(m.action).toBeUndefined();
+    for (const e of endpoints.values()) expect(e.route?.path ?? "").not.toMatch(/^\/forge\/rovo\//);
+  });
+
+  it("is branded SCOUT DESK, not MATCHDAY", () => {
+    expect(m["jira:globalPage"][0].title).toBe("SCOUT DESK");
+    expect(m["jira:issuePanel"][0].title).toBe("SCOUT Context");
+    expect(JSON.stringify(manifest.modules)).not.toMatch(/MATCHDAY (CONTROL|Context)/);
+  });
+});
+
 describe("rovo skills", () => {
-  it("each skill has SKILL.md whose name equals its key, and valid tools", () => {
-    expect(skills.size).toBe(2);
+  it("each skill (if any) has SKILL.md whose name equals its key, and valid tools", () => {
     for (const s of skills.values()) {
       const file = resolve(root, s.source.dir, "SKILL.md");
       expect(existsSync(file), s.key).toBe(true);
@@ -76,10 +94,11 @@ describe("approval boundaries", () => {
     }
   });
 
-  it("agent prompt forbids approvals and sign-off", () => {
-    const prompt = m["rovo:agent"][0].prompt;
-    expect(prompt).toMatch(/Never approve/i);
-    expect(prompt).toMatch(/sign off/i);
+  it("any agent prompt keeps the agent read-only", () => {
+    for (const agent of m["rovo:agent"] || []) {
+      expect(agent.prompt).toMatch(/read/i);
+      expect(agent.prompt).toMatch(/Never/i);
+    }
   });
 });
 
@@ -100,7 +119,8 @@ describe("manifest and backend stay in sync", () => {
     expect(manifest.permissions.scopes).toContain("read:app-system-token");
   });
 
-  it("declares Rovo app metadata required for skills/MCP", () => {
+  it("declares Rovo app metadata whenever skills/MCP are declared", () => {
+    if (!m["rovo:skill"] && !m["rovo:mcp"]) return;
     expect(manifest.app.rovo.tag).toBeTruthy();
     expect(manifest.app.rovo.keywords.length).toBeGreaterThan(0);
   });
