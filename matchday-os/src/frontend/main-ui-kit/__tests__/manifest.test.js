@@ -51,13 +51,36 @@ describe("manifest cross-references", () => {
   });
 });
 
-describe("matchday removal (SCOUT DESK phase 1)", () => {
-  it("declares no matchday Rovo agent, skills, actions or MCP module", () => {
-    expect(m["rovo:agent"]).toBeUndefined();
-    expect(m["rovo:skill"]).toBeUndefined();
-    expect(m["rovo:mcp"]).toBeUndefined();
-    expect(m.action).toBeUndefined();
-    for (const e of endpoints.values()) expect(e.route?.path ?? "").not.toMatch(/^\/forge\/rovo\//);
+describe("scout intelligence (SCOUT DESK phase 10)", () => {
+  it("declares the Scout Intelligence agent, skills, actions and MCP module", () => {
+    expect(m["rovo:agent"]).toHaveLength(1);
+    expect(m["rovo:agent"][0].key).toBe("scout-intelligence-agent");
+    expect(m["rovo:agent"][0].name).toBe("Scout Intelligence");
+    expect(m["rovo:skill"].map((s) => s.key).sort()).toEqual([
+      "evaluate-player",
+      "prepare-recruitment-recommendation",
+    ]);
+    expect(m["rovo:mcp"]).toHaveLength(1);
+    expect([...actions.keys()].sort()).toEqual([
+      "compare-players",
+      "get-player-profile",
+      "get-recruitment-pipeline",
+      "get-scouting-reports",
+      "list-scouting-targets",
+      "list-scouting-tasks",
+    ]);
+  });
+
+  it("declares no matchday Rovo leftovers", () => {
+    const agentText = JSON.stringify(m["rovo:agent"]);
+    expect(agentText).not.toMatch(/matchday|fixture/i);
+    for (const a of actions.values()) {
+      expect(a.key).not.toMatch(/fixture|matchweek|competition/i);
+    }
+    for (const e of endpoints.values()) {
+      const path = e.route?.path ?? "";
+      expect(path).not.toMatch(/fixture|matchweek|competition/i);
+    }
   });
 
   it("is branded SCOUT DESK, not MATCHDAY", () => {

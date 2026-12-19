@@ -42,6 +42,9 @@ export const CLUB_ROLES = {
   FINANCE: "finance",
   MEDIA: "media",
   VIEWER: "viewer",
+  HEAD_SCOUT: "head_scout",
+  SCOUT: "scout",
+  RECRUITMENT_DIRECTOR: "recruitment_director",
 };
 
 /**
@@ -60,21 +63,47 @@ export const PAGE_PERMISSIONS = {
   performance: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.COACH],
   "player-relations": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   contracts: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
-  recruitment: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
-  // SCOUT DESK destinations (Phase 3). Temporary mapping onto the
-  // existing admin/staff roles; Head Scout / Scout roles arrive in
-  // Phase 11. The backend remains authoritative.
-  "scout-dashboard": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
-  assignments: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
-  reports: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
-  shortlists: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  recruitment: [
+    CLUB_ROLES.ADMIN,
+    CLUB_ROLES.STAFF,
+    CLUB_ROLES.HEAD_SCOUT,
+    CLUB_ROLES.SCOUT,
+    CLUB_ROLES.RECRUITMENT_DIRECTOR,
+  ],
+  // SCOUT DESK destinations. Staff stays listed so existing demo
+  // users keep access; the backend remains authoritative.
+  "scout-dashboard": [
+    CLUB_ROLES.ADMIN,
+    CLUB_ROLES.STAFF,
+    CLUB_ROLES.HEAD_SCOUT,
+    CLUB_ROLES.SCOUT,
+    CLUB_ROLES.RECRUITMENT_DIRECTOR,
+  ],
+  assignments: [
+    CLUB_ROLES.ADMIN,
+    CLUB_ROLES.STAFF,
+    CLUB_ROLES.HEAD_SCOUT,
+    CLUB_ROLES.SCOUT,
+  ],
+  reports: [
+    CLUB_ROLES.ADMIN,
+    CLUB_ROLES.STAFF,
+    CLUB_ROLES.HEAD_SCOUT,
+    CLUB_ROLES.SCOUT,
+  ],
+  shortlists: [
+    CLUB_ROLES.ADMIN,
+    CLUB_ROLES.STAFF,
+    CLUB_ROLES.HEAD_SCOUT,
+    CLUB_ROLES.RECRUITMENT_DIRECTOR,
+  ],
   "club-operations": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   "people-academy": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   finance: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
   governance: [CLUB_ROLES.ADMIN],
   media: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.MEDIA],
   intelligence: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
-  administration: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  administration: [CLUB_ROLES.ADMIN],
 };
 
 /**
@@ -123,14 +152,26 @@ export const ACTION_PERMISSIONS = {
     approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.FINANCE],
   },
   // Player profile edits and pipeline stage moves (PATCH targets).
-  // Temporary admin + staff mapping until the Head Scout role lands
-  // in Phase 11; the backend requires TargetsManage regardless.
+  // Head Scout manages targets; staff keeps access for existing
+  // demo users. The backend requires TargetsManage regardless.
   "recruitment-scouting-talent-identification/targets": {
-    create: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
-    update: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+    create: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.HEAD_SCOUT],
+    update: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.HEAD_SCOUT],
   },
+  // Recruitment approvals: the head scout and admin raise approval
+  // requests (ApprovalsManage), the recruitment director and admin
+  // record the decision (ApprovalsApprove). Scouts hold no approvals
+  // grant at all, so the panel stays hidden for them.
   "recruitment-scouting-talent-identification/approvals": {
-    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+    read: [CLUB_ROLES.ADMIN, CLUB_ROLES.HEAD_SCOUT, CLUB_ROLES.RECRUITMENT_DIRECTOR],
+    manage: [CLUB_ROLES.ADMIN, CLUB_ROLES.HEAD_SCOUT],
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.RECRUITMENT_DIRECTOR],
+  },
+  // Adding a player to a shortlist is a ShortlistsManage write.
+  // The recruitment director only holds shortlists.read, so they
+  // review comparisons but cannot change membership.
+  "recruitment-scouting-talent-identification/shortlists": {
+    manage: [CLUB_ROLES.ADMIN, CLUB_ROLES.HEAD_SCOUT],
   },
   "medical-performance-coordination/clearance-requests": {
     approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.MEDICAL],

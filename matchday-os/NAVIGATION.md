@@ -19,9 +19,10 @@ Dashboard · Players · Assignments · Reports · Shortlists · Configuration
 | Configuration | n/a (`ADMIN_AREA`) | club & Jira setup panel | n/a, admin only |
 
 Every role lands on **Dashboard** (`defaultLanding`). Visibility uses the
-existing page gates in `workflows/permissions.js`; the four new page ids
-map temporarily to admin + staff until the Head Scout / Scout roles in
-Phase 11. The backend remains authoritative for every request.
+page gates in `workflows/permissions.js`: the scouting roles
+(`head_scout`, `scout`, `recruitment_director`) map to the destinations
+their backend bundles support, alongside admin and staff. The backend
+remains authoritative for every request.
 
 Pages receive `onNavigate` from `AreaShell`, which the Dashboard uses for
 its "Open" links. Shortlist membership and comparison are Phase 7 (below); Assignments and
@@ -86,8 +87,7 @@ The Players screen now covers the player database requirements:
   diligence, medical requests; medical shows no detail).
 - **Stage moves**: "Move to" buttons call `PATCH /targets/:id` and only offer
   transitions the backend accepts. They and Edit player are shown to
-  admin + staff (temporary Head Scout mapping until Phase 11). `rejected`
-  stays terminal, as before.
+  admin, staff and head scout. `rejected` stays terminal, as before.
 
 ## Phase 2: Players workspace
 
@@ -123,7 +123,8 @@ from `manifest.yml`.
 
 Intentionally NOT removed: every backend module, migration, permission
 and the fixture database (reused for scouting observations);
-`modules/forge/rovo-routes.ts` (replaced in Phase 10); the Jira event
+`modules/forge/rovo-routes.ts` (replaced by the Scout Intelligence
+endpoints in Phase 10); the Jira event
 trigger and `jira-actions*.js` helpers (repurposed in Phase 8).
 
 ## Phase 7: shortlist membership and player comparison
@@ -158,3 +159,34 @@ trigger and `jira-actions*.js` helpers (repurposed in Phase 8).
 **Frontend**: `ShortlistsWorkspace` (position/status filters, create, open a
 shortlist, add/remove players, tick 2 to 6 players, compare) with pure helpers
 in `components/recruitment/shortlist-utils.js`.
+
+## Phase 10: Scout Intelligence (Rovo and MCP)
+
+**Backend**:
+
+- `services/scout-intelligence.service.ts` - six read-only functions over the
+  recruitment repositories (`listTargets`, `getPlayerProfile`,
+  `listAssignments`, `getScoutingReports`, `comparePlayers`,
+  `getPipelineSummary`). Every response is an explicit allow-list: medical
+  requests, due-diligence records, approvals and contract/financial terms are
+  never selected. Reports are submitted-only; callers without the report
+  manage grant see only their own, and non-managers see only their own
+  assignments (same scoping as the Assignments screen).
+- `modules/forge/rovo-routes.ts` - six authenticated GET routes under
+  `/forge/rovo/` (scouting-targets, player-profile, assignments,
+  scouting-reports, compare-players, pipeline-summary). FIT auth + club
+  isolation; all need targets+reports read, compare also needs shortlists
+  read. Non-production also accepts `MCP_INTERNAL_TOKEN` so the MCP tools
+  can call them.
+- `modules/mcp/server.ts` - `scout_health` plus the six scouting tools
+  (`list_scouting_targets`, `get_player_profile`, `list_assignments`,
+  `get_scouting_reports`, `compare_players`, `get_recruitment_pipeline`),
+  all GET proxies into the rovo routes. Server name is `scout-desk`.
+
+**Forge app** (`matchday-os`):
+
+- Six `action` modules (all GET), two `rovo:skill` entries
+  (`evaluate-player`, `prepare-recruitment-recommendation`), one
+  `rovo:agent` (Scout Intelligence - read-only, recommends only, never
+  discusses medical or confidential data) and the `rovo:mcp` module.
+- `app.rovo` tag `sd` with scouting keywords.

@@ -83,10 +83,25 @@ function canManageReports(caller?: ScoutingCaller): boolean {
 }
 
 /**
+ * Read-side reviewer check: report managers AND recruitment
+ * approvers (the recruitment director) see every scout's submitted
+ * reports. Write checks keep using canManageReports so approvers
+ * cannot edit or submit other people's reports.
+ */
+function canReviewReports(caller?: ScoutingCaller): boolean {
+  if (!caller) return true;
+  const permissions = caller.permissions ?? [];
+  return (
+    hasPermission(permissions, Permission.ScoutingReportsManage) ||
+    hasPermission(permissions, Permission.ApprovalsApprove)
+  );
+}
+
+/**
  * Row visibility for one report:
  * - unrestricted internal callers see everything
- * - reviewers (manage permission) see submitted reports plus their
- *   own drafts
+ * - reviewers (manage or approvals.approve permission) see submitted
+ *   reports plus their own drafts
  * - everyone else sees only reports they authored
  */
 function visibleToCaller(
@@ -94,7 +109,7 @@ function visibleToCaller(
   caller?: ScoutingCaller,
 ): boolean {
   if (!caller) return true;
-  if (canManageReports(caller)) {
+  if (canReviewReports(caller)) {
     return (
       row.status === "submitted" ||
       (caller.userId != null && row.author_id === caller.userId)
@@ -190,7 +205,7 @@ export class ScoutingReportsService {
     }
 
     const viewer = caller
-      ? { userId: caller.userId, canManage: canManageReports(caller) }
+      ? { userId: caller.userId, canManage: canReviewReports(caller) }
       : undefined;
 
     const { rows, total } = await this.repo.list(clubId, {

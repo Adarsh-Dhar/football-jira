@@ -21,6 +21,9 @@ export const CLUB_ROLE_NAMES = [
   "finance",
   "media",
   "viewer",
+  "head_scout",
+  "scout",
+  "recruitment_director",
 ] as const;
 
 export type ClubRoleName = (typeof CLUB_ROLE_NAMES)[number];
@@ -196,6 +199,62 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "fixt.*.read",
     "injury.*.read",
     "coaching.*.read",
+    "shared.calendar.read",
+    "shared.tasks.read",
+    "shared.notifications.read",
+  ],
+  // Scouting roles (Phase 11). Every bundle also carries the shared
+  // calendar/tasks/notifications reads every club role is expected
+  // to hold (enforced by shared/operations/event-consumers.test.ts).
+  // None of them receives recruit.restricted.medical-requests.* -
+  // medical stays admin-only, matching the staff bundle.
+  head_scout: [
+    // Runs the scouting workflow end to end: creates and manages
+    // assignments, owns shortlists and the scout register, reviews
+    // and manages scouting reports, and manages (but does not
+    // approve - that is the recruitment director's call)
+    // recruitment approvals.
+    "recruit.scouting-assignments.*",
+    "recruit.shortlists.*",
+    "recruit.scouts.*",
+    "recruit.reports.*",
+    "recruit.restricted.targets.read",
+    "recruit.restricted.targets.manage",
+    "recruit.restricted.scouting-reports.read",
+    "recruit.restricted.scouting-reports.manage",
+    "recruit.restricted.scouting-reports.submit",
+    "recruit.restricted.approvals.read",
+    "recruit.restricted.approvals.manage",
+    "shared.calendar.read",
+    "shared.tasks.read",
+    "shared.notifications.read",
+  ],
+  scout: [
+    // Field role: reads the players they are cleared to view, sees
+    // only their own assignments and reports (the services scope
+    // rows server-side; there is deliberately no .manage grant,
+    // which the codebase treats as reviewer rights), and submits
+    // their own evaluations.
+    "recruit.scouting-assignments.read",
+    "recruit.restricted.targets.read",
+    "recruit.restricted.scouting-reports.read",
+    "recruit.restricted.scouting-reports.submit",
+    "recruit.shortlists.read",
+    "recruit.scouts.read",
+    "shared.calendar.read",
+    "shared.tasks.read",
+    "shared.notifications.read",
+  ],
+  recruitment_director: [
+    // Reviews the shortlist evidence and records the final
+    // recruitment decision. Read-only everywhere else: no
+    // assignment, target-edit or report-manage grants.
+    "recruit.shortlists.read",
+    "recruit.restricted.targets.read",
+    "recruit.restricted.scouting-reports.read",
+    "recruit.restricted.approvals.read",
+    "recruit.restricted.approvals.approve",
+    "recruit.reports.read",
     "shared.calendar.read",
     "shared.tasks.read",
     "shared.notifications.read",

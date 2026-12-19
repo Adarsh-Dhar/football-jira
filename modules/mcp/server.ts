@@ -1,4 +1,4 @@
-// MATCHDAY OS MCP server - streamable-HTTP endpoint mounted at /mcp.
+// SCOUT DESK MCP server - streamable-HTTP endpoint mounted at /mcp.
 //
 // Exposes a curated set of read-only GET endpoints as MCP tools so
 // MCP clients (Claude connectors, coding agents) can query club data.
@@ -13,7 +13,7 @@ import { Router, type Request, type Response } from "express";
 import { timingSafeEqual } from "node:crypto";
 
 const PROTOCOL_VERSION = "2025-06-18";
-const SERVER_INFO = { name: "matchday-os", version: "1.0.0" };
+const SERVER_INFO = { name: "scout-desk", version: "1.0.0" };
 
 interface McpTool {
   name: string;
@@ -23,137 +23,106 @@ interface McpTool {
   path: string;
 }
 
-const ID_SCHEMA = {
-  type: "object",
-  properties: {
-    id: { type: "string", description: "Resource UUID" },
-  },
-  required: ["id"],
-} as const;
+// Curated read-only scouting tools. Paths are absolute on the
+// loopback server: /forge/rovo/* are the Scout Intelligence
+// endpoints, which also accept the MCP_INTERNAL_TOKEN principal.
+const EMPTY = { type: "object", properties: {} } as const;
 
-const LIST_SCHEMA = {
-  type: "object",
-  properties: {
-    limit: { type: "number", description: "Max rows to return" },
-    offset: { type: "number", description: "Rows to skip" },
-  },
-} as const;
-
-// Curated read-only tools. Paths are relative to /modules/<module>/.
 const TOOLS: McpTool[] = [
   {
-    name: "matchday_health",
+    name: "scout_health",
     description: "Backend health check including database status.",
-    inputSchema: { type: "object", properties: {} },
+    inputSchema: EMPTY,
     path: "/health",
   },
   {
-    name: "list_fixtures",
-    description: "List football fixtures for the club.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/fixture-matchweek-manager/fixtures",
+    name: "list_scouting_targets",
+    description:
+      "Search the club's scouting target list (players tracked for recruitment). Optional filters: search text, position, recruitment status, pagination.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        search: { type: "string", description: "Name/title search" },
+        position: { type: "string" },
+        status: {
+          type: "string",
+          description:
+            "Recruitment stage: discovered | monitoring | shortlisted | trial | due_diligence | approval | signed | rejected",
+        },
+        page: { type: "integer" },
+        pageSize: { type: "integer" },
+      },
+    },
+    path: "/forge/rovo/scouting-targets",
   },
   {
-    name: "get_fixture",
-    description: "Get a single fixture by ID.",
-    inputSchema: ID_SCHEMA,
-    path: "/modules/fixture-matchweek-manager/fixtures/:id",
+    name: "get_player_profile",
+    description:
+      "Full scouting profile for one target: player details, submitted scouting reports and scouting assignments.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        targetId: { type: "string", format: "uuid", description: "Target id" },
+      },
+      required: ["targetId"],
+    },
+    path: "/forge/rovo/player-profile",
   },
   {
-    name: "list_matchweeks",
-    description: "List matchweeks in the season.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/fixture-matchweek-manager/matchweeks",
+    name: "list_assignments",
+    description:
+      "List scouting assignments (observation tasks). Optional filters: status, scout id, pagination.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: {
+          type: "string",
+          description: "assigned | in_progress | completed | cancelled",
+        },
+        scoutId: { type: "string" },
+        page: { type: "integer" },
+        pageSize: { type: "integer" },
+      },
+    },
+    path: "/forge/rovo/assignments",
   },
   {
-    name: "list_competitions",
-    description: "List competitions the club takes part in.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/fixture-matchweek-manager/competitions",
+    name: "get_scouting_reports",
+    description:
+      "Submitted scouting reports (evaluations), optionally for one target. Drafts are never returned.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        targetId: { type: "string", format: "uuid" },
+      },
+    },
+    path: "/forge/rovo/scouting-reports",
   },
   {
-    name: "list_players",
-    description: "List squad players for the club.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/squad-player-coordination/players",
+    name: "compare_players",
+    description:
+      "Compare 2-6 scouting targets using their submitted reports: rating averages, recommendations, per-scout opinions and disagreements.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        targetIds: {
+          type: "array",
+          items: { type: "string", format: "uuid" },
+          minItems: 2,
+          maxItems: 6,
+          description: "Target ids to compare",
+        },
+      },
+      required: ["targetIds"],
+    },
+    path: "/forge/rovo/compare-players",
   },
   {
-    name: "get_player",
-    description: "Get a single player by ID.",
-    inputSchema: ID_SCHEMA,
-    path: "/modules/squad-player-coordination/players/:id",
-  },
-  {
-    name: "list_squads",
-    description: "List squads (age groups / teams).",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/squad-player-coordination/squads",
-  },
-  {
-    name: "list_injuries",
-    description: "List recorded injuries.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/injury-management-rehabilitation/injuries",
-  },
-  {
-    name: "list_player_availability",
-    description: "List player availability records.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/injury-management-rehabilitation/availability",
-  },
-  {
-    name: "list_staff",
-    description: "List club staff members.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/staff-management-human-resources/staff",
-  },
-  {
-    name: "list_departments",
-    description: "List club departments.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/department-management/departments",
-  },
-  {
-    name: "list_budgets",
-    description: "List club budgets.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/finance-budgets-club-expenditure/budgets",
-  },
-  {
-    name: "list_invoices",
-    description: "List supplier invoices.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/finance-budgets-club-expenditure/invoices",
-  },
-  {
-    name: "list_contracts",
-    description: "List player contracts and registrations.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/contracts-transfers-registration/contracts",
-  },
-  {
-    name: "list_transfer_targets",
-    description: "List recruitment transfer targets.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/recruitment-scouting-talent-identification/targets",
-  },
-  {
-    name: "list_club_kpis",
-    description: "List club command-centre KPIs.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/club-command-centre/kpis",
-  },
-  {
-    name: "list_briefings",
-    description: "List AI operations intelligence briefings.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/ai-football-operations-intelligence/briefings",
-  },
-  {
-    name: "list_decisions",
-    description: "List tactical/strategic decisions.",
-    inputSchema: LIST_SCHEMA,
-    path: "/modules/tactical-strategy-decision-management/decisions",
+    name: "get_recruitment_pipeline",
+    description:
+      "Recruitment pipeline summary: player counts per stage, assignment counts per status and total submitted reports.",
+    inputSchema: EMPTY,
+    path: "/forge/rovo/pipeline-summary",
   },
 ];
 

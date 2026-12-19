@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Box, Button, Inline, Lozenge, SectionMessage, Stack, Text, TextArea } from "@forge/react";
 
 import { apiRequest } from "../../api";
+import { CLUB_ROLES } from "../../workflows/permissions";
 import StatusBadge from "../shared/StatusBadge";
 import FormRenderer from "../shared/FormRenderer";
 import JiraTaskCreator from "./JiraTaskCreator";
@@ -18,14 +19,23 @@ const CREATE_FORM = "scouting-assignment-create";
  * assignments" shows whatever the caller's permissions allow (the
  * server scopes non-managers to their own records regardless).
  */
-export default function AssignmentsWorkspace() {
+export default function AssignmentsWorkspace({ roles = [] }) {
   const [tab, setTab] = useState("mine");
+  // Managers (admin, staff, head scout) allocate work and raise Jira
+  // tasks; a scout only ever sees "My assignments". The backend
+  // scopes rows server-side regardless - this is cosmetic.
+  const canManage = [
+    CLUB_ROLES.ADMIN,
+    CLUB_ROLES.STAFF,
+    CLUB_ROLES.HEAD_SCOUT,
+  ].some((role) => roles.includes(role));
+  const activeTab = canManage ? tab : "mine";
   const mine = useApiList(`${ASSIGNMENTS_PATH}?mine=true`, { pageSize: 200 });
   const all = useApiList(ASSIGNMENTS_PATH, {
     pageSize: 200,
-    enabled: tab === "all",
+    enabled: activeTab === "all",
   });
-  const current = tab === "mine" ? mine : all;
+  const current = activeTab === "mine" ? mine : all;
   // A scout whose login is not linked to a staff record sees an empty
   // "My assignments" list; say why instead of looking broken.
   const [linked, setLinked] = useState(true);
@@ -88,9 +98,11 @@ export default function AssignmentsWorkspace() {
         title="Assignments"
         subtitle="Scouting tasks allocated to staff. Start a task when you begin observing; submitting the linked report completes it."
         action={
-          <Button appearance="primary" isDisabled={adding} onClick={() => setAdding(true)}>
-            New assignment
-          </Button>
+          canManage ? (
+            <Button appearance="primary" isDisabled={adding} onClick={() => setAdding(true)}>
+              New assignment
+            </Button>
+          ) : null
         }
       >
         {adding ? (
@@ -107,21 +119,23 @@ export default function AssignmentsWorkspace() {
 
         <Inline space="space.100">
           <Button
-            appearance={tab === "mine" ? "primary" : "subtle"}
+            appearance={activeTab === "mine" ? "primary" : "subtle"}
             onClick={() => setTab("mine")}
           >
             My assignments
           </Button>
-          <Button
-            appearance={tab === "all" ? "primary" : "subtle"}
-            onClick={() => setTab("all")}
-          >
-            All assignments
-          </Button>
+          {canManage ? (
+            <Button
+              appearance={activeTab === "all" ? "primary" : "subtle"}
+              onClick={() => setTab("all")}
+            >
+              All assignments
+            </Button>
+          ) : null}
         </Inline>
 
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
-        {!linked && tab === "mine" ? (
+        {!linked && activeTab === "mine" ? (
           <SectionMessage appearance="warning" title="Your login is not linked to a staff record">
             My assignments is empty because no scout account is linked to you.
             Ask an administrator to link you under Configuration, Scout accounts.
@@ -131,8 +145,8 @@ export default function AssignmentsWorkspace() {
 
         {current.items.length === 0 && !current.loading ? (
           <Text size="small" color="color.text.subtle">
-            {tab === "mine"
-              ? "No assignments booked to you. Ask a manager to assign you a task, or check All assignments."
+            {activeTab === "mine"
+              ? "No assignments booked to you. Ask a manager to assign you a task."
               : "No assignments yet."}
           </Text>
         ) : (
@@ -209,7 +223,7 @@ export default function AssignmentsWorkspace() {
                     >
                       {a.observationNote ? "Edit notes" : "Add notes"}
                     </Button>
-                    {!a.jiraIssueKey ? (
+                    {canManage && !a.jiraIssueKey ? (
                       <Button
                         appearance="subtle"
                         isDisabled={busy !== ""}

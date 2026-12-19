@@ -18,6 +18,7 @@ const APPROVALS_PATH = `${BASE}/approvals`;
 const TRIALS_PATH = `${BASE}/trials`;
 const DUE_DILIGENCE_PATH = `${BASE}/due-diligence`;
 const MEDICAL_PATH = `${BASE}/medical-requests`;
+const SHORTLISTS_PATH = `${BASE}/shortlists`;
 const PLAYERS_PATH = "/modules/squad-player-coordination/players";
 
 // Mirrors TARGETS_STATUS_TRANSITIONS in the backend so the UI only
@@ -68,7 +69,9 @@ export default function CandidateProfile({
   const players = useResource(PLAYERS_PATH);
   const assignments = useApiList(`${ASSIGNMENTS_PATH}?targetId=${encodeURIComponent(target.id)}`, { pageSize: 300 });
   const approvals = useResource(APPROVALS_PATH);
+  const openShortlists = useApiList(`${SHORTLISTS_PATH}?status=open`, { pageSize: 100 });
   const [editing, setEditing] = useState(false);
+  const [shortlistId, setShortlistId] = useState("");
 
   const [linkPlayerId, setLinkPlayerId] = useState("");
   const [busy, setBusy] = useState("");
@@ -196,6 +199,26 @@ export default function CandidateProfile({
     );
   }
 
+  // Adds this player to an open shortlist via the membership endpoint
+  // (POST /shortlists/:id/targets). The backend requires
+  // ShortlistsManage, so the button is also hidden for roles that
+  // only hold shortlists.read (e.g. the recruitment director).
+  function addToShortlist() {
+    return run(
+      "shortlist-add",
+      async () => {
+        await apiRequest(
+          `${SHORTLISTS_PATH}/${encodeURIComponent(shortlistId)}/targets`,
+          { method: "POST", body: { targetId: target.id } },
+        );
+      },
+      () => {
+        setShortlistId("");
+        setNotice("Player added to shortlist.");
+      },
+    );
+  }
+
   const playerOptions = players.items.map((p) => ({
     label: safeText(p.fullName, 60),
     value: p.id,
@@ -320,6 +343,49 @@ export default function CandidateProfile({
             Linked to squad player {safeText(target.squadPlayerId, 12)}.
           </Text>
         ) : null}
+
+        <PermissionGate
+          resourceKey="recruitment-scouting-talent-identification/shortlists"
+          action="manage"
+          roles={roles}
+          fallback={null}
+        >
+          {openShortlists.items.length ? (
+            <Inline shouldWrap space="space.100" alignBlock="end">
+              <Box xcss={{ minWidth: "240px" }}>
+                <Field label="Add to shortlist">
+                  <Select
+                    options={[
+                      { label: "Select a shortlist…", value: "" },
+                      ...openShortlists.items.map((s) => ({
+                        label: safeText(s.title, 60),
+                        value: s.id,
+                      })),
+                    ]}
+                    value={optionValue(
+                      [
+                        { label: "Select a shortlist…", value: "" },
+                        ...openShortlists.items.map((s) => ({
+                          label: safeText(s.title, 60),
+                          value: s.id,
+                        })),
+                      ],
+                      shortlistId,
+                    )}
+                    onChange={(e) => setShortlistId(e?.value ?? "")}
+                  />
+                </Field>
+              </Box>
+              <Button
+                appearance="primary"
+                isDisabled={busy !== "" || !shortlistId}
+                onClick={() => void addToShortlist()}
+              >
+                {busy === "shortlist-add" ? "Adding…" : "Add to shortlist"}
+              </Button>
+            </Inline>
+          ) : null}
+        </PermissionGate>
       </Panel>
 
       <Panel
@@ -694,7 +760,7 @@ export default function CandidateProfile({
         )}
       </Panel>
 
-      <RecruitmentApprovalPanel targetId={target.id} onChanged={onChanged} />
+      <RecruitmentApprovalPanel targetId={target.id} onChanged={onChanged} roles={roles} />
     </Stack>
   );
 }

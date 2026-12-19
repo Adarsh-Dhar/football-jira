@@ -63,7 +63,11 @@ npx forge install --non-interactive --upgrade --site <site> --product jira --env
 
 ## Roles
 
-Role-specific scouting permissions (Head Scout, Scout, Recruitment
-Director) arrive in Phase 11. Until then admin and staff reach the
-Players workspace. The backend permission checks are the security
-boundary; the frontend only hides controls a role cannot use.
+SCOUT DESK uses dedicated scouting roles: `head_scout` runs the
+workflow (players, assignments, reports, shortlists and Jira
+tasks), `scout` sees only their own assignments and submits
+reports, and `recruitment_director` reviews shortlists and records
+the final decision. `admin` keeps full access and `staff` remains
+for existing demo users. The backend permission checks are the
+security boundary; the frontend only hides controls a role cannot
+use.

@@ -326,9 +326,14 @@ export class ShortlistsService {
       throw invalidInput("Every compared player must be on the shortlist");
     }
 
+    // Report managers and recruitment approvers (the recruitment
+    // director) both review the full evidence; everyone else only
+    // sees reports they authored.
+    const callerPermissions = caller?.permissions ?? [];
     const canSeeAll =
       !caller ||
-      hasPermission(caller.permissions ?? [], Permission.ScoutingReportsManage);
+      hasPermission(callerPermissions, Permission.ScoutingReportsManage) ||
+      hasPermission(callerPermissions, Permission.ApprovalsApprove);
     const onlyAuthorId = canSeeAll ? undefined : (caller?.userId ?? "");
     const rows =
       !canSeeAll && !caller?.userId

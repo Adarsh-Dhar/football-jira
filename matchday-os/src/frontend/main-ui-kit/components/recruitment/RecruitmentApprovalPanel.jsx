@@ -3,6 +3,7 @@ import { Box, Button, Inline, SectionMessage, Stack, Text, Textfield } from "@fo
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
+import PermissionGate from "../shared/PermissionGate";
 import {
   Field,
   LoadingOrError,
@@ -16,14 +17,20 @@ import {
 
 const APPROVALS_PATH =
   "/modules/recruitment-scouting-talent-identification/approvals";
+const APPROVALS_RESOURCE_KEY =
+  "recruitment-scouting-talent-identification/approvals";
 
 /**
  * RecruitmentApprovalPanel lists recruitment approvals for a
  * candidate and records decisions. Approvals stay pending until a
  * user with the approvals.approve permission explicitly approves
- * or rejects - nothing executes automatically.
+ * or rejects - nothing executes automatically. The whole panel is
+ * hidden from roles without approvals.read (e.g. scouts); raising a
+ * request needs approvals.manage (head scout, admin) while the
+ * Approve/Reject buttons need approvals.approve (recruitment
+ * director, admin). The backend enforces all of these regardless.
  */
-export default function RecruitmentApprovalPanel({ targetId, onChanged }) {
+export default function RecruitmentApprovalPanel({ targetId, onChanged, roles = [] }) {
   const approvals = useApiList(APPROVALS_PATH, { pageSize: 200 });
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState("");
@@ -69,6 +76,12 @@ export default function RecruitmentApprovalPanel({ targetId, onChanged }) {
   }
 
   return (
+    <PermissionGate
+      resourceKey={APPROVALS_RESOURCE_KEY}
+      action="read"
+      roles={roles}
+      fallback={null}
+    >
     <Panel
       title="Recruitment approvals"
       subtitle="Sign-off decisions for this candidate. Pending until decided."
@@ -97,7 +110,12 @@ export default function RecruitmentApprovalPanel({ targetId, onChanged }) {
                 <Inline space="space.100" alignBlock="center">
                   <StatusBadge status={a.status} />
                   {a.status === "pending" ? (
-                    <>
+                    <PermissionGate
+                      resourceKey={APPROVALS_RESOURCE_KEY}
+                      action="approve"
+                      roles={roles}
+                      fallback={null}
+                    >
                       <Button
                         appearance="primary"
                         isDisabled={busy !== ""}
@@ -111,7 +129,7 @@ export default function RecruitmentApprovalPanel({ targetId, onChanged }) {
                       >
                         Reject
                       </Button>
-                    </>
+                    </PermissionGate>
                   ) : null}
                 </Inline>
               </Inline>
@@ -120,6 +138,12 @@ export default function RecruitmentApprovalPanel({ targetId, onChanged }) {
         </Stack>
       )}
 
+      <PermissionGate
+        resourceKey={APPROVALS_RESOURCE_KEY}
+        action="manage"
+        roles={roles}
+        fallback={null}
+      >
       <Box xcss={softPanelStyles}>
         <Inline shouldWrap space="space.200" alignBlock="end">
           <Box xcss={{ minWidth: "240px" }}>
@@ -140,6 +164,8 @@ export default function RecruitmentApprovalPanel({ targetId, onChanged }) {
           </Button>
         </Inline>
       </Box>
+      </PermissionGate>
     </Panel>
+    </PermissionGate>
   );
 }

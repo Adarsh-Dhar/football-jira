@@ -7,6 +7,6 @@ import AssignmentsWorkspace from "../components/recruitment/AssignmentsWorkspace
  * "My assignments" (records booked to the caller's linked staff
  * account) and "All assignments" views.
  */
-export default function AssignmentsPage() {
-  return <AssignmentsWorkspace />;
+export default function AssignmentsPage(props) {
+  return <AssignmentsWorkspace roles={props.roles || []} />;
 }
