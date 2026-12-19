@@ -1,0 +1,29 @@
+{
+  "name": "atlassian",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "modules"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace modules --",
+    "build": "npm run build --workspace modules --",
+    "start": "npm run start --workspace modules --",
+    "typecheck": "npm run typecheck --workspace modules --",
+    "test": "npm test --workspace modules --",
+    "test:db": "npm run test:db --workspace modules --",
+    "db:start": "npm run db:start --workspace modules --",
+    "db:stop": "npm run db:stop --workspace modules --",
+    "db:migrate": "npm run db:migrate --workspace modules --",
+    "db:rollback": "npm run db:rollback --workspace modules --",
+    "db:status": "npm run db:status --workspace modules --",
+    "db:check": "npm run db:check --workspace modules --",
+    "db:rls": "npm run db:rls --workspace modules --",
+    "db:seed": "npm run db:seed --workspace modules --",
+    "db:reset": "npm run db:reset --workspace modules --",
+    "demo:seed": "npm run demo:seed --workspace modules --",
+    "demo:verify": "npm run demo:verify --workspace modules --",
+    "demo:reset": "npm run demo:reset --workspace modules --",
+    "demo:player360": "npm run demo:player360 --workspace modules --"
+  }
+}

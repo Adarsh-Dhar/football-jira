@@ -5,6 +5,10 @@ import { vi } from "vitest";
 vi.mock("@forge/bridge", () => ({
   invokeRemote: vi.fn(async () => ({ status: 200, body: {} })),
   requestJira: vi.fn(),
+  rovo: {
+    open: vi.fn(async () => {}),
+    isEnabled: vi.fn(async () => false),
+  },
   view: {
     submit: vi.fn(),
     close: vi.fn(),

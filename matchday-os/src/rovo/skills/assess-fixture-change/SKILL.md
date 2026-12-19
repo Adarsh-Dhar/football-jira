@@ -18,8 +18,9 @@ plans or sign off a department - staff do that in MATCHDAY CONTROL.
 3. Call `preview-change-impact` with the fixture ID and a `changeType` that matches
    the request (for example `kickoff_changed` or `postponed`). This returns the
    impact rules that would fire. It saves nothing.
-4. Call `get-fixture-readiness` to see what is already outstanding, so the new work
-   is presented on top of existing work and overdue items are not hidden.
+4. Call `get-fixture-readiness` to see what is already outstanding across
+   matchweek tasks, departmental sign-offs and change-driven actions, so the new
+   work is presented on top of existing work and overdue items are not hidden.
 5. Write the assessment (below).
 
 ## Output
@@ -38,5 +39,5 @@ plans or sign off a department - staff do that in MATCHDAY CONTROL.
 - If an action returns an error, report it plainly and stop; do not fill gaps
   from general football knowledge.
 - Never state dates, departments or deadlines the actions did not return.
-- Readiness covers change-driven actions only. It does not include department
-  sign-offs, so never say the fixture is "ready".
+- Readiness covers matchweek tasks, departmental sign-offs and change-driven
+  actions. Say the fixture is "ready" only when `readiness.label` is `Ready`.

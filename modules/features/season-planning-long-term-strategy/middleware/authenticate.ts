@@ -19,6 +19,8 @@ export interface AuthPrincipal {
   permissions?: string[];
   guardianId?: string;
   playerIds?: string[];
+  /** Atlassian account id proven by the Forge invocation token. */
+  atlassianAccountId?: string;
 }
 
 declare module "express-serve-static-core" {

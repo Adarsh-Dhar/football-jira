@@ -18,8 +18,6 @@ import {
   type AthleteManagementPort,
 } from "./performance/ports.ts";
 
-import { PolarWearableProvider } from "./performance/polar.client.ts";
-
 import {
   UnconfiguredGoverningBodyProvider,
   UnconfiguredCompetitionProvider,
@@ -202,13 +200,7 @@ export function createAcademyProviderPorts(): AcademyProviderPorts {
     medicalAvailability: new UnconfiguredMedicalProvider(),
     rehabilitation: new UnconfiguredRehabilitationProvider(),
     wellness: new UnconfiguredWellnessProvider(),
-    wearables: allSet(
-      "POLAR_CLIENT_ID",
-      "POLAR_CLIENT_SECRET",
-      "POLAR_REDIRECT_URL",
-    )
-      ? new PolarWearableProvider()
-      : new UnconfiguredWearableProvider(),
+    wearables: new UnconfiguredWearableProvider(),
     testingEquipment: new UnconfiguredTestingEquipmentProvider(),
     athleteManagement: new UnconfiguredAthleteManagementProvider(),
     governingBody: new UnconfiguredGoverningBodyProvider(),

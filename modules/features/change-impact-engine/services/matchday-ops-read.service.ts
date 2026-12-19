@@ -2,10 +2,19 @@ import type { SqlClient } from "../../academy-youth-development/database/index.t
 import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
 import type { ChangeEventRow } from "../repositories/change-event.repository.ts";
 import { ImpactEngineService } from "./impact-engine.service.ts";
-import { summarizeReadiness } from "./matchday-readiness.logic.ts";
+import {
+  computeOperationalReadiness,
+  summarizeMatchweekTasks,
+  summarizeReadiness,
+  summarizeSignoffs,
+} from "./matchday-readiness.logic.ts";
+import { MATCHWEEK_SIGNOFF_DEPARTMENTS } from "../../fixture-matchweek-manager/utils/status.utils.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const todayIso = () => new Date().toISOString().slice(0, 10);
+const isoTs = (v: unknown) =>
+  v instanceof Date ? v.toISOString() : v === null || v === undefined ? null : String(v);
+const isoDate = (v: unknown) => isoTs(v)?.slice(0, 10) ?? null;
 
 /**
  * READ-ONLY / PREVIEW-ONLY operations shared by the Rovo agent
@@ -44,17 +53,140 @@ export class MatchdayOpsReadService {
     );
   }
 
+  private async fixtureById(clubId: string, fixtureId: string) {
+    const r = await this.db.query(
+      `SELECT f.id, f.opponent, f.kickoff_at, f.venue, f.home_away, f.status,
+              c.name AS competition_name
+         FROM fixt_fixtures f
+         LEFT JOIN fixt_competitions c
+           ON c.club_id = f.club_id AND c.id = f.competition_id
+        WHERE f.club_id = $1 AND f.id = $2`,
+      [clubId, fixtureId],
+    );
+    return r.rows[0] ?? null;
+  }
+
+  private async matchweekCovering(clubId: string, kickoffDate: string) {
+    const r = await this.db.query(
+      `SELECT id, label, starts_on, ends_on, status
+         FROM fixt_matchweeks
+        WHERE club_id = $1
+          AND starts_on <= $2::date
+          AND ends_on >= $2::date
+        ORDER BY starts_on DESC
+        LIMIT 1`,
+      [clubId, kickoffDate],
+    );
+    const row = r.rows[0] as any;
+    if (!row) return null;
+    return {
+      id: row.id as string,
+      label: row.label as string,
+      startsOn: isoDate(row.starts_on),
+      endsOn: isoDate(row.ends_on),
+      status: row.status as string,
+    };
+  }
+
+  private async matchweekTasks(clubId: string, matchweekId: string) {
+    const r = await this.db.query<any>(
+      `SELECT id, title, department_id, due_at, status
+         FROM fixt_matchweek_tasks
+        WHERE club_id = $1 AND matchweek_id = $2
+        ORDER BY due_at NULLS LAST, created_at`,
+      [clubId, matchweekId],
+    );
+    return r.rows;
+  }
+
+  private async matchweekSignoffs(clubId: string, matchweekId: string) {
+    const r = await this.db.query<any>(
+      `SELECT department, status, notes, decided_at
+         FROM fixt_matchweek_signoffs
+        WHERE club_id = $1 AND matchweek_id = $2
+        ORDER BY department`,
+      [clubId, matchweekId],
+    );
+    return r.rows;
+  }
+
+  /**
+   * Full fixture operational readiness: the fixture's matchweek
+   * tasks, departmental sign-offs and change-driven action plans.
+   * This is the same combination Fixture Centre computes in the UI.
+   */
   async fixtureReadiness(clubId: string, fixtureId: string) {
     if (!UUID.test(fixtureId)) throw new Error("fixtureId must be a UUID");
-    const plans = await this.plansForFixture(clubId, fixtureId);
-    return { fixtureId, ...summarizeReadiness(plans.rows, todayIso()) };
+    const [fixture, plans] = await Promise.all([
+      this.fixtureById(clubId, fixtureId),
+      this.plansForFixture(clubId, fixtureId),
+    ]);
+    if (!fixture) throw new Error(`Fixture ${fixtureId} not found`);
+
+    const kickoffAt = isoTs(fixture.kickoff_at);
+    const kickoffDate = kickoffAt?.slice(0, 10) ?? null;
+    const matchweek = kickoffDate
+      ? await this.matchweekCovering(clubId, kickoffDate)
+      : null;
+
+    const [taskRows, signoffRows] = matchweek
+      ? await Promise.all([
+          this.matchweekTasks(clubId, matchweek.id),
+          this.matchweekSignoffs(clubId, matchweek.id),
+        ])
+      : [[], []];
+
+    const actions = summarizeReadiness(plans.rows, todayIso());
+    const tasks = summarizeMatchweekTasks(taskRows);
+    const signOffs = summarizeSignoffs(
+      signoffRows,
+      [...MATCHWEEK_SIGNOFF_DEPARTMENTS],
+    );
+    const readiness = computeOperationalReadiness({
+      hasMatchweek: Boolean(matchweek),
+      tasks,
+      signOffs,
+      actions,
+    });
+
+    return {
+      fixtureId,
+      fixture: {
+        id: fixture.id,
+        opponent: fixture.opponent,
+        kickoffAt,
+        venue: fixture.venue ?? null,
+        homeAway: fixture.home_away ?? null,
+        status: fixture.status,
+        competitionName: fixture.competition_name ?? null,
+      },
+      matchweek,
+      asOf: actions.asOf,
+      scope: "fixture-operational-readiness",
+      signOffsIncluded: true,
+      matchweekTasksIncluded: true,
+      actionsCleared: actions.actionsCleared,
+      outstanding: actions.outstanding,
+      overdue: actions.overdue,
+      counts: actions.counts,
+      blockers: actions.blockers,
+      departments: actions.departments,
+      matchweekTasks: tasks,
+      signOffs,
+      readiness,
+    };
   }
 
   async departmentReadiness(clubId: string, fixtureId: string) {
     const r = await this.fixtureReadiness(clubId, fixtureId);
     return {
-      fixtureId, asOf: r.asOf, signOffsIncluded: r.signOffsIncluded,
+      fixtureId,
+      asOf: r.asOf,
+      signOffsIncluded: r.signOffsIncluded,
       departments: r.departments,
+      signOffs: r.signOffs,
+      matchweekTasks: r.matchweekTasks,
+      readiness: r.readiness,
     };
   }
 

@@ -65,6 +65,86 @@ router.put(
   },
 );
 
+const ACCOUNT_ID = z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9:_-]+$/);
+const inviteBody = z.strictObject({
+  departmentKey: z.string().trim().min(1).max(100),
+  inviteEmail: z.string().trim().email().max(254),
+  atlassianAccountId: ACCOUNT_ID,
+});
+const inviteIdParams = z.object({ id: z.uuid() });
+
+// The invitee's own Atlassian account id, carried on the verified
+// principal. Absent for dev-token principals that predate it.
+const accountIdOf = (req: { auth?: { atlassianAccountId?: string } }) =>
+  req.auth?.atlassianAccountId ?? "";
+
+router.get(
+  "/staff-invites",
+  requirePermission(Permission.ActionPlansRead),
+  async (req, res) => {
+    const svc = await getJiraSyncService();
+    res.json({ data: await svc.listStaffInvites(clubOf(req)) });
+  },
+);
+
+router.post(
+  "/staff-invites",
+  requirePermission(Permission.ActionPlansManage),
+  validateBody(inviteBody),
+  auditMutation({ action: "jira.staff-invite.create", resourceType: "jira-staff-invites" }),
+  async (req, res) => {
+    const svc = await getJiraSyncService();
+    res.json({
+      data: await svc.createStaffInvite(clubOf(req), {
+        ...req.body,
+        invitedBy: req.auth?.userId,
+      }),
+    });
+  },
+);
+
+router.delete(
+  "/staff-invites/:id",
+  requirePermission(Permission.ActionPlansManage),
+  validateParams(inviteIdParams),
+  auditMutation({ action: "jira.staff-invite.revoke", resourceType: "jira-staff-invites" }),
+  async (req, res) => {
+    const svc = await getJiraSyncService();
+    res.json({ data: await svc.revokeStaffInvite(clubOf(req), req.params.id as string) });
+  },
+);
+
+// Invitee inbox: any club member who can read action plans sees
+// only the pending invites addressed to their own Atlassian
+// account - the service matches on the verified account id.
+router.get(
+  "/staff-invites/mine",
+  requirePermission(Permission.ActionPlansRead),
+  async (req, res) => {
+    const svc = await getJiraSyncService();
+    res.json({ data: await svc.listMyStaffInvites(clubOf(req), accountIdOf(req)) });
+  },
+);
+
+router.post(
+  "/staff-invites/:id/respond",
+  requirePermission(Permission.ActionPlansRead),
+  validateParams(inviteIdParams),
+  validateBody(z.strictObject({ accept: z.boolean() })),
+  auditMutation({ action: "jira.staff-invite.respond", resourceType: "jira-staff-invites" }),
+  async (req, res) => {
+    const svc = await getJiraSyncService();
+    res.json({
+      data: await svc.respondToStaffInvite(
+        clubOf(req),
+        req.params.id as string,
+        accountIdOf(req),
+        req.body.accept,
+      ),
+    });
+  },
+);
+
 const eventParams = z.object({ id: z.uuid() });
 const COORD_AUDIT = { resourceType: "change-events" } as const;
 

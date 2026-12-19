@@ -27,6 +27,7 @@ import {
 } from "../shared/ui";
 import { canPerform } from "../../workflows/permissions";
 import { departmentLabel, moduleLabel } from "../shared/departments";
+import AskMatchdayAI, { buildFixtureChangePrompt } from "./AskMatchdayAI";
 import {
   createJiraIssueFromActionPlan,
   ensureCoordinationIssue,
@@ -182,6 +183,9 @@ export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) 
       <Panel
         title="Fixture change history"
         subtitle="Reschedules, kickoff changes and postponements recorded for this fixture."
+        action={
+          <AskMatchdayAI fixture={fixture} prompt={buildFixtureChangePrompt(fixture)} />
+        }
       >
         <LoadingOrError loading={events.loading} error={events.error} />
         {!events.loading && !events.items.length ? (

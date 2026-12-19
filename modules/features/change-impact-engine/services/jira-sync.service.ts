@@ -198,6 +198,165 @@ export class JiraSyncService {
     return this.listStaffMap(clubId);
   }
 
+  async listStaffInvites(clubId: string) {
+    const r = await this.db.query<{
+      id: string; department_key: string; invite_email: string;
+      atlassian_account_id: string; created_at: string | Date;
+    }>(
+      `SELECT id, department_key, invite_email, atlassian_account_id, created_at
+         FROM impact_jira_staff_invites
+        WHERE club_id = $1 AND status = 'pending'
+        ORDER BY department_key`,
+      [clubId],
+    );
+    return r.rows.map((x) => ({
+      id: x.id,
+      departmentKey: x.department_key,
+      inviteEmail: x.invite_email,
+      atlassianAccountId: x.atlassian_account_id,
+      createdAt: x.created_at,
+    }));
+  }
+
+  /**
+   * Creates or refreshes the pending invite for a department. The
+   * caller has already resolved inviteEmail to an Atlassian account
+   * id via Jira; the mapping stays inactive until the invitee
+   * accepts through respondToStaffInvite.
+   */
+  async createStaffInvite(
+    clubId: string,
+    invite: {
+      departmentKey: string;
+      inviteEmail: string;
+      atlassianAccountId: string;
+      invitedBy?: string;
+    },
+  ) {
+    const updated = await this.db.query<{ id: string }>(
+      `UPDATE impact_jira_staff_invites
+          SET invite_email = $3,
+              atlassian_account_id = $4,
+              invited_by = $5,
+              updated_at = now()
+        WHERE club_id = $1 AND department_key = $2 AND status = 'pending'
+        RETURNING id`,
+      [
+        clubId,
+        invite.departmentKey,
+        invite.inviteEmail,
+        invite.atlassianAccountId,
+        invite.invitedBy ?? null,
+      ],
+    );
+    if (!updated.rows[0]) {
+      await this.db.query(
+        `INSERT INTO impact_jira_staff_invites
+           (club_id, department_key, invite_email, atlassian_account_id, invited_by)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          clubId,
+          invite.departmentKey,
+          invite.inviteEmail,
+          invite.atlassianAccountId,
+          invite.invitedBy ?? null,
+        ],
+      );
+    }
+    return this.listStaffInvites(clubId);
+  }
+
+  /** Admin revokes a still-pending invite; accepted/declined rows stay for audit. */
+  async revokeStaffInvite(clubId: string, inviteId: string) {
+    await this.db.query(
+      `DELETE FROM impact_jira_staff_invites
+        WHERE club_id = $1 AND id = $2 AND status = 'pending'`,
+      [clubId, inviteId],
+    );
+    return this.listStaffInvites(clubId);
+  }
+
+  /** Pending invites addressed to one Atlassian account. */
+  async listMyStaffInvites(clubId: string, accountId: string) {
+    if (!accountId) return [];
+    const r = await this.db.query<{
+      id: string; department_key: string; invite_email: string;
+      atlassian_account_id: string; created_at: string | Date;
+    }>(
+      `SELECT id, department_key, invite_email, atlassian_account_id, created_at
+         FROM impact_jira_staff_invites
+        WHERE club_id = $1 AND status = 'pending'
+          AND atlassian_account_id = $2
+        ORDER BY department_key`,
+      [clubId, accountId],
+    );
+    return r.rows.map((x) => ({
+      id: x.id,
+      departmentKey: x.department_key,
+      inviteEmail: x.invite_email,
+      atlassianAccountId: x.atlassian_account_id,
+      createdAt: x.created_at,
+    }));
+  }
+
+  /**
+   * Invitee response. Only the account the invite was addressed to
+   * may answer it, and only while it is pending - a missing or
+   * mismatched invite is a 404 so invite ids cannot be probed.
+   * Accept activates the department mapping; decline just closes it.
+   */
+  async respondToStaffInvite(
+    clubId: string,
+    inviteId: string,
+    accountId: string,
+    accept: boolean,
+  ) {
+    const found = await this.db.query<{
+      id: string; department_key: string; status: string;
+      atlassian_account_id: string;
+    }>(
+      `SELECT id, department_key, status, atlassian_account_id
+         FROM impact_jira_staff_invites
+        WHERE club_id = $1 AND id = $2`,
+      [clubId, inviteId],
+    );
+    const invite = found.rows[0];
+    if (
+      !invite ||
+      invite.status !== "pending" ||
+      invite.atlassian_account_id !== accountId
+    ) {
+      throw new HttpError(404, "Invitation not found");
+    }
+
+    if (!accept) {
+      await this.db.query(
+        `UPDATE impact_jira_staff_invites
+            SET status = 'declined', responded_at = now(), updated_at = now()
+          WHERE club_id = $1 AND id = $2`,
+        [clubId, inviteId],
+      );
+      return { status: "declined" as const, departmentKey: invite.department_key };
+    }
+
+    await this.db.query(
+      `INSERT INTO impact_jira_staff_map
+         (club_id, department_key, atlassian_account_id)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (club_id, department_key)
+       DO UPDATE SET atlassian_account_id = EXCLUDED.atlassian_account_id,
+                     updated_at = now()`,
+      [clubId, invite.department_key, invite.atlassian_account_id],
+    );
+    await this.db.query(
+      `UPDATE impact_jira_staff_invites
+          SET status = 'accepted', responded_at = now(), updated_at = now()
+        WHERE club_id = $1 AND id = $2`,
+      [clubId, inviteId],
+    );
+    return { status: "accepted" as const, departmentKey: invite.department_key };
+  }
+
   static readonly COORDINATION_LOCK_SECONDS = 120;
 
   /**

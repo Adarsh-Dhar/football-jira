@@ -11,5 +11,6 @@ import { migration as m9 } from "./010_add_fixture_provenance_and_jira_link.ts";
 import { migration as m10 } from "./011_change_event_details_department_and_approval_lock.ts";
 import { migration as m11 } from "./012_jira_sync_and_staff_map.ts";
 import { migration as m12 } from "./013_jira_coordination_lock_and_event_order.ts";
+import { migration as m13 } from "./014_jira_staff_invites.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13];

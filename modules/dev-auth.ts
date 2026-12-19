@@ -57,6 +57,13 @@ const developmentPrincipal: AuthPrincipal = {
   permissions: ["*"],
 };
 
+// Lets the Jira staff-invite flow be exercised with curl: invites
+// addressed to this account id can be accepted by the dev token.
+const devAccountIdentity = {
+  atlassianAccountId:
+    process.env.DEV_ACCOUNT_ID ?? "dev-atlassian-account",
+};
+
 const devAuthAllowed =
   process.env.NODE_ENV !== "production" &&
   process.env.ALLOW_DEV_AUTH === "true";
@@ -77,11 +84,11 @@ for (const module of mods) {
       // Local curl authentication is opt-in.
       // Never enable it on a publicly exposed server.
       if (devAuthAllowed && token === DEV_TOKEN) {
-        return { ...developmentPrincipal };
+        return { ...developmentPrincipal, ...devAccountIdentity };
       }
 
       if (mcpInternalToken && token === mcpInternalToken) {
-        return { ...developmentPrincipal };
+        return { ...developmentPrincipal, ...devAccountIdentity };
       }
 
       // All Forge requests must pass FIT verification

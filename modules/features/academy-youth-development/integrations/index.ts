@@ -22,7 +22,6 @@ export * from "./football/ports.ts";
 export * from "./staff-verification/ports.ts";
 
 export * from "./performance/veo.client.ts";
-export * from "./performance/polar.client.ts";
 export * from "./performance/ports.ts";
 
 export * from "./medical/ports.ts";

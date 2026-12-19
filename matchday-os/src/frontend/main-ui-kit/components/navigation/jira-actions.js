@@ -56,6 +56,68 @@ export async function fetchJiraWorkItems({ maxResults = 15, issueKeys = [] } = {
 }
 
 /**
+ * Resolves an email address to a Jira user via the user-search
+ * endpoint (as the signed-in user). Returns
+ * { accountId, displayName, email } or null when Jira knows no
+ * matching user. Throws on API failure so callers can tell
+ * "not found" apart from "lookup failed".
+ */
+export async function findJiraUserByEmail(email) {
+  const query = String(email || "").trim();
+  if (!query) return null;
+  const response = await requestJira(
+    `/rest/api/3/user/search?query=${encodeURIComponent(query)}`,
+    { method: "GET", headers: await jiraHeaders() },
+  );
+  if (!response || !response.ok) {
+    throw new Error(
+      `Jira user lookup failed (${response?.status ?? "no response"})`,
+    );
+  }
+  const data = await response.json();
+  const users = Array.isArray(data) ? data : [];
+  const lower = query.toLowerCase();
+  const exact = users.find(
+    (u) => String(u?.emailAddress || "").toLowerCase() === lower,
+  );
+  const user = exact || users[0];
+  if (!user?.accountId) return null;
+  return {
+    accountId: String(user.accountId),
+    displayName: String(user.displayName || user.accountId),
+    email: String(user.emailAddress || query),
+  };
+}
+
+/**
+ * Looks up ONE Jira user by Atlassian account ID
+ * (GET /rest/api/3/user?accountId=...). Returns
+ * { accountId, displayName } or null on 404. Throws on other
+ * API failures so callers can distinguish "not found" from
+ * "lookup failed".
+ */
+export async function lookupJiraUserByAccountId(accountId) {
+  const id = String(accountId || "").trim();
+  if (!id) return null;
+  const response = await requestJira(
+    `/rest/api/3/user?accountId=${encodeURIComponent(id)}`,
+    { method: "GET", headers: await jiraHeaders() },
+  );
+  if (response?.status === 404) return null;
+  if (!response || !response.ok) {
+    throw new Error(
+      `Jira user lookup failed (${response?.status ?? "no response"})`,
+    );
+  }
+  const user = await response.json();
+  if (!user?.accountId) return null;
+  return {
+    accountId: String(user.accountId),
+    displayName: String(user.displayName || user.accountId),
+  };
+}
+
+/**
  * Loads the Jira projects the signed-in user can create issues
  * in. Project search does NOT return issue types, so callers
  * must fetch them per project via fetchJiraIssueTypes.

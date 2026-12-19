@@ -258,6 +258,113 @@ describe("jira integration (real Postgres)", {
     assert.equal(r.status, "open");
   });
 
+  it("staff invites: accept activates the mapping, wrong account is refused", async () => {
+    const created = await as(CLUB_A, () => syncSvc().createStaffInvite(CLUB_A, {
+      departmentKey: "facilities",
+      inviteEmail: "sam@example.com",
+      atlassianAccountId: "acct-sam-1",
+      invitedBy: "admin-user",
+    }));
+    assert.equal(created.length, 1);
+    assert.equal(created[0]!.inviteEmail, "sam@example.com");
+    const inviteId = created[0]!.id;
+
+    // Pending only - the staff map stays empty until acceptance.
+    assert.deepEqual(
+      (await as(CLUB_A, () => syncSvc().listStaffMap(CLUB_A)))
+        .filter((m) => m.departmentKey === "facilities"),
+      [],
+    );
+    assert.equal(
+      (await as(CLUB_A, () => syncSvc().listMyStaffInvites(CLUB_A, "acct-sam-1"))).length,
+      1,
+    );
+    assert.equal(
+      (await as(CLUB_A, () => syncSvc().listMyStaffInvites(CLUB_A, "acct-other"))).length,
+      0,
+    );
+
+    // A different Atlassian account cannot answer the invite.
+    await assert.rejects(
+      () => as(CLUB_A, () => syncSvc().respondToStaffInvite(CLUB_A, inviteId, "acct-other", true)),
+      (e: unknown) => e instanceof HttpError && e.status === 404,
+    );
+
+    const done = await as(CLUB_A, () =>
+      syncSvc().respondToStaffInvite(CLUB_A, inviteId, "acct-sam-1", true));
+    assert.deepEqual(done, { status: "accepted", departmentKey: "facilities" });
+
+    const map = await as(CLUB_A, () => syncSvc().listStaffMap(CLUB_A));
+    assert.equal(
+      map.find((m) => m.departmentKey === "facilities")?.atlassianAccountId,
+      "acct-sam-1",
+    );
+    // Answered invites leave the pending inbox and cannot be replayed.
+    assert.equal(
+      (await as(CLUB_A, () => syncSvc().listMyStaffInvites(CLUB_A, "acct-sam-1"))).length,
+      0,
+    );
+    await assert.rejects(
+      () => as(CLUB_A, () => syncSvc().respondToStaffInvite(CLUB_A, inviteId, "acct-sam-1", true)),
+      (e: unknown) => e instanceof HttpError && e.status === 404,
+    );
+  });
+
+  it("staff invites: decline closes it; re-invite refreshes the pending row", async () => {
+    const first = await as(CLUB_A, () => syncSvc().createStaffInvite(CLUB_A, {
+      departmentKey: "kit-equipment",
+      inviteEmail: "kim@example.com",
+      atlassianAccountId: "acct-kim-1",
+    }));
+    const inviteId = first[0]!.id;
+
+    const declined = await as(CLUB_A, () =>
+      syncSvc().respondToStaffInvite(CLUB_A, inviteId, "acct-kim-1", false));
+    assert.equal(declined.status, "declined");
+    assert.deepEqual(
+      (await as(CLUB_A, () => syncSvc().listStaffMap(CLUB_A)))
+        .filter((m) => m.departmentKey === "kit-equipment"),
+      [],
+    );
+
+    // A fresh invite for the same department creates a new pending row.
+    const second = await as(CLUB_A, () => syncSvc().createStaffInvite(CLUB_A, {
+      departmentKey: "kit-equipment",
+      inviteEmail: "kim@example.com",
+      atlassianAccountId: "acct-kim-1",
+    }));
+    assert.equal(second.length, 1);
+    assert.notEqual(second[0]!.id, inviteId);
+
+    // Admin revoke removes only the pending row.
+    await as(CLUB_A, () => syncSvc().revokeStaffInvite(CLUB_A, second[0]!.id));
+    assert.equal(
+      (await as(CLUB_A, () => syncSvc().listStaffInvites(CLUB_A)))
+        .filter((i) => i.departmentKey === "kit-equipment").length,
+      0,
+    );
+  });
+
+  it("staff invites are club-isolated", async () => {
+    await as(CLUB_A, () => syncSvc().createStaffInvite(CLUB_A, {
+      departmentKey: "communications",
+      inviteEmail: "sam@example.com",
+      atlassianAccountId: "acct-sam-9",
+    }));
+    assert.equal(await as(CLUB_B, () => syncSvc().listStaffInvites(CLUB_B)).then((r) => r.length), 0);
+    assert.equal(
+      (await as(CLUB_B, () => syncSvc().listMyStaffInvites(CLUB_B, "acct-sam-9"))).length,
+      0,
+    );
+    // Club B cannot answer club A's invite even knowing its id.
+    const mine = await as(CLUB_A, () => syncSvc().listStaffInvites(CLUB_A));
+    const invite = mine.find((i) => i.departmentKey === "communications")!;
+    await assert.rejects(
+      () => as(CLUB_B, () => syncSvc().respondToStaffInvite(CLUB_B, invite.id, "acct-sam-9", true)),
+      (e: unknown) => e instanceof HttpError && e.status === 404,
+    );
+  });
+
   it("assignment and due-date changes are mirrored, including clearing", async () => {
     const { id, key } = await linked("open");
     await as(CLUB_A, () => syncSvc().applyIssueState(CLUB_A, {

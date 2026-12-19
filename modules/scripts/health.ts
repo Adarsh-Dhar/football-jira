@@ -4,7 +4,7 @@ import { checkAcademyIntegrationsHealth } from "../features/academy-youth-develo
 const r = await checkAcademyIntegrationsHealth();
 console.table(
   r.results.filter((x) =>
-    /polar|football|wearab|competition/i.test(x.provider),
+    /football|wearab|competition/i.test(x.provider),
   ),
 );
 console.log(`overall healthy: ${r.healthy}`);

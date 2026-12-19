@@ -297,7 +297,7 @@ describe("SuggestionsService", () => {
       { id: "ts-1", label: "Tactical session (2026-02-01, completed)" },
     ]);
     db.seedEvidence("perf_gps_imports", [
-      { id: "gps-1", label: "polar session-1 (imported, 42 rows)" },
+      { id: "gps-1", label: "session-1 (imported, 42 rows)" },
     ]);
     db.seedEvidence("perf_metric_observations", [
       { id: "pm-1", label: "sprint_speed 28.4 km/h (2026-02-01)" },

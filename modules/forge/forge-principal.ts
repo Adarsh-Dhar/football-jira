@@ -155,6 +155,7 @@ export async function verifyForgePrincipal(
       roles: [],
       permissions: [],
       clubIds: [],
+      atlassianAccountId: identity.accountId,
     };
   }
 
@@ -181,5 +182,7 @@ export async function verifyForgePrincipal(
       active.roles ?? [],
       active.permissions ?? [],
     ),
+
+    atlassianAccountId: identity.accountId,
   };
 }

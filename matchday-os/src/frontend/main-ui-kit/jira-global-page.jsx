@@ -22,6 +22,7 @@ import {
 } from "./api";
 
 import AreaShell from "./components/navigation/AreaShell";
+import JiraStaffInvites from "./components/navigation/JiraStaffInvites";
 import JiraStaffMapSettings from "./components/navigation/JiraStaffMapSettings";
 
 const API = {
@@ -329,6 +330,7 @@ const App = () => {
             </Stack>
           </Box>
         ) : null}
+        <JiraStaffInvites />
         {(activeClub?.roles || []).includes("admin") ? (
           <JiraStaffMapSettings />
         ) : null}

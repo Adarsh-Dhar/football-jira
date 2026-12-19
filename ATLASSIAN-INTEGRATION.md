@@ -53,4 +53,4 @@ Confluence runbook publishing, Teamwork Graph connector (future, per recommendat
 | 35 | Production config | **Open** |
 
 ## Readiness caveat
-`get-fixture-readiness` covers change-driven actions only (`signOffsIncluded:false`).
+`get-fixture-readiness` now covers matchweek tasks, departmental sign-offs and change-driven actions (`signOffsIncluded:true`, `matchweekTasksIncluded:true`) and returns an overall `readiness.label`.

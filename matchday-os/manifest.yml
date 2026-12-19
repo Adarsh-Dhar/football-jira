@@ -5,6 +5,9 @@ permissions:
     # issues when a manager approves a fixture-change action plan.
     - read:jira-work
     - write:jira-work
+    # Lets the Jira staff-mapping settings resolve invite emails to
+    # Atlassian account IDs via the Jira user-search endpoint.
+    - read:jira-user
     # The Jira event endpoint runs with appSystemToken enabled, so the
     # backend can re-read canonical issue state with the system token.
     - read:app-system-token
@@ -81,9 +84,9 @@ modules:
       endpoint: md-rovo-fixture-ready
       actionVerb: GET
       description: >
-        Outstanding and overdue operational actions for a fixture.
-        Covers change-driven actions only; department sign-offs are not
-        included.
+        Full operational readiness for a fixture: matchweek tasks,
+        departmental sign-offs and change-driven actions, with an
+        overall readiness label and blockers.
       inputs:
         fixtureId: &fixtureId
           title: Fixture ID
@@ -131,7 +134,9 @@ modules:
       name: Get department readiness
       endpoint: md-rovo-dept-readiness
       actionVerb: GET
-      description: Per-department outstanding and overdue action counts for a fixture.
+      description: >
+        Per-department readiness for a fixture: change-driven action
+        totals plus matchweek departmental sign-off status.
       inputs:
         fixtureId: *fixtureId
   # Playbooks the agent loads on demand (SKILL.md in each directory).
@@ -167,9 +172,10 @@ modules:
         actions and readiness using ONLY data returned by your actions.
         Clearly separate verified facts from recommendations.
         Never invent fixture details or operational status.
-        Readiness data covers change-driven actions and excludes
-        department sign-offs - say so rather than declaring a fixture
-        "ready".
+        Readiness data covers matchweek tasks, departmental sign-offs
+        and change-driven actions. Use the readiness label and blocker
+        reasons the actions return; only say a fixture is "ready" when
+        the readiness label is Ready.
         You can only read and preview. Never approve fixture changes,
         approve action plans or sign off departments; tell staff to do
         that in MATCHDAY CONTROL.
