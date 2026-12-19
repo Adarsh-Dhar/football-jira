@@ -1497,12 +1497,15 @@ async function seedRecruitment(db: Client, ctx: ScenarioContext): Promise<void> 
     ?? ctx.staff.find((s) => /recruit/i.test(s.dept))?.id
     ?? ctx.staff[7]?.id;
 
+  // recruit_targets.title is the player's display name (the Add
+  // player form labels it "Player name"), so seed real names rather
+  // than descriptive placeholders.
   const targetDefs: [string, string, string][] = [
-    ["Target — CB cover, 24, Liga Portugal 2", "CB", "Liga Portugal 2"],
-    ["Target — ST, 21, U21 international", "ST", "National U21"],
-    ["Target — GK, 27, free agent", "GK", "Free agent"],
-    ["Target — RW, 19, academy graduate", "RW", "Academy"],
-    ["Target — CM, 23, Scandinavian league", "CM", "Nordic league"],
+    ["Bruno Carvalho", "CB", "Liga Portugal 2"],
+    ["Youssef El Amrani", "ST", "National U21"],
+    ["Luka Bergström", "GK", "Free agent"],
+    ["Malik Diallo", "RW", "Academy"],
+    ["Santiago Vega", "CM", "Nordic league"],
   ];
   const targetIds: string[] = [];
   for (let i = 0; i < targetDefs.length; i++) {
@@ -4745,7 +4748,9 @@ export async function seedPlayer360(
     if (!recruitLinked.has(p.id)) {
       const rt = await ins(db, ctx, "recruit_targets", {
         squad_player_id: p.id,
-        title: `Recruitment watch — ${RECRUIT_POSITIONS[i % RECRUIT_POSITIONS.length]}, ${19 + (i % 8)}, ${RECRUIT_LEAGUES[i % RECRUIT_LEAGUES.length]}`,
+        // title is the player name; squad_player_id links back to the
+        // squad record for the canonical full_name.
+        title: fullName,
         position: RECRUIT_POSITIONS[i % RECRUIT_POSITIONS.length],
         current_club: CLUBS[(i + 1) % CLUBS.length],
         provider_ref: `demo/provider/${i}`,

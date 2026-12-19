@@ -3,15 +3,22 @@ import {
   Box,
   Button,
   Checkbox,
+  Icon,
   Inline,
   Lozenge,
   SectionMessage,
+  Spinner,
   Stack,
   Text,
   Textfield,
 } from "@forge/react";
 
 import { apiRequest, getActiveAccountId } from "../../api";
+import {
+  findJiraUserByEmail,
+  inviteeKind,
+  lookupJiraUserByAccountId,
+} from "../navigation/jira-actions";
 import { CLUB_ROLES } from "../../workflows/permissions";
 import ConfirmActionModal from "../shared/ConfirmActionModal";
 import FormRenderer from "../shared/FormRenderer";
@@ -79,7 +86,8 @@ export default function ClubMembersPanel({ onChanged }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [accountId, setAccountId] = useState("");
+  const [invitee, setInvitee] = useState("");
+  const [inviteeCheck, setInviteeCheck] = useState({ status: "idle", input: "" });
   const [inviteRoles, setInviteRoles] = useState([]);
   const [expiresInDays, setExpiresInDays] = useState("7");
   const [inviting, setInviting] = useState(false);
@@ -114,6 +122,98 @@ export default function ClubMembersPanel({ onChanged }) {
     void load();
   }, [load]);
 
+  // Debounced Jira lookup for the invite field. Email input must resolve
+  // to an Atlassian account before it can be invited; account-id input is
+  // verified when possible but can still be submitted directly.
+  useEffect(() => {
+    const value = invitee.trim();
+    const kind = inviteeKind(value);
+    let cancelled = false;
+
+    if (kind === "empty") {
+      setInviteeCheck({ status: "idle", input: value });
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (kind === "invalid") {
+      setInviteeCheck({
+        status: "invalid",
+        kind,
+        input: value,
+        message: "Enter a valid email address or Atlassian account ID.",
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setInviteeCheck({ status: "checking", kind, input: value });
+    const timer = setTimeout(async () => {
+      try {
+        if (kind === "email") {
+          const user = await findJiraUserByEmail(value);
+          if (cancelled) return;
+          setInviteeCheck(
+            user
+              ? {
+                  status: "found",
+                  kind,
+                  input: value,
+                  accountId: user.accountId,
+                  displayName: user.displayName,
+                  email: user.email,
+                }
+              : {
+                  status: "not-found",
+                  kind,
+                  input: value,
+                  message: "No Atlassian account found for this email.",
+                },
+          );
+        } else {
+          const user = await lookupJiraUserByAccountId(value);
+          if (cancelled) return;
+          setInviteeCheck(
+            user
+              ? {
+                  status: "found",
+                  kind,
+                  input: value,
+                  accountId: user.accountId,
+                  displayName: user.displayName,
+                }
+              : {
+                  status: "not-found",
+                  kind,
+                  input: value,
+                  accountId: value,
+                  message:
+                    "No Atlassian user found for this account ID; you can still send the invitation.",
+                },
+          );
+        }
+      } catch {
+        if (cancelled) return;
+        setInviteeCheck({
+          status: "error",
+          kind,
+          input: value,
+          accountId: kind === "accountId" ? value : "",
+          message:
+            kind === "accountId"
+              ? "Could not check Atlassian right now; you can still send the invitation."
+              : "Could not check Atlassian right now.",
+        });
+      }
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [invitee]);
+
   function toggleRole(list, setList, role) {
     setList((current) =>
       current.includes(role)
@@ -122,10 +222,29 @@ export default function ClubMembersPanel({ onChanged }) {
     );
   }
 
+  function inviteTargetAccountId() {
+    const input = invitee.trim();
+    const kind = inviteeKind(input);
+    if (
+      inviteeCheck.status === "found" &&
+      inviteeCheck.accountId &&
+      inviteeCheck.input === input
+    ) {
+      return inviteeCheck.accountId;
+    }
+    // Account IDs remain submittable without a successful Jira lookup so
+    // the original workflow still works if user search is unavailable.
+    return kind === "accountId" ? input : "";
+  }
+
   async function invite() {
-    const id = accountId.trim();
-    if (!id) {
-      setError("Enter the invitee's Atlassian account ID.");
+    const accountId = inviteTargetAccountId();
+    if (!accountId) {
+      setError(
+        inviteeKind(invitee.trim()) === "email"
+          ? "Enter an email address that exists in Atlassian."
+          : "Enter the invitee's email or Atlassian account ID.",
+      );
       return;
     }
     if (!inviteRoles.length) {
@@ -140,15 +259,20 @@ export default function ClubMembersPanel({ onChanged }) {
       await apiRequest(`${FORGE}/invitations`, {
         method: "POST",
         body: {
-          accountId: id,
+          accountId,
           roles: inviteRoles,
           ...(Number.isInteger(days) && days >= 1 && days <= 30
             ? { expiresInDays: days }
             : {}),
         },
       });
-      setNotice(`Invitation sent to ${id}. It is valid for ${Number.isInteger(days) ? days : 7} days.`);
-      setAccountId("");
+      const matchedCheck =
+        inviteeCheck.input === invitee.trim() ? inviteeCheck : null;
+      const inviteeLabel =
+        matchedCheck?.displayName || matchedCheck?.email || accountId;
+      setNotice(`Invitation sent to ${inviteeLabel}. It is valid for ${Number.isInteger(days) ? days : 7} days.`);
+      setInvitee("");
+      setInviteeCheck({ status: "idle", input: "" });
       setInviteRoles([]);
       await load();
     } catch (err) {
@@ -227,6 +351,12 @@ export default function ClubMembersPanel({ onChanged }) {
   }
 
   const selfAccountId = getActiveAccountId();
+  const inviteInput = invitee.trim();
+  const inviteAccountId = inviteTargetAccountId();
+  const inviteeStatus =
+    inviteeCheck.input === inviteInput
+      ? inviteeCheck
+      : { status: inviteInput ? "checking" : "idle", input: inviteInput };
 
   return (
     <Stack space="space.250">
@@ -242,15 +372,38 @@ export default function ClubMembersPanel({ onChanged }) {
             <Stack space="space.150">
               <Text weight="semibold">Invite a member</Text>
               <Text size="small" color="color.text.subtle">
-                Enter the person's Atlassian account ID (visible on their SCOUT DESK profile or in Jira user search) and the roles they should hold. They accept the invitation from the club invitations picker after signing in.
+                Enter the person's email address or Atlassian account ID and the roles they should hold. Email addresses are checked against Jira and matched to the correct account automatically. They accept the invitation from the club invitations picker after signing in.
               </Text>
-              <Field label="Atlassian account ID">
+              <Field label="Email or Atlassian account ID">
                 <Textfield
-                  value={accountId}
-                  onChange={(event) => setAccountId(event.target.value)}
-                  placeholder="e.g. 712020:abc123-def456"
+                  value={invitee}
+                  onChange={(event) => setInvitee(event.target.value)}
+                  placeholder="name@club.com or 712020:abc123-def456"
                 />
               </Field>
+              {inviteeStatus.status === "checking" ? (
+                <Inline alignBlock="center" space="space.100">
+                  <Spinner size="small" />
+                  <Text size="small" color="color.text.subtle">Checking Atlassian…</Text>
+                </Inline>
+              ) : null}
+              {inviteeStatus.status === "found" ? (
+                <Inline alignBlock="center" space="space.100" shouldWrap>
+                  <Icon glyph="check-mark" color="color.icon.success" label="" size="small" />
+                  <Text size="small" color="color.text.success">
+                    Found in Atlassian{inviteeStatus.displayName ? `: ${inviteeStatus.displayName}` : ""}
+                    {inviteeStatus.email ? ` (${inviteeStatus.email})` : ""}
+                  </Text>
+                  <Text size="small" color="color.text.subtle">
+                    Account ID: {safeText(inviteeStatus.accountId, 60)}
+                  </Text>
+                </Inline>
+              ) : null}
+              {["invalid", "not-found", "error"].includes(inviteeStatus.status) ? (
+                <Text size="small" color="color.text.warning">
+                  {inviteeStatus.message}
+                </Text>
+              ) : null}
               <Field label="Roles">
                 <Inline shouldWrap space="space.150">
                   {GRANTABLE_ROLES.map((role) => (
@@ -272,7 +425,7 @@ export default function ClubMembersPanel({ onChanged }) {
               <Inline>
                 <Button
                   appearance="primary"
-                  isDisabled={inviting || !accountId.trim() || !inviteRoles.length}
+                  isDisabled={inviting || !inviteAccountId || !inviteRoles.length}
                   onClick={() => void invite()}
                 >
                   {inviting ? "Sending…" : "Send invitation"}

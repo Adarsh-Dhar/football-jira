@@ -118,6 +118,35 @@ const TOOLS: McpTool[] = [
     path: "/forge/rovo/compare-players",
   },
   {
+    name: "get_scouting_shortlist",
+    description:
+      "Retrieve shortlist membership by shortlist ID or search text. Returns matching shortlist summaries, or the member target IDs/details when the shortlist is resolved.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        shortlistId: { type: "string", format: "uuid" },
+        search: { type: "string", description: "Shortlist title/position/requirements search" },
+        position: { type: "string" },
+        status: { type: "string", description: "open | closed" },
+        page: { type: "integer" },
+        pageSize: { type: "integer" },
+      },
+    },
+    path: "/forge/rovo/scouting-shortlist",
+  },
+  {
+    name: "get_positional_analysis",
+    description:
+      "Analyse positional recruitment coverage: approved squad-plan requirements, current squad depth, active target pipeline and open shortlists grouped by position.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        position: { type: "string", description: "Optional position filter, e.g. CB or midfielder" },
+      },
+    },
+    path: "/forge/rovo/positional-analysis",
+  },
+  {
     name: "get_recruitment_pipeline",
     description:
       "Recruitment pipeline summary: player counts per stage, assignment counts per status and total submitted reports.",

@@ -13,7 +13,7 @@ import {
   useApiList,
 } from "../shared/ui";
 import { canPerform } from "../../workflows/permissions";
-import { distinctValues, filterPlayers, hasActiveFilters } from "./player-utils";
+import { distinctValues, filterPlayers, hasActiveFilters, targetName } from "./player-utils";
 
 export const TARGETS_PATH =
   "/modules/recruitment-scouting-talent-identification/targets";
@@ -155,15 +155,19 @@ export default function RecruitmentPipeline({ onSelect, focusTargetId, roles = [
   function targetCard(t) {
     const stage = stageOf(t);
     const derived = !["discovered", "monitoring", "shortlisted", "signed", "rejected"].includes(stage);
+    const name = targetName(t);
+    // When the target's own title differs from the displayed name (a
+    // linked squad player), keep the scouting label visible as context.
+    const alias = t.title && t.title !== name ? safeText(t.title, 50) : "";
     return (
       <Box key={t.id} xcss={softPanelStyles}>
         <Stack space="space.050">
           <Button appearance="subtle" onClick={() => onSelect(t)}>
-            {safeText(t.title, 50)}
+            {safeText(name || "Unnamed player", 50)}
           </Button>
           <Text size="small" color="color.text.subtle">
-            {[safeText(t.position, 30), safeText(t.currentClub, 30), safeText(t.nationality, 30)]
-              .filter((v) => v !== "—")
+            {[alias, safeText(t.position, 30), safeText(t.currentClub, 30), safeText(t.nationality, 30)]
+              .filter((v) => v && v !== "—")
               .join(" · ") || "No details"}
           </Text>
           <Inline space="space.100" alignBlock="center">

@@ -16,11 +16,13 @@ import type { ScoutIntelligenceService } from "../../services/scout-intelligence
 const CLUB_A = "11111111-1111-4111-8111-111111111111";
 const TARGET_ID = "22222222-2222-4222-8222-222222222222";
 const OTHER_TARGET = "33333333-3333-4333-8333-333333333333";
+const SHORTLIST_ID = "44444444-4444-4444-8444-444444444444";
 
 const READ_GRANTS = [
   "recruit.restricted.targets.read",
   "recruit.restricted.scouting-reports.read",
 ];
+const POSITION_GRANT = "season.restricted.squad-plans.read";
 
 function principal(overrides: Partial<AuthPrincipal> = {}): AuthPrincipal {
   return {
@@ -55,6 +57,12 @@ class SpyService {
   async comparePlayers(clubId: string, ids: unknown, caller: unknown) {
     return this.record("comparePlayers", clubId, [ids, caller]);
   }
+  async getScoutShortlist(clubId: string, query: unknown) {
+    return this.record("getScoutShortlist", clubId, [query]);
+  }
+  async getPositionalAnalysis(clubId: string, query: unknown) {
+    return this.record("getPositionalAnalysis", clubId, [query]);
+  }
   async getPipelineSummary(clubId: string) {
     return this.record("getPipelineSummary", clubId, []);
   }
@@ -66,6 +74,8 @@ function buildApp(opts: {
 }) {
   const service = opts.service ?? new SpyService();
   const app = express();
+  // Production mounts express.json() globally before the routers.
+  app.use(express.json());
   app.use(
     createRovoRouter({
       resolvePrincipal: async () =>
@@ -112,6 +122,10 @@ describe("rovo scout intelligence routes", () => {
     await withServer(app, async (base) => {
       const res = await get(base, "/rovo/scouting-targets");
       assert.equal(res.status, 403);
+      const shortlist = await get(base, "/rovo/scouting-shortlist");
+      assert.equal(shortlist.status, 403);
+      const positional = await get(base, "/rovo/positional-analysis");
+      assert.equal(positional.status, 403);
       // Comparison additionally requires shortlists.read, so a
       // targets+reports-only caller must still be refused here.
       const noShortlist = buildApp({ principal: principal() });
@@ -122,14 +136,29 @@ describe("rovo scout intelligence routes", () => {
         );
         assert.equal(cmp.status, 403);
       });
+      // Positional analysis also requires the approved squad-plan
+      // read grant, so recruitment reads alone are not enough.
+      const noSquadPlans = buildApp({
+        principal: principal({
+          permissions: [...READ_GRANTS, "recruit.shortlists.read"],
+        }),
+      });
+      await withServer(noSquadPlans.app, async (base3) => {
+        const pos = await get(base3, "/rovo/positional-analysis");
+        assert.equal(pos.status, 403);
+      });
     });
     assert.equal(service.calls.length, 0);
   });
 
-  it("serves all six reads scoped to the principal's club", async () => {
+  it("serves all eight reads scoped to the principal's club", async () => {
     const { app, service } = buildApp({
       principal: principal({
-        permissions: [...READ_GRANTS, "recruit.shortlists.read"],
+        permissions: [
+          ...READ_GRANTS,
+          "recruit.shortlists.read",
+          POSITION_GRANT,
+        ],
       }),
     });
     await withServer(app, async (base) => {
@@ -142,6 +171,8 @@ describe("rovo scout intelligence routes", () => {
           `/rovo/compare-players?targetIds=${TARGET_ID},${OTHER_TARGET}`,
           "comparePlayers",
         ],
+        [`/rovo/scouting-shortlist?search=summer`, "getScoutShortlist"],
+        ["/rovo/positional-analysis?position=CB", "getPositionalAnalysis"],
         ["/rovo/pipeline-summary", "getPipelineSummary"],
       ];
       for (const [path, method] of cases) {
@@ -152,7 +183,7 @@ describe("rovo scout intelligence routes", () => {
         };
         assert.equal(body.data?.data?.method, method);
       }
-      assert.equal(service.calls.length, 6);
+      assert.equal(service.calls.length, 8);
       for (const call of service.calls) {
         assert.equal(call.clubId, CLUB_A);
       }
@@ -163,8 +194,33 @@ describe("rovo scout intelligence routes", () => {
       )!;
       assert.deepEqual(profileCall.args[1], {
         userId: "user-1",
-        permissions: [...READ_GRANTS, "recruit.shortlists.read"],
+        permissions: [
+          ...READ_GRANTS,
+          "recruit.shortlists.read",
+          POSITION_GRANT,
+        ],
       });
+      const shortlistCall = service.calls.find(
+        (c) => c.method === "getScoutShortlist",
+      )!;
+      assert.deepEqual(shortlistCall.args[0], { search: "summer" });
+    });
+  });
+
+  it("accepts POST with JSON-body inputs like Forge agent invocations", async () => {
+    const { app, service } = buildApp({ principal: principal() });
+    await withServer(app, async (base) => {
+      const res = await fetch(`${base}/rovo/player-profile`, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer fit-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ targetId: TARGET_ID }),
+      });
+      assert.equal(res.status, 200);
+      const call = service.calls.find((c) => c.method === "getPlayerProfile")!;
+      assert.equal(call.args[0], TARGET_ID);
     });
   });
 

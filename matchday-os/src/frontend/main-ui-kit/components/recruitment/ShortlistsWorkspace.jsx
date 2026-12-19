@@ -27,6 +27,12 @@ import {
   recommendationTally,
   toggleSelection,
 } from "./shortlist-utils";
+import { ScoutIntelligenceButton } from "./ScoutIntelligenceAssistant";
+import {
+  genericShortlistIntelligencePrompt,
+  positionalIntelligencePrompt,
+  shortlistIntelligencePrompt,
+} from "./scout-intelligence-prompts";
 
 const BASE = "/modules/recruitment-scouting-talent-identification";
 const SHORTLISTS_PATH = `${BASE}/shortlists`;
@@ -73,11 +79,17 @@ export default function ShortlistsWorkspace({ roles = [] }) {
         title="Shortlists"
         subtitle="Recruitment targets grouped by role. Add players, then compare them using their submitted scouting reports."
         action={
-          canManage ? (
-            <Button appearance="primary" isDisabled={creating} onClick={() => setCreating(true)}>
-              New shortlist
-            </Button>
-          ) : null
+          <Inline space="space.100" alignBlock="center">
+            {canManage ? (
+              <Button appearance="primary" isDisabled={creating} onClick={() => setCreating(true)}>
+                New shortlist
+              </Button>
+            ) : null}
+            <ScoutIntelligenceButton
+              prompt={genericShortlistIntelligencePrompt()}
+              label="Ask Rovo"
+            />
+          </Inline>
         }
       >
         {creating ? (
@@ -220,6 +232,18 @@ function ShortlistDetail({ shortlist, canManage, onChanged }) {
     <Panel
       title={`${safeText(shortlist.title, 60)} · players`}
       subtitle={isOpen ? (canManage ? "Add or remove players, then tick two or more to compare." : "Tick two or more players to compare their submitted reports.") : "This shortlist is closed: members are read-only."}
+      action={
+        <Inline space="space.100" alignBlock="center">
+          <ScoutIntelligenceButton
+            prompt={shortlistIntelligencePrompt(shortlist, picked)}
+            label="Ask Rovo"
+          />
+          <ScoutIntelligenceButton
+            prompt={positionalIntelligencePrompt(shortlist.position)}
+            label="Position gaps"
+          />
+        </Inline>
+      }
     >
       {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
       <LoadingOrError loading={members.loading} error={members.error} />

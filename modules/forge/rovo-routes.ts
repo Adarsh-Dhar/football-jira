@@ -9,6 +9,7 @@
 // membership (never from the request). In non-production the MCP
 // server's internal loopback token is also accepted so the MCP
 // tools can call these routes.
+import { appendFileSync } from "node:fs";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 
@@ -19,6 +20,7 @@ import {
   ScoutIntelligenceService,
 } from "../features/recruitment-scouting-talent-identification/services/scout-intelligence.service.ts";
 import { Permission } from "../features/recruitment-scouting-talent-identification/policies/permissions.ts";
+import { Permission as SeasonPermission } from "../features/season-planning-long-term-strategy/policies/permissions.ts";
 import { hasPermission } from "../shared/permissions/index.ts";
 import { runWithClubContext } from "../shared/database/context.ts";
 import type { AuthPrincipal } from "../features/club-command-centre/middleware/authenticate.ts";
@@ -36,6 +38,17 @@ const BASE_PERMISSIONS = [
 const COMPARE_PERMISSIONS = [
   ...BASE_PERMISSIONS,
   Permission.ShortlistsRead,
+] as const;
+const SHORTLIST_PERMISSIONS = [
+  Permission.TargetsRead,
+  Permission.ShortlistsRead,
+] as const;
+// Positional analysis reads approved squad plans, so it needs the
+// season squad-plans read grant in addition to recruitment reads.
+const POSITION_PERMISSIONS = [
+  Permission.TargetsRead,
+  Permission.ShortlistsRead,
+  SeasonPermission.SquadPlansRead,
 ] as const;
 
 export interface RovoRouteDeps {
@@ -91,6 +104,69 @@ export function createRovoRouter(deps: RovoRouteDeps = {}) {
   const getService = deps.getService ?? defaultGetService;
   const router = Router();
 
+  // Temporary diagnostics: log every request that reaches the Forge
+  // router so remote (agent) calls can be traced even when they
+  // fail before auth.
+  router.use((req, _res, next) => {
+    try {
+      const body =
+        req.method === "POST" && req.body && typeof req.body === "object"
+          ? ` body=${JSON.stringify(req.body).slice(0, 500)}`
+          : "";
+      appendFileSync(
+        "/tmp/matchday-rovo-errors.log",
+        `${new Date().toISOString()} IN ${req.method} ${req.originalUrl} auth=${req.headers.authorization ? "yes" : "no"}${body}\n`,
+      );
+    } catch { /* ignore */ }
+    next();
+  });
+
+  /**
+   * Forge remote agent invocations arrive as POST with the action
+   * inputs in the JSON body (actionVerb GET is only a hint about
+   * read-only semantics). Accept both verbs and read parameters
+   * from the query string and/or the body, unwrapping the common
+   * `inputs`/`arguments` envelopes.
+   */
+  function inputParams(req: Request): Record<string, unknown> {
+    const merged: Record<string, unknown> = {
+      ...(req.query as Record<string, unknown>),
+    };
+    const body = req.body;
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      const record = body as Record<string, unknown>;
+      for (const wrapper of ["inputs", "arguments", "input", "params"]) {
+        const inner = record[wrapper];
+        if (inner && typeof inner === "object" && !Array.isArray(inner)) {
+          Object.assign(merged, inner as Record<string, unknown>);
+        }
+      }
+      for (const [key, value] of Object.entries(record)) {
+        if (!["inputs", "arguments", "input", "params"].includes(key)) {
+          merged[key] = value;
+        }
+      }
+    }
+    return merged;
+  }
+
+  const onRead = (
+    path: string,
+    requiredPermissions: readonly string[],
+    work: (
+      clubId: string,
+      caller: ScoutingCaller,
+      params: Record<string, unknown>,
+    ) => Promise<unknown>,
+  ) => {
+    const handler = (req: Request, res: Response) =>
+      guarded(req, res, requiredPermissions, (clubId, caller) =>
+        work(clubId, caller, inputParams(req)),
+      );
+    router.get(path, handler);
+    router.post(path, handler);
+  };
+
   async function guarded(
     req: Request,
     res: Response,
@@ -101,8 +177,26 @@ export function createRovoRouter(deps: RovoRouteDeps = {}) {
     ) => Promise<unknown>,
   ) {
     const token = bearerToken(req);
-    const principal = token ? await resolvePrincipal(token) : null;
+    let principal: AuthPrincipal | null = null;
+    try {
+      principal = token ? await resolvePrincipal(token) : null;
+    } catch (e) {
+      try {
+        appendFileSync(
+          "/tmp/matchday-rovo-errors.log",
+          `${new Date().toISOString()} ${req.method} ${req.originalUrl} :: principal-resolution threw ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}\n${e instanceof Error ? (e.stack ?? "") : ""}\n\n`,
+        );
+      } catch { /* ignore */ }
+      res.status(500).json({ error: "Principal resolution failed" });
+      return;
+    }
     if (!principal) {
+      try {
+        appendFileSync(
+          "/tmp/matchday-rovo-errors.log",
+          `${new Date().toISOString()} ${req.method} ${req.originalUrl} :: 401 no-principal (token=${token ? "present" : "absent"})\n\n`,
+        );
+      } catch { /* ignore */ }
       res.status(401).json({ error: "Invalid Forge Invocation Token" });
       return;
     }
@@ -112,6 +206,12 @@ export function createRovoRouter(deps: RovoRouteDeps = {}) {
         hasPermission(principal.permissions ?? [], permission),
       );
     if (!allowed) {
+      try {
+        appendFileSync(
+          "/tmp/matchday-rovo-errors.log",
+          `${new Date().toISOString()} ${req.method} ${req.originalUrl} :: 403 club=${principal.clubId} perms=${(principal.permissions ?? []).length}\n\n`,
+        );
+      } catch { /* ignore */ }
       res.status(403).json({ error: "No SCOUT DESK access for this club" });
       return;
     }
@@ -127,6 +227,18 @@ export function createRovoRouter(deps: RovoRouteDeps = {}) {
       );
       res.json({ data });
     } catch (e) {
+      // Temporary diagnostics: persist the real failure so remote
+      // (Forge agent) 400s can be inspected without terminal access.
+      try {
+        appendFileSync(
+          "/tmp/matchday-rovo-errors.log",
+          `${new Date().toISOString()} ${req.method} ${req.originalUrl} ` +
+            `club=${principal.clubId} :: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}\n` +
+            `${e instanceof Error ? (e.stack ?? "") : ""}\n\n`,
+        );
+      } catch {
+        // logging must never break the response path
+      }
       res
         .status(400)
         .json({ error: e instanceof Error ? e.message : "Request failed" });
@@ -142,70 +254,87 @@ export function createRovoRouter(deps: RovoRouteDeps = {}) {
     pageSize: z.coerce.number().int().min(1).max(100).optional(),
   });
 
-  router.get("/rovo/scouting-targets", (req, res) =>
-    guarded(req, res, BASE_PERMISSIONS, async (club) => {
-      const query = listQuery.parse(req.query);
-      return (await getService()).listTargets(club, {
-        search: query.search,
-        position: query.position,
+  onRead("/rovo/scouting-targets", BASE_PERMISSIONS, async (club, _caller, params) => {
+    const query = listQuery.parse(params);
+    return (await getService()).listTargets(club, {
+      search: query.search,
+      position: query.position,
+      status: query.status,
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+  });
+
+  // Forge actions pass inputs as parameters on the request
+  // (query for GET, JSON body for POST), so the target id arrives
+  // as targetId (the MCP tool uses the same shape).
+  onRead("/rovo/player-profile", BASE_PERMISSIONS, async (club, caller, params) => {
+    const targetId = UUID.parse(String(params.targetId ?? ""));
+    return (await getService()).getPlayerProfile(club, targetId, caller);
+  });
+
+  onRead("/rovo/assignments", BASE_PERMISSIONS, async (club, caller, params) => {
+    const query = listQuery.parse(params);
+    return (await getService()).listAssignments(
+      club,
+      {
         status: query.status,
+        scoutId: query.scoutId,
         page: query.page,
         pageSize: query.pageSize,
-      });
-    }));
+      },
+      caller,
+    );
+  });
 
-  // Forge actions pass inputs as query parameters on GET requests,
-  // so the target id arrives as ?targetId= (the MCP tool uses the
-  // same shape).
-  router.get("/rovo/player-profile", (req, res) =>
-    guarded(req, res, BASE_PERMISSIONS, async (club, caller) => {
-      const targetId = UUID.parse(String(req.query.targetId ?? ""));
-      return (await getService()).getPlayerProfile(club, targetId, caller);
-    }));
+  onRead("/rovo/scouting-reports", BASE_PERMISSIONS, async (club, caller, params) => {
+    const query = z
+      .object({ targetId: UUID.optional() })
+      .parse(params);
+    return (await getService()).getScoutingReports(
+      club,
+      query.targetId,
+      caller,
+    );
+  });
 
-  router.get("/rovo/assignments", (req, res) =>
-    guarded(req, res, BASE_PERMISSIONS, async (club, caller) => {
-      const query = listQuery.parse(req.query);
-      return (await getService()).listAssignments(
-        club,
-        {
-          status: query.status,
-          scoutId: query.scoutId,
-          page: query.page,
-          pageSize: query.pageSize,
-        },
-        caller,
-      );
-    }));
+  onRead("/rovo/compare-players", COMPARE_PERMISSIONS, async (club, caller, params) => {
+    const raw = params.targetIds;
+    const values = Array.isArray(raw) ? raw : [raw];
+    const targetIds = values
+      .flatMap((v) => String(v ?? "").split(","))
+      .map((v) => v.trim())
+      .filter(Boolean)
+      .map((v) => UUID.parse(v));
+    return (await getService()).comparePlayers(club, targetIds, caller);
+  });
 
-  router.get("/rovo/scouting-reports", (req, res) =>
-    guarded(req, res, BASE_PERMISSIONS, async (club, caller) => {
-      const query = z
-        .object({ targetId: UUID.optional() })
-        .parse(req.query);
-      return (await getService()).getScoutingReports(
-        club,
-        query.targetId,
-        caller,
-      );
-    }));
+  // Shortlist membership is recruitment-decision data, so it needs
+  // target + shortlist read grants but not report-manage rights.
+  onRead("/rovo/scouting-shortlist", SHORTLIST_PERMISSIONS, async (club, _caller, params) => {
+    const query = z
+      .object({
+        shortlistId: UUID.optional(),
+        search: z.string().trim().max(200).optional(),
+        position: z.string().trim().max(100).optional(),
+        status: z.string().trim().max(50).optional(),
+        page: z.coerce.number().int().min(1).optional(),
+        pageSize: z.coerce.number().int().min(1).max(100).optional(),
+      })
+      .parse(params);
+    return (await getService()).getScoutShortlist(club, query);
+  });
 
-  router.get("/rovo/compare-players", (req, res) =>
-    guarded(req, res, COMPARE_PERMISSIONS, async (club, caller) => {
-      const raw = req.query.targetIds;
-      const values = Array.isArray(raw) ? raw : [raw];
-      const targetIds = values
-        .flatMap((v) => String(v ?? "").split(","))
-        .map((v) => v.trim())
-        .filter(Boolean)
-        .map((v) => UUID.parse(v));
-      return (await getService()).comparePlayers(club, targetIds, caller);
-    }));
+  onRead("/rovo/positional-analysis", POSITION_PERMISSIONS, async (club, _caller, params) => {
+    const query = z
+      .object({ position: z.string().trim().max(100).optional() })
+      .parse(params);
+    return (await getService()).getPositionalAnalysis(club, query);
+  });
 
-  router.get("/rovo/pipeline-summary", (req, res) =>
-    guarded(req, res, BASE_PERMISSIONS, async (club) =>
-      (await getService()).getPipelineSummary(club),
-    ));
+  onRead("/rovo/pipeline-summary", BASE_PERMISSIONS, async (club) =>
+    (await getService()).getPipelineSummary(club),
+  );
 
   return router;
 }

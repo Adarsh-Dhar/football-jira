@@ -15,6 +15,7 @@ export interface ShortlistsRow {
 export interface ShortlistsListOptions {
   status?: string;
   position?: string;
+  search?: string;
   page: number;
   limit: number;
 }
@@ -100,6 +101,13 @@ export class ShortlistsRepository {
     if (options.position !== undefined) {
       conditions.push(`r.position ILIKE $${params.length + 1}`);
       params.push(options.position.replace(/[\\%_]/g, (c) => `\\${c}`));
+    }
+    if (options.search !== undefined && options.search !== "") {
+      const escaped = options.search.replace(/[\\%_]/g, (c) => `\\${c}`);
+      conditions.push(
+        `(r.title ILIKE $${params.length + 1} OR r.position ILIKE $${params.length + 1} OR COALESCE(r.requirements, '') ILIKE $${params.length + 1})`,
+      );
+      params.push(`%${escaped}%`);
     }
     const where = conditions.join(" AND ");
 

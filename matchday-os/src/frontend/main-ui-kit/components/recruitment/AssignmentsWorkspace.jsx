@@ -6,6 +6,8 @@ import { CLUB_ROLES } from "../../workflows/permissions";
 import StatusBadge from "../shared/StatusBadge";
 import FormRenderer from "../shared/FormRenderer";
 import JiraTaskCreator from "./JiraTaskCreator";
+import { ScoutIntelligenceButton } from "./ScoutIntelligenceAssistant";
+import { assignmentIntelligencePrompt } from "./scout-intelligence-prompts";
 import { Field, LoadingOrError, Panel, formatDate, normaliseError, safeText, softPanelStyles, useApiList } from "../shared/ui";
 
 const BASE = "/modules/recruitment-scouting-talent-identification";
@@ -98,11 +100,17 @@ export default function AssignmentsWorkspace({ roles = [] }) {
         title="Assignments"
         subtitle="Scouting tasks allocated to staff. Start a task when you begin observing; submitting the linked report completes it."
         action={
-          canManage ? (
-            <Button appearance="primary" isDisabled={adding} onClick={() => setAdding(true)}>
-              New assignment
-            </Button>
-          ) : null
+          <Inline space="space.100" alignBlock="center">
+            {canManage ? (
+              <Button appearance="primary" isDisabled={adding} onClick={() => setAdding(true)}>
+                New assignment
+              </Button>
+            ) : null}
+            <ScoutIntelligenceButton
+              prompt={assignmentIntelligencePrompt(activeTab)}
+              label="Ask Rovo"
+            />
+          </Inline>
         }
       >
         {adding ? (
@@ -161,7 +169,7 @@ export default function AssignmentsWorkspace({ roles = [] }) {
                       </Text>
                       <Text size="small" color="color.text.subtle">
                         {[
-                          a.targetName ? `Player: ${safeText(a.targetName, 50)}` : "",
+                          a.playerName || a.targetName ? `Player: ${safeText(a.playerName || a.targetName, 50)}` : "",
                           a.scoutName ? `Scout: ${safeText(a.scoutName, 50)}` : "",
                           a.dueOn ? `Due ${formatDate(a.dueOn)}` : "",
                         ]

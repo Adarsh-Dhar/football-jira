@@ -4,6 +4,16 @@
 
 const lower = (value) => String(value ?? "").trim().toLowerCase();
 
+/**
+ * Display name for a recruit target. The API resolves `playerName`
+ * to the linked squad player's full name (falling back to `title`),
+ * so it wins when present; `title` is the player name entered on the
+ * target itself.
+ */
+export function targetName(target = {}) {
+  return target.playerName || target.name || target.title || "";
+}
+
 /** Distinct, sorted, non-empty values of a field (case-insensitive unique). */
 export function distinctValues(items = [], key) {
   const seen = new Map();
@@ -23,7 +33,7 @@ export function filterPlayers(items = [], { search = "", position = "", club = "
   const needle = lower(search);
   return items.filter((t) => {
     if (needle) {
-      const hay = [t.title, t.nationality, t.currentClub, t.currentLeague, t.position].map(lower).join(" ");
+      const hay = [targetName(t), t.title, t.nationality, t.currentClub, t.currentLeague, t.position].map(lower).join(" ");
       if (!hay.includes(needle)) return false;
     }
     if (position && lower(t.position) !== lower(position)) return false;

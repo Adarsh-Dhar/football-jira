@@ -9,8 +9,10 @@ import PermissionGate from "../shared/PermissionGate";
 import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 import ScoutReportDetail from "./ScoutReportDetail";
 import RecruitmentApprovalPanel from "./RecruitmentApprovalPanel";
+import { ScoutIntelligenceButton } from "./ScoutIntelligenceAssistant";
+import { playerIntelligencePrompt } from "./scout-intelligence-prompts";
 import { TARGETS_PATH, TARGETS_RESOURCE_KEY, derivedStage } from "./RecruitmentPipeline";
-import { buildHistory, profileDetails, safeProfileUrl } from "./player-utils";
+import { buildHistory, profileDetails, safeProfileUrl, targetName } from "./player-utils";
 
 const BASE = "/modules/recruitment-scouting-talent-identification";
 const REPORTS_PATH = `${BASE}/scouting-reports`;
@@ -239,11 +241,24 @@ export default function CandidateProfile({
   return (
     <Stack space="space.200">
       <Panel
-        title={safeText(target.title, 80)}
-        subtitle={[safeText(target.position, 40), safeText(target.currentClub, 40), safeText(target.currentLeague, 40)]
-          .filter((v) => v !== "—")
+        title={safeText(targetName(target) || target.title || "Player", 80)}
+        subtitle={[
+          target.title && target.title !== targetName(target) ? safeText(target.title, 60) : "",
+          safeText(target.position, 40),
+          safeText(target.currentClub, 40),
+          safeText(target.currentLeague, 40),
+        ]
+          .filter((v) => v && v !== "—")
           .join(" · ")}
-        action={<StatusBadge status={target.status} />}
+        action={
+          <Inline space="space.100" alignBlock="center">
+            <StatusBadge status={target.status} />
+            <ScoutIntelligenceButton
+              prompt={playerIntelligencePrompt(target)}
+              label="Ask Rovo"
+            />
+          </Inline>
+        }
       >
         {error ? (
           <SectionMessage appearance="error">{error}</SectionMessage>

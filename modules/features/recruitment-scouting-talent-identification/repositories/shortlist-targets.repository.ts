@@ -150,6 +150,22 @@ export class ShortlistTargetsRepository {
     return result.rows;
   }
 
+  /** Member counts for a page of shortlists in one query. */
+  async memberCounts(
+    clubId: string,
+    shortlistIds: readonly string[],
+  ): Promise<{ shortlist_id: string; count: string }[]> {
+    if (shortlistIds.length === 0) return [];
+    const result = await this.db.query<{ shortlist_id: string; count: string }>(
+      `SELECT shortlist_id, COUNT(*)::text AS count
+       FROM recruit_shortlist_targets
+       WHERE club_id = $1 AND shortlist_id = ANY($2::uuid[])
+       GROUP BY shortlist_id`,
+      [clubId, [...shortlistIds]],
+    );
+    return result.rows;
+  }
+
   /**
    * Submitted reports for the given players. When `onlyAuthorId` is
    * set the result is limited to that author's own reports (callers

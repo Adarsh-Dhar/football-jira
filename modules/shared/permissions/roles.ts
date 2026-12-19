@@ -225,6 +225,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "recruit.restricted.scouting-reports.submit",
     "recruit.restricted.approvals.read",
     "recruit.restricted.approvals.manage",
+    // Approved squad plans are the club's positional requirements;
+    // the head scout needs them for recruitment coverage analysis.
+    "season.restricted.squad-plans.read",
     "shared.calendar.read",
     "shared.tasks.read",
     "shared.notifications.read",
@@ -255,6 +258,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "recruit.restricted.approvals.read",
     "recruit.restricted.approvals.approve",
     "recruit.reports.read",
+    // Recruitment leadership reviews the same approved squad plans
+    // the head scout uses for positional coverage analysis.
+    "season.restricted.squad-plans.read",
     "shared.calendar.read",
     "shared.tasks.read",
     "shared.notifications.read",

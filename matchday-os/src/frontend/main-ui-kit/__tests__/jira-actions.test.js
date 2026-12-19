@@ -6,6 +6,9 @@ import {
   fetchJiraIssueTypes,
   fetchJiraProjects,
   fetchJiraWorkItems,
+  findJiraUserByEmail,
+  inviteeKind,
+  lookupJiraUserByAccountId,
 } from "../components/navigation/jira-actions";
 
 const ACTION_PLAN = {
@@ -23,6 +26,100 @@ function jiraResponse(status, body) {
     text: async () => JSON.stringify(body),
   };
 }
+
+describe("inviteeKind", () => {
+  it("classifies email, account id, invalid and empty invitee input", () => {
+    expect(inviteeKind("scout@club.com")).toBe("email");
+    expect(inviteeKind("712020:abc123-def456")).toBe("accountId");
+    expect(inviteeKind("bad value")).toBe("invalid");
+    expect(inviteeKind("")).toBe("empty");
+  });
+});
+
+describe("findJiraUserByEmail", () => {
+  beforeEach(() => vi.mocked(requestJira).mockReset());
+
+  it("returns the exact email match from Jira user search", async () => {
+    vi.mocked(requestJira).mockResolvedValue(
+      jiraResponse(200, [
+        {
+          accountId: "acct-1",
+          displayName: "Alex Scout",
+          emailAddress: "alex@club.com",
+          active: true,
+        },
+        {
+          accountId: "acct-2",
+          displayName: "Other User",
+          emailAddress: "other@club.com",
+          active: true,
+        },
+      ]),
+    );
+
+    await expect(findJiraUserByEmail("alex@club.com")).resolves.toEqual({
+      accountId: "acct-1",
+      displayName: "Alex Scout",
+      email: "alex@club.com",
+    });
+    expect(vi.mocked(requestJira).mock.calls[0][0]).toBe(
+      "/rest/api/3/user/search?query=alex%40club.com",
+    );
+  });
+
+  it("accepts a single candidate when Jira hides the email address", async () => {
+    vi.mocked(requestJira).mockResolvedValue(
+      jiraResponse(200, [
+        { accountId: "acct-hidden", displayName: "Hidden Email", active: true },
+      ]),
+    );
+
+    await expect(findJiraUserByEmail("hidden@club.com")).resolves.toEqual({
+      accountId: "acct-hidden",
+      displayName: "Hidden Email",
+      email: "hidden@club.com",
+    });
+  });
+
+  it("returns null for ambiguous candidates without an exact email", async () => {
+    vi.mocked(requestJira).mockResolvedValue(
+      jiraResponse(200, [
+        { accountId: "acct-1", displayName: "One", active: true },
+        { accountId: "acct-2", displayName: "Two", active: true },
+      ]),
+    );
+
+    await expect(findJiraUserByEmail("maybe@club.com")).resolves.toBeNull();
+  });
+
+  it("does not call Jira for non-email input", async () => {
+    await expect(findJiraUserByEmail("712020:abc123")).resolves.toBeNull();
+    expect(requestJira).not.toHaveBeenCalled();
+  });
+});
+
+describe("lookupJiraUserByAccountId", () => {
+  beforeEach(() => vi.mocked(requestJira).mockReset());
+
+  it("returns the Jira user for an account id", async () => {
+    vi.mocked(requestJira).mockResolvedValue(
+      jiraResponse(200, { accountId: "acct-9", displayName: "Account Nine" }),
+    );
+
+    await expect(lookupJiraUserByAccountId("acct-9")).resolves.toEqual({
+      accountId: "acct-9",
+      displayName: "Account Nine",
+    });
+    expect(vi.mocked(requestJira).mock.calls[0][0]).toBe(
+      "/rest/api/3/user?accountId=acct-9",
+    );
+  });
+
+  it("returns null when Jira has no such user", async () => {
+    vi.mocked(requestJira).mockResolvedValue(jiraResponse(404, {}));
+    await expect(lookupJiraUserByAccountId("missing")).resolves.toBeNull();
+  });
+});
 
 describe("fetchJiraWorkItems", () => {
   beforeEach(() => vi.mocked(requestJira).mockReset());

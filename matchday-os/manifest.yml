@@ -63,6 +63,12 @@ modules:
     - key: sd-rovo-compare-players
       remote: scout-api
       route: { path: /forge/rovo/compare-players }
+    - key: sd-rovo-shortlist
+      remote: scout-api
+      route: { path: /forge/rovo/scouting-shortlist }
+    - key: sd-rovo-positional
+      remote: scout-api
+      route: { path: /forge/rovo/positional-analysis }
     - key: sd-rovo-pipeline
       remote: scout-api
       route: { path: /forge/rovo/pipeline-summary }
@@ -166,6 +172,59 @@ modules:
           type: string
           required: true
           description: Comma-separated target IDs (UUIDs), 2-6 players.
+    - key: get-scouting-shortlist
+      name: Get scouting shortlist
+      endpoint: sd-rovo-shortlist
+      actionVerb: GET
+      description: >
+        Retrieve shortlist membership by shortlist ID or search text.
+        Returns matching shortlist summaries, or member target IDs and
+        details when one shortlist is resolved.
+      inputs:
+        shortlistId:
+          title: Shortlist ID
+          type: string
+          required: false
+          description: SCOUT DESK shortlist ID (UUID).
+        search:
+          title: Search
+          type: string
+          required: false
+          description: Shortlist title, position or requirements search text.
+        position:
+          title: Position
+          type: string
+          required: false
+          description: Filter by position.
+        status:
+          title: Status
+          type: string
+          required: false
+          description: open or closed.
+        page:
+          title: Page
+          type: integer
+          required: false
+          description: Page number.
+        pageSize:
+          title: Page size
+          type: integer
+          required: false
+          description: Rows per page.
+    - key: get-positional-analysis
+      name: Get positional analysis
+      endpoint: sd-rovo-positional
+      actionVerb: GET
+      description: >
+        Analyse positional recruitment coverage: approved squad-plan
+        requirements, current squad depth, active target pipeline and
+        open shortlists grouped by position.
+      inputs:
+        position:
+          title: Position
+          type: string
+          required: false
+          description: Optional position filter, e.g. CB or midfielder.
     - key: get-recruitment-pipeline
       name: Get recruitment pipeline
       endpoint: sd-rovo-pipeline
@@ -193,6 +252,36 @@ modules:
           - list-scouting-targets
           - compare-players
           - get-player-profile
+          - get-scouting-shortlist
+    - key: recruitment-briefing
+      source:
+        dir: src/rovo/skills/recruitment-briefing
+      dependencies:
+        tools:
+          - list-scouting-targets
+          - get-player-profile
+          - get-scouting-reports
+          - list-scouting-tasks
+          - compare-players
+          - get-scouting-shortlist
+          - get-recruitment-pipeline
+    - key: scout-workload-analyst
+      source:
+        dir: src/rovo/skills/scout-workload-analyst
+      dependencies:
+        tools:
+          - list-scouting-targets
+          - list-scouting-tasks
+          - get-scouting-reports
+          - get-recruitment-pipeline
+    - key: positional-recruitment-analyst
+      source:
+        dir: src/rovo/skills/positional-recruitment-analyst
+      dependencies:
+        tools:
+          - get-positional-analysis
+          - list-scouting-targets
+          - get-scouting-shortlist
   rovo:agent:
     - key: scout-intelligence-agent
       name: Scout Intelligence
@@ -201,10 +290,15 @@ modules:
         You are the SCOUT INTELLIGENCE AGENT for SCOUT DESK.
 
         Answer questions about scouting targets, player evaluations,
-        scouting assignments, shortlists and the recruitment pipeline
-        using ONLY data returned by your actions. Clearly separate
-        verified facts from recommendations, and always cite which
-        scout said what when summarising reports.
+        scouting assignments, shortlists, positional recruitment
+        coverage and the recruitment pipeline using ONLY data
+        returned by your actions. Use get-scouting-shortlist to
+        resolve actual shortlist membership before comparing
+        shortlist candidates. Use get-positional-analysis to
+        identify required, covered, thin or gapped positions before
+        recommending recruitment focus. Clearly separate verified
+        facts from recommendations, and always cite which scout said
+        what when summarising reports.
 
         You are read-only and recommend only. Never sign players,
         approve transfers or record recruitment decisions - tell
@@ -219,16 +313,24 @@ modules:
         - Compare these three players
         - Which targets are closest to signing?
         - Who is carrying the most scouting assignments?
+        - Prepare a recruitment briefing
+        - Which assignments are overdue?
+        - Which positions need recruitment cover?
       actions:
         - list-scouting-targets
         - get-player-profile
         - list-scouting-tasks
         - get-scouting-reports
         - compare-players
+        - get-scouting-shortlist
+        - get-positional-analysis
         - get-recruitment-pipeline
       skills:
         - evaluate-player
         - prepare-recruitment-recommendation
+        - recruitment-briefing
+        - scout-workload-analyst
+        - positional-recruitment-analyst
   rovo:mcp:
     - key: scout-intelligence-mcp
       name: Scout Intelligence MCP
@@ -238,6 +340,8 @@ modules:
         - list-scouting-tasks
         - get-scouting-reports
         - compare-players
+        - get-scouting-shortlist
+        - get-positional-analysis
         - get-recruitment-pipeline
 resources:
   - key: issue-panel

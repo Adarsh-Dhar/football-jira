@@ -3,6 +3,23 @@ import { requestJira, view } from "@forge/bridge";
 import { toJiraRows } from "./jira-actions-utils";
 
 const JIRA_KEY_PATTERN = /^[A-Z][A-Z0-9]+-\d+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ACCOUNT_ID_RE = /^[A-Za-z0-9:_.-]{1,128}$/;
+
+/**
+ * Classifies the club-invite input. Email addresses are resolved to an
+ * Atlassian account id through Jira user search; anything else that is
+ * shaped like an account id is looked up directly. Values containing
+ * whitespace or an invalid email shape are rejected before any Jira
+ * request is made.
+ */
+export function inviteeKind(value) {
+  const input = String(value || "").trim();
+  if (!input) return "empty";
+  if (EMAIL_RE.test(input)) return "email";
+  if (ACCOUNT_ID_RE.test(input)) return "accountId";
+  return "invalid";
+}
 
 async function jiraHeaders() {
   return {
@@ -61,10 +78,15 @@ export async function fetchJiraWorkItems({ maxResults = 15, issueKeys = [] } = {
  * { accountId, displayName, email } or null when Jira knows no
  * matching user. Throws on API failure so callers can tell
  * "not found" apart from "lookup failed".
+ *
+ * Jira may hide emailAddress for privacy. In that case an exact-email
+ * query can still return the account, so a single candidate is accepted
+ * as the match. Multiple candidates without a visible exact email are
+ * ambiguous and return null rather than risking the wrong account.
  */
 export async function findJiraUserByEmail(email) {
   const query = String(email || "").trim();
-  if (!query) return null;
+  if (!EMAIL_RE.test(query)) return null;
   const response = await requestJira(
     `/rest/api/3/user/search?query=${encodeURIComponent(query)}`,
     { method: "GET", headers: await jiraHeaders() },
@@ -75,18 +97,30 @@ export async function findJiraUserByEmail(email) {
     );
   }
   const data = await response.json();
-  const users = Array.isArray(data) ? data : [];
+  const users = (Array.isArray(data) ? data : []).filter(
+    (user) => user?.accountId && user.active !== false,
+  );
   const lower = query.toLowerCase();
   const exact = users.find(
-    (u) => String(u?.emailAddress || "").toLowerCase() === lower,
+    (user) =>
+      String(user?.emailAddress || "").trim().toLowerCase() === lower,
   );
-  const user = exact || users[0];
-  if (!user?.accountId) return null;
-  return {
-    accountId: String(user.accountId),
-    displayName: String(user.displayName || user.accountId),
-    email: String(user.emailAddress || query),
-  };
+  if (exact) {
+    return {
+      accountId: String(exact.accountId),
+      displayName: String(exact.displayName || exact.accountId),
+      email: String(exact.emailAddress || query),
+    };
+  }
+  if (users.length === 1) {
+    const user = users[0];
+    return {
+      accountId: String(user.accountId),
+      displayName: String(user.displayName || user.accountId),
+      email: query,
+    };
+  }
+  return null;
 }
 
 /**

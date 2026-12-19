@@ -87,6 +87,73 @@ class IntellDb implements SqlClient {
     { id: "st-1", club_id: CLUB, full_name: "Scout A" },
     { id: "st-2", club_id: CLUB, full_name: "Scout B" },
   ];
+  shortlists: Row[] = [
+    {
+      id: "sl-1", club_id: CLUB, title: "Summer shortlist",
+      position: "CM", requirements: "Creative midfielders",
+      status: "open", created_at: "2026-01-01", updated_at: "2026-01-01",
+    },
+    {
+      id: "sl-2", club_id: CLUB, title: "Winter shortlist",
+      position: "ST", requirements: "", status: "closed",
+      created_at: "2026-02-01", updated_at: "2026-02-01",
+    },
+    {
+      id: "sl-x", club_id: OTHER_CLUB, title: "Other shortlist",
+      status: "open", created_at: "2026-01-01", updated_at: "2026-01-01",
+    },
+  ];
+  squadPlans: Row[] = [
+    {
+      id: "sp-1", club_id: CLUB, title: "First-team plan",
+      position: "CB", notes: "Cover centre-back depth",
+      season_id: "season-1", status: "approved",
+      created_at: "2026-01-01", updated_at: "2026-01-01",
+    },
+    {
+      id: "sp-2", club_id: CLUB, title: "Youth plan",
+      position: "CM", notes: null, season_id: null,
+      status: "draft", created_at: "2026-01-02", updated_at: "2026-01-02",
+    },
+    {
+      id: "sp-x", club_id: OTHER_CLUB, title: "Other plan",
+      position: "ST", status: "approved",
+      created_at: "2026-01-01", updated_at: "2026-01-01",
+    },
+  ];
+  squadPlayers: Row[] = [
+    { id: "p-1", club_id: CLUB, position: "CB", status: "active" },
+    { id: "p-2", club_id: CLUB, position: "centre back", status: "active" },
+    { id: "p-3", club_id: CLUB, position: "CM", status: "active" },
+    { id: "p-4", club_id: CLUB, position: "CM", status: "on_loan" },
+    { id: "p-x", club_id: OTHER_CLUB, position: "CB", status: "active" },
+  ];
+  shortlistTargets: Row[] = [
+    {
+      id: "m-1", club_id: CLUB, shortlist_id: "sl-1", target_id: "t-1",
+      added_by: null, note: "Watch closely", created_at: "2026-01-02",
+      target_title: "Player One", player_name: null, position: "CM",
+      current_club: "North FC", current_league: "League One",
+      nationality: "English", date_of_birth: null, preferred_foot: null,
+      height_cm: null, target_status: "shortlisted",
+    },
+    {
+      id: "m-2", club_id: CLUB, shortlist_id: "sl-1", target_id: "t-2",
+      added_by: null, note: null, created_at: "2026-01-03",
+      target_title: "Player Two", player_name: null, position: "ST",
+      current_club: "South FC", current_league: null, nationality: null,
+      date_of_birth: null, preferred_foot: null, height_cm: null,
+      target_status: "monitoring",
+    },
+    {
+      id: "m-x", club_id: OTHER_CLUB, shortlist_id: "sl-x", target_id: "t-x",
+      added_by: null, note: null, created_at: "2026-01-02",
+      target_title: "Other Club Player", player_name: null, position: "CM",
+      current_club: null, current_league: null, nationality: null,
+      date_of_birth: null, preferred_foot: null, height_cm: null,
+      target_status: "discovered",
+    },
+  ];
 
   private authorName(report: Row): string | null {
     const account = this.scoutAccounts.find(
@@ -113,6 +180,94 @@ class IntellDb implements SqlClient {
     const sql = text.replace(/\s+/g, " ").trim();
     const ok = (rows: Row[]) => ({ rows: rows as T[], rowCount: rows.length });
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return ok([]);
+
+    // ---- positional analysis: approved squad-plan requirements -----
+    if (sql.includes("FROM season_squad_plans")) {
+      return ok(
+        this.squadPlans
+          .filter(
+            (p) =>
+              p.club_id === params[0] &&
+              (!sql.includes("status = 'approved'") || p.status === "approved"),
+          )
+          .sort((a, b) =>
+            String(b.created_at).localeCompare(String(a.created_at)),
+          )
+          .slice(0, 200),
+      );
+    }
+
+    // ---- positional analysis: squad depth by free-text position ----
+    if (sql.includes("FROM squad_players") && sql.includes("GROUP BY position")) {
+      const counts = new Map<string, number>();
+      for (const player of this.squadPlayers) {
+        if (player.club_id !== params[0] || player.status !== "active") {
+          continue;
+        }
+        const key = String(player.position ?? "");
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      return ok(
+        [...counts].map(([position, count]) => ({
+          position: position || null,
+          count: String(count),
+        })),
+      );
+    }
+
+    // ---- positional analysis: target pipeline counts by position ---
+    if (
+      sql.includes("FROM recruit_targets") &&
+      sql.includes("GROUP BY position, status")
+    ) {
+      const active = new Set(["discovered", "monitoring", "shortlisted"]);
+      const counts = new Map<string, number>();
+      for (const target of this.targets) {
+        if (
+          target.club_id !== params[0] ||
+          !active.has(String(target.status))
+        ) {
+          continue;
+        }
+        const key = `${String(target.position ?? "")}::${String(target.status)}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      return ok(
+        [...counts].map(([key, count]) => {
+          const [position, status] = key.split("::");
+          return {
+            position: position || null,
+            status,
+            count: String(count),
+          };
+        }),
+      );
+    }
+
+    // ---- positional analysis: candidate target ids ------------------
+    if (
+      sql.includes("FROM recruit_targets") &&
+      sql.includes("SELECT id, position, status, created_at")
+    ) {
+      const active = new Set(["discovered", "monitoring", "shortlisted"]);
+      return ok(
+        this.targets
+          .filter(
+            (t) =>
+              t.club_id === params[0] && active.has(String(t.status)),
+          )
+          .sort((a, b) =>
+            String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")),
+          )
+          .slice(0, 500)
+          .map((t) => ({
+            id: t.id,
+            position: t.position ?? null,
+            status: t.status,
+            created_at: t.created_at ?? null,
+          })),
+      );
+    }
 
     // ---- pipeline summary GROUP BYs --------------------------------
     if (sql.startsWith("SELECT status, COUNT(*)::text AS count")) {
@@ -233,6 +388,86 @@ class IntellDb implements SqlClient {
         .slice();
       rows = this.paginate(rows, sql, params);
       return ok(rows.map((r) => ({ ...r, author_name: this.authorName(r) })));
+    }
+
+    // ---- shortlist membership counts --------------------------------
+    if (
+      sql.includes("FROM recruit_shortlist_targets") &&
+      sql.includes("GROUP BY shortlist_id")
+    ) {
+      const ids = params[1] as string[];
+      const counts = new Map<string, number>();
+      for (const member of this.shortlistTargets) {
+        if (
+          member.club_id === params[0] &&
+          ids.includes(member.shortlist_id as string)
+        ) {
+          const key = String(member.shortlist_id);
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+      }
+      return ok(
+        [...counts].map(([shortlist_id, count]) => ({
+          shortlist_id,
+          count: String(count),
+        })),
+      );
+    }
+
+    // ---- shortlist members (joined target display fields) -----------
+    if (sql.includes("FROM recruit_shortlist_targets st")) {
+      let rows = this.shortlistTargets.filter(
+        (m) => m.club_id === params[0] && m.shortlist_id === params[1],
+      );
+      if (sql.includes("t.position ILIKE $3")) {
+        const position = String(params[2] ?? "").toLowerCase();
+        rows = rows.filter(
+          (m) => String(m.position ?? "").toLowerCase() === position,
+        );
+      }
+      return ok(rows);
+    }
+
+    // ---- shortlists findById ----------------------------------------
+    if (sql.startsWith("SELECT * FROM recruit_shortlists")) {
+      return ok(
+        this.shortlists.filter(
+          (s) => s.club_id === params[0] && s.id === params[1],
+        ),
+      );
+    }
+
+    // ---- shortlists list --------------------------------------------
+    if (sql.includes("FROM recruit_shortlists r")) {
+      let rows = this.shortlists.filter((s) => s.club_id === params[0]);
+      let p = 1;
+      if (sql.includes("r.status = $")) {
+        const status = params[p];
+        p += 1;
+        rows = rows.filter((s) => s.status === status);
+      }
+      if (sql.includes("AND r.position ILIKE $")) {
+        const position = String(params[p] ?? "").toLowerCase();
+        p += 1;
+        rows = rows.filter(
+          (s) => String(s.position ?? "").toLowerCase() === position,
+        );
+      }
+      if (sql.includes("r.title ILIKE $")) {
+        const pattern = String(params[p] ?? "");
+        p += 1;
+        const needle = pattern.replace(/^%/, "").replace(/%$/, "").toLowerCase();
+        rows = rows.filter((s) =>
+          [s.title, s.position, s.requirements].some((value) =>
+            String(value ?? "").toLowerCase().includes(needle),
+          ),
+        );
+      }
+      if (sql.startsWith("SELECT COUNT")) {
+        return ok([{ count: String(rows.length) }]);
+      }
+      rows = this.paginate(rows, sql, params);
+      return ok(rows);
     }
 
     // ---- targets findById / list -------------------------------------
@@ -377,6 +612,99 @@ describe("ScoutIntelligenceService", () => {
       svc.comparePlayers(CLUB, ["t-1", "t-x"], reviewer),
       /not found|Not found/i,
     );
+  });
+
+  it("returns shortlist membership by id and resolves a unique search", async () => {
+    const svc = new ScoutIntelligenceService(new IntellDb());
+
+    const byId = await svc.getScoutShortlist(CLUB, { shortlistId: "sl-1" });
+    assert.equal(byId.data.shortlist?.title, "Summer shortlist");
+    assert.equal(byId.data.members.length, 2);
+    assert.deepEqual(
+      byId.data.members.map((m) => m.targetId).sort(),
+      ["t-1", "t-2"],
+    );
+    assert.equal(byId.data.members[0]?.note, "Watch closely");
+    assertAllowListed(byId);
+    assert.equal(FORBIDDEN.test(JSON.stringify(byId)), false);
+
+    const bySearch = await svc.getScoutShortlist(CLUB, { search: "summer" });
+    assert.equal(bySearch.data.shortlist?.id, "sl-1");
+    assert.equal(bySearch.data.members.length, 2);
+    assertAllowListed(bySearch);
+  });
+
+  it("returns shortlist candidates without members when search is ambiguous", async () => {
+    const svc = new ScoutIntelligenceService(new IntellDb());
+    const result = await svc.getScoutShortlist(CLUB, { search: "shortlist" });
+    assert.equal(result.data.shortlist, null);
+    assert.equal(result.data.members.length, 0);
+    assert.deepEqual(
+      result.data.matches.map((m) => m.title).sort(),
+      ["Summer shortlist", "Winter shortlist"],
+    );
+    assert.deepEqual(
+      result.data.matches.map((m) => m.memberCount).sort(),
+      [0, 2],
+    );
+    assertAllowListed(result);
+  });
+
+  it("rejects an unknown shortlist status", async () => {
+    const svc = new ScoutIntelligenceService(new IntellDb());
+    await assert.rejects(
+      svc.getScoutShortlist(CLUB, { status: "archived" }),
+      /Unknown shortlists status/,
+    );
+  });
+
+  it("analyses positional coverage from squad plans, squad depth and pipeline", async () => {
+    const svc = new ScoutIntelligenceService(new IntellDb());
+    const result = await svc.getPositionalAnalysis(CLUB, {});
+
+    assert.equal(result.requirements.length, 1);
+    assert.equal(result.requirements[0]?.position, "CB");
+    assert.equal(result.requirements[0]?.group, "DEF");
+    assertAllowListed(result);
+    assert.equal(FORBIDDEN.test(JSON.stringify(result)), false);
+
+    const def = result.coverage.find((row) => row.group === "DEF")!;
+    assert.equal(def.requirements, 1);
+    assert.equal(def.squadDepth, 2);
+    assert.equal(def.activeTargets, 0);
+    assert.equal(def.status, "gap");
+
+    const mid = result.coverage.find((row) => row.group === "MID")!;
+    assert.equal(mid.shortlistedTargets, 1);
+    assert.equal(mid.openShortlists, 1);
+    assert.equal(mid.shortlistMemberCount, 2);
+    assert.deepEqual(mid.candidateTargetIds, ["t-1"]);
+
+    const fwd = result.coverage.find((row) => row.group === "FWD")!;
+    assert.equal(fwd.activeTargets, 1);
+    assert.deepEqual(fwd.candidateTargetIds, ["t-2"]);
+
+    assert.deepEqual(result.summary, {
+      approvedRequirements: 1,
+      positionRequirements: 1,
+      generalRequirements: 0,
+      activeSquadPlayers: 3,
+      activeTargets: 2,
+      shortlistedTargets: 1,
+      openShortlists: 1,
+      shortlistMembers: 2,
+    });
+  });
+
+  it("focuses positional analysis on one position", async () => {
+    const svc = new ScoutIntelligenceService(new IntellDb());
+    const result = await svc.getPositionalAnalysis(CLUB, { position: "CB" });
+
+    assert.equal(result.coverage.length, 1);
+    assert.equal(result.coverage[0]?.group, "DEF");
+    assert.equal(result.focus?.position, "cb");
+    assert.equal(result.focus?.group, "DEF");
+    assert.equal(result.focus?.squadDepth, 1);
   });
 
   it("summarises the pipeline per stage", async () => {

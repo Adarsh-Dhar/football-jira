@@ -5,6 +5,8 @@ import StatusBadge from "../shared/StatusBadge";
 import { LoadingOrError, Panel, formatDate, safeText, softPanelStyles, useApiList } from "../shared/ui";
 import { canSeePage } from "../../workflows/permissions";
 import { summariseScouting } from "./scout-dashboard-utils";
+import ScoutIntelligenceAssistant from "../recruitment/ScoutIntelligenceAssistant";
+import { dashboardIntelligencePrompts } from "../recruitment/scout-intelligence-prompts";
 
 const RECRUIT = "/modules/recruitment-scouting-talent-identification";
 const STAGE_LABELS = [
@@ -90,6 +92,8 @@ export default function ScoutDashboard({ onNavigate, roles = [] }) {
           <Metric label="Open shortlists" value={summary.shortlists.open} note={`${summary.shortlists.total} in total`} onClick={go("shortlists")} />
         </Inline>
       </Panel>
+
+      <ScoutIntelligenceAssistant prompts={dashboardIntelligencePrompts()} />
 
       <Panel title="Recruitment pipeline" subtitle="Players by recorded recruitment status.">
         <Inline shouldWrap space="space.150">

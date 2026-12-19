@@ -25,6 +25,7 @@ export interface ScoutingAssignmentsRow {
   updated_at: string | Date;
   scout_name?: string | null;
   target_name?: string | null;
+  player_name?: string | null;
 }
 
 export interface ScoutingAssignmentsListOptions {
@@ -56,6 +57,7 @@ export function toScoutingAssignments(row: ScoutingAssignmentsRow) {
     observationNote: row.observation_note ?? undefined,
     scoutName: row.scout_name ?? undefined,
     targetName: row.target_name ?? undefined,
+    playerName: row.player_name ?? row.target_name ?? undefined,
     status: row.status,
     completedAt: iso(row.completed_at),
     jiraIssueId: row.jira_issue_id ?? undefined,
@@ -73,12 +75,15 @@ export function toScoutingAssignments(row: ScoutingAssignmentsRow) {
 
 export type ScoutingAssignments = ReturnType<typeof toScoutingAssignments>;
 
-const SELECT_JOIN = `SELECT r.*, s.full_name AS scout_name, t.title AS target_name
+const SELECT_JOIN = `SELECT r.*, s.full_name AS scout_name, t.title AS target_name,
+         p.full_name AS player_name
        FROM recruit_scouting_assignments r
        LEFT JOIN hr_staff s
              ON s.club_id = r.club_id AND s.id = r.scout_id
        LEFT JOIN recruit_targets t
-             ON t.club_id = r.club_id AND t.id = r.target_id`;
+             ON t.club_id = r.club_id AND t.id = r.target_id
+       LEFT JOIN squad_players p
+             ON p.club_id = t.club_id AND p.id = t.squad_player_id`;
 
 export class ScoutingAssignmentsRepository {
   constructor(private readonly db: SqlClient) {}

@@ -16,23 +16,60 @@ import { Permission } from "../policies/permissions.ts";
 import { TargetsRepository } from "../repositories/targets.repository.ts";
 import { ScoutingReportsRepository } from "../repositories/scouting-reports.repository.ts";
 import { ScoutingAssignmentsRepository } from "../repositories/scouting-assignments.repository.ts";
-import { ShortlistTargetsRepository } from "../repositories/shortlist-targets.repository.ts";
+import {
+  ShortlistTargetsRepository,
+  type ShortlistTargetRow,
+} from "../repositories/shortlist-targets.repository.ts";
 import { ScoutAccountsRepository } from "../repositories/scout-accounts.repository.ts";
-import { ShortlistsRepository } from "../repositories/shortlists.repository.ts";
-import { invalidInput, targetsNotFound } from "../errors/index.ts";
+import {
+  ShortlistsRepository,
+  type ShortlistsRow,
+} from "../repositories/shortlists.repository.ts";
+import { invalidInput, shortlistsNotFound, targetsNotFound } from "../errors/index.ts";
 import {
   COMPARISON_RATINGS,
+  POSITION_GROUPS,
+  SHORTLISTS_STATUSES,
   buildComparison,
+  normalizePosition,
+  positionGroup,
+  requirementGroup,
+  type PositionGroup,
 } from "../utils/index.ts";
 import type { ComparisonReportInput } from "../utils/index.ts";
 import type { ScoutingCaller } from "./scouting-assignments.service.ts";
 
 const MAX_TARGETS_PAGE = 100;
 const MAX_COMPARE_TARGETS = 6;
+const POSITION_CANDIDATE_SCAN_LIMIT = 500;
+const POSITION_CANDIDATE_IDS_PER_GROUP = 10;
+const POSITION_RAW_POSITIONS_PER_GROUP = 8;
+const POSITIONAL_TARGET_STATUSES = [
+  "discovered",
+  "monitoring",
+  "shortlisted",
+] as const;
+const POSITION_TARGET_STATUS_RANK: Record<string, number> = {
+  shortlisted: 0,
+  monitoring: 1,
+  discovered: 2,
+};
 
 function iso(value: string | Date | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   return value instanceof Date ? value.toISOString() : String(value);
+}
+
+// Squad-plan position/notes schemas allow very long free text; the
+// intelligence read clips them so a plan cannot flood the agent
+// context with a 10k-character blob.
+function clipText(
+  value: string | null | undefined,
+  max: number,
+): string | null {
+  const text = value?.trim();
+  if (!text) return null;
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
 function canManageReports(caller?: ScoutingCaller): boolean {
@@ -159,6 +196,155 @@ function publicAssignment(row: {
   };
 }
 
+function publicShortlist(row: ShortlistsRow) {
+  return {
+    id: row.id,
+    title: row.title,
+    position: row.position ?? null,
+    requirements: row.requirements ?? null,
+    status: row.status,
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+function publicShortlistMember(row: ShortlistTargetRow) {
+  return {
+    membershipId: row.id,
+    targetId: row.target_id,
+    name: row.player_name ?? row.target_title ?? null,
+    position: row.position ?? null,
+    currentClub: row.current_club ?? null,
+    currentLeague: row.current_league ?? null,
+    nationality: row.nationality ?? null,
+    dateOfBirth: iso(row.date_of_birth),
+    preferredFoot: row.preferred_foot ?? null,
+    heightCm: row.height_cm ?? null,
+    stage: row.target_status ?? null,
+    note: row.note ?? null,
+    addedAt: iso(row.created_at),
+  };
+}
+
+interface SquadPlanRequirementRow {
+  id: string;
+  title: string;
+  position: string | null;
+  notes: string | null;
+  season_id: string | null;
+  status: string;
+  created_at: string | Date;
+  updated_at: string | Date;
+}
+
+interface PositionCountRow {
+  position: string | null;
+  count: string;
+}
+
+interface TargetPositionStatusCountRow {
+  position: string | null;
+  status: string;
+  count: string;
+}
+
+interface TargetCandidateRow {
+  id: string;
+  position: string | null;
+  status: string;
+  created_at: string | Date;
+}
+
+function publicPositionRequirement(row: SquadPlanRequirementRow) {
+  const position = clipText(row.position, 200);
+  return {
+    id: row.id,
+    title: clipText(row.title, 200) ?? "Squad plan",
+    position,
+    positionKey: normalizePosition(position),
+    group: requirementGroup(position),
+    notes: clipText(row.notes, 500),
+    seasonId: row.season_id ?? null,
+    status: row.status,
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+type PositionBucket = {
+  active: number;
+  discovered: number;
+  monitoring: number;
+  shortlisted: number;
+};
+
+function emptyPositionBucket(): PositionBucket {
+  return { active: 0, discovered: 0, monitoring: 0, shortlisted: 0 };
+}
+
+function bucketFor<K>(map: Map<K, PositionBucket>, key: K): PositionBucket {
+  let bucket = map.get(key);
+  if (!bucket) {
+    bucket = emptyPositionBucket();
+    map.set(key, bucket);
+  }
+  return bucket;
+}
+
+function addRawCount(
+  map: Map<PositionGroup, Map<string, number>>,
+  group: PositionGroup,
+  positionKey: string,
+  amount: number,
+) {
+  let inner = map.get(group);
+  if (!inner) {
+    inner = new Map<string, number>();
+    map.set(group, inner);
+  }
+  inner.set(positionKey, (inner.get(positionKey) ?? 0) + amount);
+}
+
+function topRawCounts(
+  map: Map<PositionGroup, Map<string, number>> | undefined,
+  group: PositionGroup,
+) {
+  const inner = map?.get(group);
+  if (!inner) return [];
+  return [...inner.entries()]
+    .map(([position, count]) => ({
+      position: position || "(unspecified)",
+      count,
+    }))
+    .sort(
+      (a, b) =>
+        b.count - a.count || a.position.localeCompare(b.position),
+    )
+    .slice(0, POSITION_RAW_POSITIONS_PER_GROUP);
+}
+
+function positionalCoverageStatus(input: {
+  requirements: number;
+  squadDepth: number;
+  activeTargets: number;
+  shortlistedTargets: number;
+  openShortlists: number;
+}) {
+  if (
+    input.requirements === 0 &&
+    input.openShortlists === 0 &&
+    input.activeTargets === 0 &&
+    input.shortlistedTargets === 0
+  ) {
+    return input.squadDepth > 0 ? "squad_only" : "no_data";
+  }
+  if (input.activeTargets === 0 && input.shortlistedTargets === 0) {
+    return "gap";
+  }
+  if (input.shortlistedTargets === 0) return "thin_pipeline";
+  return "covered";
+}
+
 // ----------------------------------------------------------------- API --
 
 export interface ScoutIntelligenceListTargetsQuery {
@@ -167,6 +353,19 @@ export interface ScoutIntelligenceListTargetsQuery {
   status?: string;
   page?: number;
   pageSize?: number;
+}
+
+export interface ScoutIntelligenceShortlistQuery {
+  shortlistId?: string;
+  search?: string;
+  position?: string;
+  status?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ScoutIntelligencePositionalQuery {
+  position?: string;
 }
 
 export class ScoutIntelligenceService {
@@ -444,6 +643,355 @@ export class ScoutIntelligenceService {
           ratings: r.ratings,
         })),
       })),
+    };
+  }
+
+  /**
+   * Shortlist membership for the Scout Intelligence agent. With a
+   * shortlistId (or a search that resolves to exactly one shortlist)
+   * the response includes the member target IDs and display fields the
+   * agent needs before calling compare-players. Otherwise it returns
+   * matching shortlist summaries so the agent can ask which one was
+   * meant. Read-only and allow-listed like every other intelligence
+   * read.
+   */
+  async getScoutShortlist(
+    clubId: string,
+    query: ScoutIntelligenceShortlistQuery,
+  ) {
+    const shortlists = new ShortlistsRepository(this.db);
+    const members = new ShortlistTargetsRepository(this.db);
+
+    if (query.shortlistId) {
+      const row = await shortlists.findById(clubId, query.shortlistId);
+      if (!row) throw shortlistsNotFound(query.shortlistId);
+      const memberRows = await members.listMembers(clubId, row.id);
+      return {
+        data: {
+          shortlist: publicShortlist(row),
+          matches: [
+            { ...publicShortlist(row), memberCount: memberRows.length },
+          ],
+          members: memberRows.map(publicShortlistMember),
+        },
+        meta: { total: 1, page: 1, pageSize: 1 },
+      };
+    }
+
+    if (query.status && !SHORTLISTS_STATUSES.includes(query.status as never)) {
+      throw invalidInput(`Unknown shortlists status: ${query.status}`);
+    }
+
+    const page = query.page ?? 1;
+    const limit = Math.min(query.pageSize ?? 25, MAX_TARGETS_PAGE);
+    const { rows, total } = await shortlists.list(clubId, {
+      status: query.status,
+      position: query.position,
+      search: query.search,
+      page,
+      limit,
+    });
+
+    const detailRow = query.search && total === 1 ? rows[0] : undefined;
+    const detailMembers = detailRow
+      ? await members.listMembers(clubId, detailRow.id)
+      : [];
+    const counts = await members.memberCounts(
+      clubId,
+      rows.map((row) => row.id),
+    );
+    const countById = new Map(
+      counts.map((row) => [row.shortlist_id, Number(row.count)]),
+    );
+    const matches = rows.map((row) => ({
+      ...publicShortlist(row),
+      memberCount:
+        row.id === detailRow?.id
+          ? detailMembers.length
+          : (countById.get(row.id) ?? 0),
+    }));
+
+    if (!detailRow) {
+      return {
+        data: { shortlist: null, matches, members: [] },
+        meta: { total, page, pageSize: limit },
+      };
+    }
+
+    return {
+      data: {
+        shortlist: publicShortlist(detailRow),
+        matches,
+        members: detailMembers.map(publicShortlistMember),
+      },
+      meta: { total, page, pageSize: limit },
+    };
+  }
+
+  /**
+   * Positional recruitment analysis. Approved season squad plans are
+   * the club's positional requirements; squad_players supply current
+   * depth, recruit_targets supply pipeline coverage and open
+   * shortlists supply active recruitment focus. Everything is
+   * aggregated by the same broad position groups as the Squad depth
+   * chart so free-text positions compare consistently. Read-only and
+   * allow-listed like every other intelligence read.
+   */
+  async getPositionalAnalysis(
+    clubId: string,
+    query: ScoutIntelligencePositionalQuery = {},
+  ) {
+    const activeTargetStatusSql = POSITIONAL_TARGET_STATUSES.map(
+      (status) => `'${status}'`,
+    ).join(", ");
+    const [
+      requirementsResult,
+      squadResult,
+      targetCountsResult,
+      candidatesResult,
+      shortlistPage,
+    ] = await Promise.all([
+      this.db.query<SquadPlanRequirementRow>(
+        `SELECT id, title, position, notes, season_id, status,
+                created_at, updated_at
+         FROM season_squad_plans
+         WHERE club_id = $1 AND status = 'approved'
+         ORDER BY created_at DESC
+         LIMIT 200`,
+        [clubId],
+      ),
+      this.db.query<PositionCountRow>(
+        `SELECT position, COUNT(*)::text AS count
+         FROM squad_players
+         WHERE club_id = $1 AND status = 'active'
+         GROUP BY position`,
+        [clubId],
+      ),
+      this.db.query<TargetPositionStatusCountRow>(
+        `SELECT position, status, COUNT(*)::text AS count
+         FROM recruit_targets
+         WHERE club_id = $1
+           AND status IN (${activeTargetStatusSql})
+         GROUP BY position, status`,
+        [clubId],
+      ),
+      this.db.query<TargetCandidateRow>(
+        `SELECT id, position, status, created_at
+         FROM recruit_targets
+         WHERE club_id = $1
+           AND status IN (${activeTargetStatusSql})
+         ORDER BY created_at DESC
+         LIMIT ${POSITION_CANDIDATE_SCAN_LIMIT}`,
+        [clubId],
+      ),
+      new ShortlistsRepository(this.db).list(clubId, {
+        status: "open",
+        page: 1,
+        limit: MAX_TARGETS_PAGE,
+      }),
+    ]);
+
+    const openShortlists = shortlistPage.rows;
+    const memberCounts = await new ShortlistTargetsRepository(this.db).memberCounts(
+      clubId,
+      openShortlists.map((row) => row.id),
+    );
+    const memberCountByShortlist = new Map(
+      memberCounts.map((row) => [row.shortlist_id, Number(row.count)]),
+    );
+
+    const requirements = requirementsResult.rows.map(publicPositionRequirement);
+    const groupRequirementCounts = new Map<PositionGroup, number>();
+    for (const requirement of requirements) {
+      if (requirement.group) {
+        groupRequirementCounts.set(
+          requirement.group,
+          (groupRequirementCounts.get(requirement.group) ?? 0) + 1,
+        );
+      }
+    }
+
+    const squadByGroup = new Map<PositionGroup, number>();
+    const squadPositionCounts = new Map<string, number>();
+    const squadRawByGroup = new Map<PositionGroup, Map<string, number>>();
+    for (const row of squadResult.rows) {
+      const count = Number(row.count) || 0;
+      if (count === 0) continue;
+      const positionKey = normalizePosition(row.position) ?? "";
+      const group = positionGroup(row.position);
+      squadByGroup.set(group, (squadByGroup.get(group) ?? 0) + count);
+      squadPositionCounts.set(
+        positionKey,
+        (squadPositionCounts.get(positionKey) ?? 0) + count,
+      );
+      addRawCount(squadRawByGroup, group, positionKey, count);
+    }
+
+    const targetByGroup = new Map<PositionGroup, PositionBucket>();
+    const targetPositionCounts = new Map<string, PositionBucket>();
+    const targetRawByGroup = new Map<PositionGroup, Map<string, number>>();
+    for (const row of targetCountsResult.rows) {
+      const count = Number(row.count) || 0;
+      if (count === 0) continue;
+      const positionKey = normalizePosition(row.position) ?? "";
+      const group = positionGroup(row.position);
+      const groupBucket = bucketFor(targetByGroup, group);
+      const positionBucket = bucketFor(targetPositionCounts, positionKey);
+      groupBucket.active += count;
+      positionBucket.active += count;
+      addRawCount(targetRawByGroup, group, positionKey, count);
+      if (row.status === "discovered") {
+        groupBucket.discovered += count;
+        positionBucket.discovered += count;
+      } else if (row.status === "monitoring") {
+        groupBucket.monitoring += count;
+        positionBucket.monitoring += count;
+      } else if (row.status === "shortlisted") {
+        groupBucket.shortlisted += count;
+        positionBucket.shortlisted += count;
+      }
+    }
+
+    const candidatesByGroup = new Map<PositionGroup, TargetCandidateRow[]>();
+    for (const row of candidatesResult.rows) {
+      const group = positionGroup(row.position);
+      const list = candidatesByGroup.get(group) ?? [];
+      list.push(row);
+      candidatesByGroup.set(group, list);
+    }
+    const candidateIdsByGroup = new Map<PositionGroup, string[]>();
+    for (const [group, rows] of candidatesByGroup) {
+      const sorted = [...rows].sort((a, b) => {
+        const rank =
+          (POSITION_TARGET_STATUS_RANK[a.status] ?? 99) -
+          (POSITION_TARGET_STATUS_RANK[b.status] ?? 99);
+        if (rank !== 0) return rank;
+        return String(b.created_at).localeCompare(String(a.created_at));
+      });
+      candidateIdsByGroup.set(
+        group,
+        sorted.slice(0, POSITION_CANDIDATE_IDS_PER_GROUP).map((row) => row.id),
+      );
+    }
+
+    const shortlistByGroup = new Map<
+      PositionGroup,
+      { count: number; ids: string[]; memberTotal: number }
+    >();
+    const shortlistPositionCounts = new Map<string, number>();
+    const shortlistRawByGroup = new Map<PositionGroup, Map<string, number>>();
+    for (const row of openShortlists) {
+      const group = positionGroup(row.position);
+      const positionKey = normalizePosition(row.position) ?? "";
+      let bucket = shortlistByGroup.get(group);
+      if (!bucket) {
+        bucket = { count: 0, ids: [], memberTotal: 0 };
+        shortlistByGroup.set(group, bucket);
+      }
+      bucket.count += 1;
+      bucket.ids.push(row.id);
+      bucket.memberTotal += memberCountByShortlist.get(row.id) ?? 0;
+      shortlistPositionCounts.set(
+        positionKey,
+        (shortlistPositionCounts.get(positionKey) ?? 0) + 1,
+      );
+      addRawCount(shortlistRawByGroup, group, positionKey, 1);
+    }
+
+    const coverageGroups = new Set<PositionGroup>([
+      ...squadByGroup.keys(),
+      ...targetByGroup.keys(),
+      ...shortlistByGroup.keys(),
+      ...groupRequirementCounts.keys(),
+    ]);
+    const focusPosition = normalizePosition(query.position);
+    const focusGroup = query.position ? positionGroup(query.position) : null;
+
+    const groupOrder = new Map<PositionGroup, number>(
+      POSITION_GROUPS.map(
+        (group, index): [PositionGroup, number] => [group, index],
+      ),
+    );
+    const coverage = [...coverageGroups]
+      .filter((group) => !focusGroup || group === focusGroup)
+      .sort(
+        (a, b) => (groupOrder.get(a) ?? 99) - (groupOrder.get(b) ?? 99),
+      )
+      .map((group) => {
+        const requirementCount = groupRequirementCounts.get(group) ?? 0;
+        const squadDepth = squadByGroup.get(group) ?? 0;
+        const targets = targetByGroup.get(group) ?? emptyPositionBucket();
+        const shortlists = shortlistByGroup.get(group) ?? {
+          count: 0,
+          ids: [],
+          memberTotal: 0,
+        };
+        const entry = {
+          group,
+          requirements: requirementCount,
+          squadDepth,
+          activeTargets: targets.active,
+          discoveredTargets: targets.discovered,
+          monitoringTargets: targets.monitoring,
+          shortlistedTargets: targets.shortlisted,
+          openShortlists: shortlists.count,
+          shortlistMemberCount: shortlists.memberTotal,
+          shortlistIds: shortlists.ids.slice(0, POSITION_CANDIDATE_IDS_PER_GROUP),
+          candidateTargetIds: candidateIdsByGroup.get(group) ?? [],
+          positions: {
+            squad: topRawCounts(squadRawByGroup, group),
+            targets: topRawCounts(targetRawByGroup, group),
+            shortlists: topRawCounts(shortlistRawByGroup, group),
+          },
+        };
+        return {
+          ...entry,
+          status: positionalCoverageStatus({
+            requirements: entry.requirements,
+            squadDepth: entry.squadDepth,
+            activeTargets: entry.activeTargets,
+            shortlistedTargets: entry.shortlistedTargets,
+            openShortlists: entry.openShortlists,
+          }),
+        };
+      });
+
+    const sum = (values: Iterable<number>) =>
+      [...values].reduce((total, value) => total + value, 0);
+
+    return {
+      requirements,
+      coverage,
+      focus: focusPosition
+        ? {
+            position: focusPosition,
+            group: focusGroup,
+            squadDepth: squadPositionCounts.get(focusPosition) ?? 0,
+            activeTargets:
+              targetPositionCounts.get(focusPosition)?.active ?? 0,
+            shortlistedTargets:
+              targetPositionCounts.get(focusPosition)?.shortlisted ?? 0,
+            openShortlists: shortlistPositionCounts.get(focusPosition) ?? 0,
+          }
+        : null,
+      summary: {
+        approvedRequirements: requirements.length,
+        positionRequirements: groupRequirementCounts.size
+          ? sum(groupRequirementCounts.values())
+          : 0,
+        generalRequirements: requirements.filter(
+          (requirement) => requirement.group === null,
+        ).length,
+        activeSquadPlayers: sum(squadByGroup.values()),
+        activeTargets: sum(
+          [...targetByGroup.values()].map((bucket) => bucket.active),
+        ),
+        shortlistedTargets: sum(
+          [...targetByGroup.values()].map((bucket) => bucket.shortlisted),
+        ),
+        openShortlists: openShortlists.length,
+        shortlistMembers: sum(memberCountByShortlist.values()),
+      },
     };
   }
 

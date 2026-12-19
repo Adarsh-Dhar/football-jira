@@ -3,6 +3,8 @@
 // Every comparison figure shown comes from the backend's compare
 // endpoint, which derives it from submitted scouting reports.
 
+import { targetName } from "./player-utils";
+
 export const MAX_COMPARE = 6;
 export const MIN_COMPARE = 2;
 
@@ -33,13 +35,13 @@ export function addablePlayers(targets = [], members = []) {
   const onList = new Set(members.map((m) => m.targetId));
   return targets
     .filter((t) => t && t.id && !onList.has(t.id))
-    .sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
+    .sort((a, b) => targetName(a).localeCompare(targetName(b)));
 }
 
 /** Option list for the "add player" select. */
 export function playerOptions(players = []) {
   return players.map((t) => ({
-    label: [t.title, t.position, t.currentClub].filter(Boolean).join(" · "),
+    label: [targetName(t), t.position, t.currentClub].filter(Boolean).join(" · "),
     value: t.id,
   }));
 }

@@ -58,14 +58,19 @@ describe("scout intelligence (SCOUT DESK phase 10)", () => {
     expect(m["rovo:agent"][0].name).toBe("Scout Intelligence");
     expect(m["rovo:skill"].map((s) => s.key).sort()).toEqual([
       "evaluate-player",
+      "positional-recruitment-analyst",
       "prepare-recruitment-recommendation",
+      "recruitment-briefing",
+      "scout-workload-analyst",
     ]);
     expect(m["rovo:mcp"]).toHaveLength(1);
     expect([...actions.keys()].sort()).toEqual([
       "compare-players",
       "get-player-profile",
+      "get-positional-analysis",
       "get-recruitment-pipeline",
       "get-scouting-reports",
+      "get-scouting-shortlist",
       "list-scouting-targets",
       "list-scouting-tasks",
     ]);

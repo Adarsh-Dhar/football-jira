@@ -6,6 +6,8 @@ import { canPerform } from "../../workflows/permissions";
 import StatusBadge from "../shared/StatusBadge";
 import FormRenderer from "../shared/FormRenderer";
 import ScoutReportDetail from "./ScoutReportDetail";
+import { ScoutIntelligenceButton } from "./ScoutIntelligenceAssistant";
+import { reportsIntelligencePrompt } from "./scout-intelligence-prompts";
 import { LoadingOrError, Panel, normaliseError, softPanelStyles, useApiList } from "../shared/ui";
 
 const BASE = "/modules/recruitment-scouting-talent-identification";
@@ -54,11 +56,17 @@ export default function ReportsWorkspace({ roles = [] }) {
       title="Reports"
       subtitle="Player evaluations and scouting reports. Drafts can be edited until submitted; submitted reports are locked for reviewers."
       action={
-        editing || !canSubmit ? null : (
-          <Button appearance="primary" onClick={() => setEditing("new")}>
-            New report
-          </Button>
-        )
+        <Inline space="space.100" alignBlock="center">
+          {editing || !canSubmit ? null : (
+            <Button appearance="primary" onClick={() => setEditing("new")}>
+              New report
+            </Button>
+          )}
+          <ScoutIntelligenceButton
+            prompt={reportsIntelligencePrompt()}
+            label="Ask Rovo"
+          />
+        </Inline>
       }
     >
       {editing ? (

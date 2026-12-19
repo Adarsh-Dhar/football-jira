@@ -72,6 +72,7 @@ describe("head_scout bundle", () => {
       Permission.ReportsManage,
       Permission.ApprovalsRead,
       Permission.ApprovalsManage,
+      "season.restricted.squad-plans.read",
     ]);
   });
 
@@ -126,6 +127,7 @@ describe("scout bundle", () => {
       Permission.MeetingsManage,
       Permission.TrialsRead,
       Permission.TrialsManage,
+      "season.restricted.squad-plans.read",
     ]);
   });
 });
@@ -141,6 +143,7 @@ describe("recruitment_director bundle", () => {
       Permission.ApprovalsRead,
       Permission.ApprovalsApprove,
       Permission.ReportsRead,
+      "season.restricted.squad-plans.read",
     ]);
   });
 

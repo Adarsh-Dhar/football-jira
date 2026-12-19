@@ -11,9 +11,11 @@ players - staff do that in SCOUT DESK.
 
 ## Steps
 
-1. Identify the targets. If the user names players rather than IDs,
-   call `list-scouting-targets` with `search` to resolve them. Ask if
-   the choice is ambiguous. Never guess an ID.
+1. Identify the targets. If the user names a shortlist, call
+   `get-scouting-shortlist` (by `shortlistId` or `search`) and use the
+   member `targetId` values. If the user names players rather than
+   IDs, call `list-scouting-targets` with `search` to resolve them.
+   Ask if the choice is ambiguous. Never guess an ID.
 2. Call `compare-players` with the target IDs (2-6 players). It
    returns report-driven rating summaries, per-scout recommendations,
    conflict flags and the underlying reports.
