@@ -3,6 +3,8 @@ import { requestJira } from "@forge/bridge";
 
 import {
   createJiraIssueFromActionPlan,
+  fetchJiraIssueTypes,
+  fetchJiraProjects,
   fetchJiraWorkItems,
 } from "../components/navigation/jira-actions";
 
@@ -54,6 +56,75 @@ describe("fetchJiraWorkItems", () => {
     expect(options.body).not.toContain("currentUser()");
     expect(rows[0].jiraKey).toBe("MD-7");
     expect(rows[0].url).toBe("https://club.atlassian.net/browse/MD-7");
+  });
+});
+
+describe("fetchJiraProjects", () => {
+  beforeEach(() => vi.mocked(requestJira).mockReset());
+
+  it("loads projects with id, key and name", async () => {
+    vi.mocked(requestJira).mockResolvedValue(
+      jiraResponse(200, {
+        values: [
+          { id: "10000", key: "MD", name: "Matchday" },
+          { key: "OPS" },
+          { name: "no key - dropped" },
+        ],
+      }),
+    );
+    const projects = await fetchJiraProjects();
+    expect(projects).toEqual([
+      { id: "10000", key: "MD", name: "Matchday" },
+      { id: "", key: "OPS", name: "OPS" },
+    ]);
+    expect(vi.mocked(requestJira).mock.calls[0][0]).toBe(
+      "/rest/api/3/project/search?maxResults=50",
+    );
+  });
+
+  it("throws when the project search fails", async () => {
+    vi.mocked(requestJira).mockResolvedValue(jiraResponse(403, {}));
+    await expect(fetchJiraProjects()).rejects.toThrow("403");
+  });
+});
+
+describe("fetchJiraIssueTypes", () => {
+  beforeEach(() => vi.mocked(requestJira).mockReset());
+
+  it("loads issue types from the dedicated per-project endpoint", async () => {
+    vi.mocked(requestJira).mockResolvedValue(
+      jiraResponse(200, [
+        { id: "10001", name: "Task" },
+        { id: "10002", name: "Bug" },
+        { id: "10003", name: "Sub-task", subtask: true },
+        { id: "10004", name: "Epic", hierarchyLevel: 1 },
+      ]),
+    );
+    const types = await fetchJiraIssueTypes("10000");
+    expect(vi.mocked(requestJira).mock.calls[0][0]).toBe(
+      "/rest/api/3/issuetype/project?projectId=10000",
+    );
+    // Subtasks are excluded - they cannot be created standalone.
+    expect(types).toEqual([
+      { id: "10001", name: "Task" },
+      { id: "10002", name: "Bug" },
+      { id: "10004", name: "Epic" },
+    ]);
+  });
+
+  it("returns an empty list for an empty issue-type response", async () => {
+    vi.mocked(requestJira).mockResolvedValue(jiraResponse(200, []));
+    await expect(fetchJiraIssueTypes("10000")).resolves.toEqual([]);
+  });
+
+  it("returns an empty list without calling Jira for a blank project id", async () => {
+    await expect(fetchJiraIssueTypes("")).resolves.toEqual([]);
+    expect(requestJira).not.toHaveBeenCalled();
+  });
+
+  it("throws when the issue-type lookup fails", async () => {
+    vi.mocked(requestJira).mockResolvedValue(jiraResponse(500, {}));
+    await expect(fetchJiraIssueTypes("10000")).rejects.toThrow("500");
   });
 });
 

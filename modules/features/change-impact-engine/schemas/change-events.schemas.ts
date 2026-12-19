@@ -6,6 +6,7 @@ export const createSchema = z.strictObject({
   sourceRef: z.string().trim().max(2000).optional(),
   sourceEntityId: z.string().trim().max(200).optional(),
   changeType: z.string().trim().min(1).max(200),
+  details: z.record(z.string(), z.unknown()).optional(),
   occurredAt: z.iso.datetime({ offset: true }).optional(),
 });
 export const updateSchema = createSchema.partial().extend({

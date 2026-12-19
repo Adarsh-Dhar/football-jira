@@ -42,6 +42,8 @@ export {
   actionPlanNotFound,
   actionPlanInvalidStatus,
   actionPlanJiraKeyConflict,
+  actionPlanApprovalInProgress,
+  actionPlanApprovalTokenMismatch,
   actionPlanAssessmentMismatch,
 } from "./action-plans.errors.ts";
 

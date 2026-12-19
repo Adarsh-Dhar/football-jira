@@ -53,4 +53,26 @@ export const controller = {
     );
     res.json({ data: plan });
   },
+
+  async beginJiraApproval(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getActionPlanService();
+    const result = await service.beginJiraApproval(
+      clubId,
+      actorId,
+      req.params.id as string,
+    );
+    res.json({ data: result });
+  },
+
+  async releaseJiraApproval(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getActionPlanService();
+    const plan = await service.releaseJiraApproval(
+      clubId,
+      req.params.id as string,
+      String(req.body?.token ?? ""),
+    );
+    res.json({ data: plan });
+  },
 };

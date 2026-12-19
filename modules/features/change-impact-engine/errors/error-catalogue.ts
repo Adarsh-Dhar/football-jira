@@ -84,6 +84,14 @@ export const ERROR_CATALOGUE: Record<
     status: 409,
     message: "Action plan is already linked to a different Jira issue",
   },
+  [IMPACT_ERROR_CODES.ACTION_PLAN_APPROVAL_IN_PROGRESS]: {
+    status: 409,
+    message: "Another approval is already creating a Jira issue for this action plan",
+  },
+  [IMPACT_ERROR_CODES.ACTION_PLAN_APPROVAL_TOKEN_MISMATCH]: {
+    status: 409,
+    message: "Jira approval reservation does not match this request",
+  },
 
   [IMPACT_ERROR_CODES.RULE_NOT_FOUND]: {
     status: 404,

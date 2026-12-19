@@ -25,10 +25,12 @@ role lands on **Matches** (`defaultLanding`).
 
 One fixture, one operational plan, one change history. Three tabs:
 
-- **Overview** — fixture details, readiness counts computed from the
-  fixture's matchweek tasks (Total / Completed / Blocked / Remaining),
-  an `At risk` / `Ready` / `In progress` status and department
-  sign-off progress. No invented percentages or demo numbers.
+- **Overview** — fixture details, one unified readiness status
+  (`Plan required` / `Assessing…` / `At risk` / `In progress` /
+  `Ready`) computed across matchweek tasks, fixture-change action
+  plans and departmental sign-offs — open impact work can never
+  leave a fixture looking "Ready" — plus the departments affected by
+  recorded fixture changes. No invented percentages or demo numbers.
 - **Runbook** — `MatchweekWorkspace` (squad readiness, department
   sign-offs, preparation tasks, outstanding approvals, all scoped to
   the fixture's matchweek) plus the action plans the change-impact
@@ -37,10 +39,17 @@ One fixture, one operational plan, one change history. Three tabs:
   events (`sourceModule=fixture-matchweek-manager` +
   `sourceEntityId=<fixtureId>`), the assessments they produced, the
   affected departments with impact descriptions and required actions,
-  and the proposed action plans. Each plan can be approved — which
+  and the proposed action plans. Each plan shows its accountable
+  department (`department_key`, displayed with proper names) and a
+  deadline relative to the NEW kickoff (or a `waiting` state when a
+  postponement has no replacement date). Change events carry
+  structured `details` (previous/new kickoff etc.) so the screen can
+  show exactly what changed. Each plan can be approved — which is
+  server-side locked so only one approval can create the issue, then
   creates (or reuses, via the `matchday-action-<id>` label) a real
   Jira issue using ADF — or rejected. The saved `jiraIssueKey` and
   the issue's authoritative Jira status are shown with a browse link.
+  Coaches see the same information but no approve/reject controls.
 
 The former Team, Tactics, Preparation, Operations, Report and Records
 tabs are no longer part of the workspace; their components still
@@ -66,9 +75,13 @@ issue types — nothing is hardcoded).
 ## Backend flow
 
 `fixt.fixture.*` outbox events are mapped to `fixture.*` change types,
-persisted with `source_entity_id` = the fixture id, evaluated against
-the seeded fixture impact rules, and produce an assessment +
-affected-module records + action plans per event. Approving an action
-plan PATCHes `jiraIssueKey` (write-once, conflict-protected); the
-unique partial index on `(club_id, jira_issue_key)` prevents duplicate
-links.
+persisted with `source_entity_id` = the fixture id and structured
+`details` (previous/new kickoff and related fixture fields) on
+`impact_change_events.details` (JSONB, migration 011), evaluated
+against the seeded fixture impact rules, and produce an assessment +
+affected-module records + action plans per event. Action plans carry
+`department_key` and kickoff-relative `due_on` deadlines. Approving an
+action plan takes a server-side approval lock so concurrent approvals
+cannot duplicate Jira issues; the write-once `jiraIssueKey` PATCH
+(conflict-protected) plus the unique partial index on
+`(club_id, jira_issue_key)` prevent duplicate links.

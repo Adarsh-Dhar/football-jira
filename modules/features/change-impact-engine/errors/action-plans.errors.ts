@@ -30,6 +30,25 @@ export function actionPlanJiraKeyConflict(input: {
   });
 }
 
+export function actionPlanApprovalInProgress(input: {
+  actionPlanId: string;
+  actorId?: string;
+}) {
+  return impactError({
+    code: IMPACT_ERROR_CODES.ACTION_PLAN_APPROVAL_IN_PROGRESS,
+    details: input,
+  });
+}
+
+export function actionPlanApprovalTokenMismatch(input: {
+  actionPlanId: string;
+}) {
+  return impactError({
+    code: IMPACT_ERROR_CODES.ACTION_PLAN_APPROVAL_TOKEN_MISMATCH,
+    details: input,
+  });
+}
+
 export function actionPlanAssessmentMismatch(input: {
   actionPlanId: string;
   assessmentId: string;

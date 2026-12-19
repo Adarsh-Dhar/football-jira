@@ -25,9 +25,12 @@ import {
   softPanelStyles,
   useApiList,
 } from "../shared/ui";
+import { canPerform } from "../../workflows/permissions";
+import { departmentLabel, moduleLabel } from "../shared/departments";
 import {
   createJiraIssueFromActionPlan,
-  fetchJiraProjectOptions,
+  fetchJiraIssueTypes,
+  fetchJiraProjects,
   fetchJiraWorkItems,
 } from "./jira-actions";
 
@@ -102,6 +105,10 @@ export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) 
   );
 
   // Authoritative Jira status for every linked issue key.
+  const canManagePlans =
+    canPerform("change-impact-engine/action-plans", "approve", roles) &&
+    canPerform("change-impact-engine/action-plans", "reject", roles);
+
   const linkedKeys = useMemo(
     () => [...new Set(plans.items.map((p) => p.jiraIssueKey).filter(Boolean))],
     [plans.items],
@@ -162,6 +169,7 @@ export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) 
                     <Text color="color.text.subtle" size="small">
                       {event.occurredAt ? formatDate(event.occurredAt) : "No timestamp"}
                     </Text>
+                    <ChangeDetails details={event.details} />
                   </Stack>
                   <Button
                     appearance={normId(event.id) === eventId ? "primary" : "subtle"}
@@ -220,7 +228,7 @@ export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) 
                 <Box key={mod.id} xcss={softPanelStyles}>
                   <Stack space="space.050">
                     <Inline spread="space-between" alignBlock="center">
-                      <Text weight="semibold">{safeText(mod.moduleKey, 60)}</Text>
+                      <Text weight="semibold">{moduleLabel(mod.moduleKey) || safeText(mod.moduleKey, 60)}</Text>
                       <StatusBadge status={mod.status} />
                     </Inline>
                     {mod.impactDescription ? (
@@ -254,6 +262,7 @@ export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) 
                   plan={plan}
                   fixture={fixture}
                   jira={plan.jiraIssueKey ? jiraStatus[plan.jiraIssueKey] : null}
+                  canManage={canManagePlans}
                   onChanged={() => plans.reload()}
                 />
               ))}
@@ -266,15 +275,53 @@ export default function FixtureImpactReview({ fixture, fixtureId, roles = [] }) 
 }
 
 /**
- * One proposed action plan with its approve/reject controls. The
- * approve flow loads the user's real Jira projects and issue types
- * (nothing is hardcoded), creates-or-reuses the issue via its
- * unique label, then persists the returned key through the
- * action-plan PATCH endpoint.
+ * Structured details persisted on the change event (previous and
+ * new kickoff for fixture reschedules, fixture identity for
+ * postponements). Renders nothing when the event carries no
+ * details.
  */
-function ActionPlanRow({ plan, fixture, jira, onChanged }) {
+function ChangeDetails({ details }) {
+  if (!details || typeof details !== "object") return null;
+  const fixture = details.fixture && typeof details.fixture === "object" ? details.fixture : null;
+  const lines = [];
+  if (details.previousKickoff) {
+    lines.push(`Previous kickoff: ${formatDate(details.previousKickoff)}`);
+  }
+  if (details.newKickoff) {
+    lines.push(`New kickoff: ${formatDate(details.newKickoff)}`);
+  }
+  if (!lines.length && !fixture) return null;
+  return (
+    <Stack space="space.025">
+      {fixture?.opponent ? (
+        <Text size="small" color="color.text.subtle">
+          {safeText(fixture.opponent, 60)}
+          {fixture.kickoffAt ? ` · ${formatDate(fixture.kickoffAt)}` : ""}
+        </Text>
+      ) : null}
+      {lines.map((line) => (
+        <Text key={line} size="small" color="color.text.subtle">
+          {line}
+        </Text>
+      ))}
+    </Stack>
+  );
+}
+
+/**
+ * One proposed action plan with its approve/reject controls. The
+ * approve flow reserves the plan server-side (so two approvers
+ * cannot create duplicate Jira issues), loads the user's real Jira
+ * projects and then that project's issue types, creates-or-reuses
+ * the issue via its unique label, and persists the returned key
+ * through the action-plan PATCH endpoint.
+ */
+function ActionPlanRow({ plan, fixture, jira, canManage, onChanged }) {
   const [projects, setProjects] = useState(null); // null = not loaded
   const [projectKey, setProjectKey] = useState("");
+  const [issueTypes, setIssueTypes] = useState(null); // null = not loaded
+  const [issueTypesLoading, setIssueTypesLoading] = useState(false);
+  const [issueTypesError, setIssueTypesError] = useState("");
   const [issueTypeId, setIssueTypeId] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -286,11 +333,11 @@ function ActionPlanRow({ plan, fixture, jira, onChanged }) {
   );
   const issueTypeOptions = useMemo(
     () =>
-      (project?.issueTypes || []).map((t) => ({
+      (issueTypes || []).map((t) => ({
         label: t.name,
         value: t.id,
       })),
-    [project],
+    [issueTypes],
   );
 
   const linked = Boolean(plan.jiraIssueKey);
@@ -299,9 +346,26 @@ function ActionPlanRow({ plan, fixture, jira, onChanged }) {
 
   async function ensureProjects() {
     if (projects) return projects;
-    const list = await fetchJiraProjectOptions();
+    const list = await fetchJiraProjects();
     setProjects(list);
     return list;
+  }
+
+  async function loadIssueTypes(selectedProject) {
+    setIssueTypesLoading(true);
+    setIssueTypesError("");
+    try {
+      const types = await fetchJiraIssueTypes(selectedProject?.id || selectedProject?.key);
+      setIssueTypes(types);
+      if (!types.length) {
+        setIssueTypesError("This project has no creatable issue types.");
+      }
+    } catch (err) {
+      setIssueTypes([]);
+      setIssueTypesError(err?.message || "Could not load Jira issue types.");
+    } finally {
+      setIssueTypesLoading(false);
+    }
   }
 
   async function startApprove() {
@@ -311,7 +375,11 @@ function ActionPlanRow({ plan, fixture, jira, onChanged }) {
     try {
       const list = await ensureProjects();
       if (list.length && !projectKey) {
-        setProjectKey(list[0].key);
+        const first = list[0];
+        setProjectKey(first.key);
+        setIssueTypes(null);
+        setIssueTypeId("");
+        void loadIssueTypes(first);
       }
     } catch (err) {
       setError(err?.message || "Could not load Jira projects.");
@@ -320,24 +388,59 @@ function ActionPlanRow({ plan, fixture, jira, onChanged }) {
     }
   }
 
+  function selectProject(option) {
+    const key = option?.value || "";
+    setProjectKey(key);
+    // Issue types are per-project: always reset the selection and
+    // reload when the project changes.
+    setIssueTypeId("");
+    setIssueTypes(null);
+    setIssueTypesError("");
+    const next = (projects || []).find((p) => p.key === key);
+    if (next) void loadIssueTypes(next);
+  }
+
   async function approve() {
     setError("");
     setNotice("");
     setBusy("approve");
+    let approvalToken = null;
     try {
+      // Reserve the approval server-side FIRST: only the token
+      // holder may persist the Jira key, so two approvers cannot
+      // each create an issue for the same plan.
+      const reservation = await apiRequest(
+        `${ACTION_PLANS}/${encodeURIComponent(plan.id)}/jira-approval`,
+        { method: "POST" },
+      );
+      const grant = reservation?.data || {};
+      if (grant.alreadyLinked && grant.jiraIssueKey) {
+        setNotice(`This action is already linked to ${grant.jiraIssueKey}.`);
+        onChanged();
+        return;
+      }
+      approvalToken = grant.token || null;
+      if (!approvalToken) {
+        throw new Error("The backend did not return an approval reservation.");
+      }
+
       const result = await createJiraIssueFromActionPlan({
         projectKey,
         issueTypeId,
         actionPlan: plan,
         fixture,
       });
-      // Persist the authoritative key; the same-key retry is
-      // idempotent so a repeated approve cannot duplicate the link.
+      // Persist the authoritative key with the reservation token;
+      // the same-key retry is idempotent so a repeated approve
+      // cannot duplicate the link.
       await apiRequest(`${ACTION_PLANS}/${encodeURIComponent(plan.id)}`, {
         method: "PATCH",
         body: {
           jiraIssueKey: result.key,
-          ...(plan.status === "open" ? { status: "in_progress" } : {}),
+          jiraApprovalToken: approvalToken,
+          ...(plan.status === "open" || plan.status === "waiting"
+            ? { status: "in_progress" }
+            : {}),
         },
       });
       setNotice(
@@ -347,6 +450,14 @@ function ActionPlanRow({ plan, fixture, jira, onChanged }) {
       );
       onChanged();
     } catch (err) {
+      // Free the reservation so another approver (or a retry) is
+      // not blocked by an approval that never produced an issue.
+      if (approvalToken) {
+        await apiRequest(
+          `${ACTION_PLANS}/${encodeURIComponent(plan.id)}/jira-approval/release`,
+          { method: "POST", body: { token: approvalToken } },
+        ).catch(() => {});
+      }
       setError(err?.message || "Jira issue creation failed.");
     } finally {
       setBusy("");
@@ -381,7 +492,12 @@ function ActionPlanRow({ plan, fixture, jira, onChanged }) {
             </Inline>
             <Text color="color.text.subtle" size="small">
               {[
-                plan.dueOn ? `Due ${formatDate(plan.dueOn)}` : "No due date",
+                departmentLabel(plan.departmentKey) || null,
+                plan.status === "waiting"
+                  ? "Waiting for a new fixture date"
+                  : plan.dueOn
+                    ? `Due ${formatDate(plan.dueOn)}`
+                    : "No due date",
                 jira?.status ? `Jira: ${jira.status}` : null,
                 plan.ownerId ? `Owner ${safeText(plan.ownerId, 24)}` : null,
               ]
@@ -399,7 +515,13 @@ function ActionPlanRow({ plan, fixture, jira, onChanged }) {
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
         {notice ? <SectionMessage appearance="success">{notice}</SectionMessage> : null}
 
-        {!decided ? (
+        {!decided && !canManage ? (
+          <Text color="color.text.subtle" size="small">
+            Approval is restricted to staff and administrators.
+          </Text>
+        ) : null}
+
+        {!decided && canManage ? (
           <Stack space="space.100">
             {!projects ? (
               <Inline space="space.100">
@@ -424,10 +546,7 @@ function ActionPlanRow({ plan, fixture, jira, onChanged }) {
                         (projects || []).map((p) => ({ label: `${p.name} (${p.key})`, value: p.key })),
                         projectKey,
                       )}
-                      onChange={(option) => {
-                        setProjectKey(option?.value || "");
-                        setIssueTypeId("");
-                      }}
+                      onChange={selectProject}
                     />
                   </Field>
                   <Field label="Issue type">
@@ -435,13 +554,34 @@ function ActionPlanRow({ plan, fixture, jira, onChanged }) {
                       options={issueTypeOptions}
                       value={optionValue(issueTypeOptions, issueTypeId)}
                       onChange={(option) => setIssueTypeId(option?.value || "")}
+                      isDisabled={issueTypesLoading || !issueTypes}
                     />
                   </Field>
                 </Inline>
+                {issueTypesLoading ? (
+                  <Inline alignBlock="center" space="space.100">
+                    <Spinner size="small" />
+                    <Text color="color.text.subtle" size="small">Loading issue types…</Text>
+                  </Inline>
+                ) : null}
+                {issueTypesError ? (
+                  <SectionMessage appearance="warning">{issueTypesError}</SectionMessage>
+                ) : null}
+                {!issueTypesLoading && issueTypes && !issueTypeOptions.length && !issueTypesError ? (
+                  <Text color="color.text.subtle" size="small">
+                    No issue types available for this project.
+                  </Text>
+                ) : null}
                 <Inline space="space.100">
                   <Button
                     appearance="primary"
-                    isDisabled={busy !== "" || !projectKey || !issueTypeId}
+                    isDisabled={
+                      busy !== "" ||
+                      !projectKey ||
+                      !issueTypeId ||
+                      issueTypesLoading ||
+                      !issueTypeOptions.length
+                    }
                     onClick={() => void approve()}
                   >
                     {busy === "approve" ? "Creating…" : "Create Jira issue"}

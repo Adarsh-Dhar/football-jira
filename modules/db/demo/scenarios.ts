@@ -373,7 +373,15 @@ async function seedPeople(db: Client, ctx: ScenarioContext): Promise<void> {
       }
     }
     // Guardian consents: the "guardian_pending" academy player stays pending.
-    const ap = ctx.academyPlayers[i * 3 % Math.max(ctx.academyPlayers.length, 1)];
+    // The rotating index picks players 0,3,6,9 which never includes the
+    // pending player (index 1), so guardian 0 is pinned to it explicitly.
+    const pendingAp = ctx.academyPlayers.find(
+      (a) => a.scenario === "guardian_pending",
+    );
+    const ap =
+      i === 0 && pendingAp
+        ? pendingAp
+        : ctx.academyPlayers[i * 3 % Math.max(ctx.academyPlayers.length, 1)];
     if (ap) {
       const pending = ap.scenario === "guardian_pending";
       await ins(db, ctx, "guardian_consents", {
@@ -3470,7 +3478,12 @@ async function seedIntelligence(db: Client, ctx: ScenarioContext): Promise<void>
     }
   }
   // Fixture impact rules mirror the module seed so the engine can
-  // react to real fixt.* outbox events even before seeds run.
+  // react to real fixt.* outbox events even before seeds run. Keep
+  // the actions payload in sync with
+  // features/change-impact-engine/database/seeds/fixture-impact-rules.seed.ts
+  // (department ownership + kickoff-relative deadlines). Rules are
+  // only inserted when no active rule already covers the trigger -
+  // the module seed and this fallback must never duplicate.
   const fixtureRuleActions = JSON.stringify({
     createAssessment: true,
     summary: "A fixture change requires operational review.",
@@ -3483,14 +3496,21 @@ async function seedIntelligence(db: Client, ctx: ScenarioContext): Promise<void>
       { moduleKey: "communication-internal-collaboration", impactDescription: "Squad and staff need the revised match information.", requiredAction: "Notify relevant staff and squad members." },
     ],
     actionPlans: [
-      { title: "Reconfirm travel and accommodation", dueInDays: 1 },
-      { title: "Confirm venue access and preparation", dueInDays: 1 },
-      { title: "Update kit and equipment transport", dueInDays: 1 },
-      { title: "Reconfirm match officials", dueInDays: 1 },
-      { title: "Notify squad and staff of revised details", dueInDays: 1 },
+      { title: "Reconfirm travel and accommodation", departmentKey: "travel", daysBeforeKickoff: 3 },
+      { title: "Confirm venue access and preparation", departmentKey: "facilities", daysBeforeKickoff: 2 },
+      { title: "Update kit and equipment transport", departmentKey: "kit-equipment", daysBeforeKickoff: 2 },
+      { title: "Reconfirm match officials", departmentKey: "match-administration", daysBeforeKickoff: 5 },
+      { title: "Notify squad and staff of revised details", departmentKey: "communications", daysBeforeKickoff: 1 },
     ],
   });
   for (const trigger of ["fixture.rescheduled", "fixture.kickoff_changed", "fixture.postponed"]) {
+    const existing = await db.query<{ id: string }>(
+      `SELECT id::text AS id FROM impact_rules
+        WHERE club_id = $1 AND trigger_event = $2 AND status = 'active'
+        LIMIT 1`,
+      [ctx.clubId, trigger],
+    );
+    if (existing.rows.length > 0) continue;
     await ins(db, ctx, "impact_rules", {
       name: `Fixture ${trigger.split(".")[1]} — operational review`,
       trigger_event: trigger,

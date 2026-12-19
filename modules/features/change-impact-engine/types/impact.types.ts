@@ -18,6 +18,7 @@ export type AffectedModuleStatus =
 export type ActionPlanStatus =
   | "open"
   | "in_progress"
+  | "waiting"
   | "done"
   | "cancelled";
 

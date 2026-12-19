@@ -4,6 +4,7 @@ export const createSchema = z.strictObject({
   assessmentId: z.uuid(),
   title: z.string().trim().min(1).max(200),
   ownerId: z.uuid().optional(),
+  departmentKey: z.string().trim().min(1).max(100).optional(),
   dueOn: z.iso.date().optional(),
 });
 export const updateSchema = createSchema.partial().extend({
@@ -11,10 +12,15 @@ export const updateSchema = createSchema.partial().extend({
     .string()
     .regex(/^[A-Z][A-Z0-9]+-\d+$/)
     .optional(),
-  status: z.enum(["open", "in_progress", "done", "cancelled"]).optional(),
+  jiraApprovalToken: z.uuid().optional(),
+  status: z
+    .enum(["open", "in_progress", "waiting", "done", "cancelled"])
+    .optional(),
 });
 export const listQuerySchema = z.object({
-  status: z.enum(["open", "in_progress", "done", "cancelled"]).optional(),
+  status: z
+    .enum(["open", "in_progress", "waiting", "done", "cancelled"])
+    .optional(),
   assessmentId: z.uuid().optional(),
   ownerId: z.uuid().optional(),
   sourceModule: z.string().trim().max(200).optional(),

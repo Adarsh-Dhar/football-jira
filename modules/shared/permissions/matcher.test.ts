@@ -303,6 +303,44 @@ describe("role permission bundles", () => {
     }
   });
 
+  it("staff can work the Changes approval flow; coach can only view", () => {
+    const IMPACT_READS = [
+      "impact.change-events.read",
+      "impact.impact-assessments.read",
+      "impact.affected-modules.read",
+      "impact.action-plans.read",
+    ];
+
+    const staff = permissionsForRoles(["staff"]);
+    for (const required of [...IMPACT_READS, "impact.action-plans.manage"]) {
+      assert.ok(hasPermission(staff, required), `staff lacks ${required}`);
+    }
+
+    const coach = permissionsForRoles(["coach"]);
+    for (const required of IMPACT_READS) {
+      assert.ok(hasPermission(coach, required), `coach lacks ${required}`);
+    }
+    // Coaches review impact but must not approve operational
+    // actions - the backend PATCH route requires .manage and
+    // answers 403 without it.
+    assert.ok(!hasPermission(coach, "impact.action-plans.manage"));
+
+    // Roles outside the matchweek workflow hold none of the
+    // impact permissions, so every impact route answers 403.
+    for (const role of ["viewer", "media", "finance"] as const) {
+      const perms = permissionsForRoles([role]);
+      for (const required of [
+        ...IMPACT_READS,
+        "impact.action-plans.manage",
+      ]) {
+        assert.ok(
+          !hasPermission(perms, required),
+          `${role} must not hold ${required}`,
+        );
+      }
+    }
+  });
+
   it("every default role resolves its intended read permissions", () => {
     // The "<domain>.*.read" patterns must actually match through
     // the segment wildcard - a regression here silently strips

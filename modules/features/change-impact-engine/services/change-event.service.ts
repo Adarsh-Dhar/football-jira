@@ -56,6 +56,7 @@ export interface CreateChangeEventInput {
   sourceRef?: string;
   sourceEntityId?: string;
   changeType: string;
+  details?: Record<string, unknown>;
   occurredAt?: string;
 }
 
@@ -115,6 +116,7 @@ export class ChangeEventService {
         sourceRef: input.sourceRef,
         sourceEntityId: input.sourceEntityId,
         changeType: input.changeType,
+        details: input.details,
         occurredAt: input.occurredAt,
       });
 
@@ -205,6 +207,7 @@ export class ChangeEventService {
       sourceRef: input.sourceRef,
       sourceEntityId: input.sourceEntityId,
       changeType: input.changeType,
+      details: input.details,
       occurredAt: input.occurredAt,
       status: input.status,
     });

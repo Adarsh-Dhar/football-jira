@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { getDatabaseClient } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
 import {
+  actionPlanApprovalInProgress,
+  actionPlanApprovalTokenMismatch,
   actionPlanAssessmentMismatch,
   actionPlanInvalidStatus,
   actionPlanJiraKeyConflict,
@@ -28,8 +30,11 @@ const PLAN_TRANSITIONS: Record<
   ActionPlanStatus,
   ActionPlanStatus[]
 > = {
-  open: ["in_progress", "done", "cancelled"],
-  in_progress: ["done", "cancelled"],
+  open: ["in_progress", "waiting", "done", "cancelled"],
+  in_progress: ["waiting", "done", "cancelled"],
+  // Waiting plans are parked until the fixture gets a new date;
+  // they can still be picked up, completed or cancelled.
+  waiting: ["open", "in_progress", "done", "cancelled"],
   done: [],
   cancelled: [],
 };
@@ -58,6 +63,7 @@ export interface CreateActionPlanInput {
   assessmentId: string;
   title: string;
   ownerId?: string;
+  departmentKey?: string;
   dueOn?: string;
   jiraIssueKey?: string;
 }
@@ -123,6 +129,7 @@ export class ActionPlanService {
       assessmentId: input.assessmentId,
       title: input.title,
       ownerId: input.ownerId,
+      departmentKey: input.departmentKey,
       dueOn: input.dueOn,
     });
 
@@ -150,12 +157,128 @@ export class ActionPlanService {
     return toActionPlan(plan);
   }
 
+  /**
+   * How long a Jira-approval reservation stays valid. Long
+   * enough for a user to pick a project/issue type and create
+   * the issue; short enough that an abandoned approval does not
+   * block the plan forever.
+   */
+  static readonly APPROVAL_LOCK_TTL_MS = 10 * 60 * 1000;
+
+  private approvalLockFresh(row: {
+    jira_approval_started_at?: string | Date | null;
+    jira_approval_actor_id?: string | null;
+  }): boolean {
+    if (!row.jira_approval_started_at) return false;
+    const started = new Date(row.jira_approval_started_at).getTime();
+    if (Number.isNaN(started)) return false;
+    return Date.now() - started < ActionPlanService.APPROVAL_LOCK_TTL_MS;
+  }
+
+  /**
+   * Reserve the right to create the Jira issue for this plan.
+   * Only one actor may hold a fresh reservation; the same actor
+   * re-acquiring gets the same token back so retries after a
+   * failed Jira call or a lost PATCH can resume. A plan that
+   * already has a jira_issue_key returns it immediately - the
+   * caller should treat the plan as already linked.
+   */
+  async beginJiraApproval(
+    clubId: string,
+    actorId: string | undefined,
+    actionPlanId: string,
+  ) {
+    const actor = actorId ?? "unknown";
+    const current = await this.plans.findById(clubId, actionPlanId);
+    if (!current) {
+      throw actionPlanNotFound(actionPlanId);
+    }
+    if (current.jira_issue_key) {
+      return {
+        actionPlanId,
+        jiraIssueKey: current.jira_issue_key,
+        token: null,
+        alreadyLinked: true,
+      };
+    }
+
+    // Friendly pre-check; the conditional UPDATE in
+    // acquireApprovalLock is the atomic guard against races.
+    if (
+      this.approvalLockFresh(current) &&
+      current.jira_approval_actor_id &&
+      current.jira_approval_actor_id !== actor
+    ) {
+      throw actionPlanApprovalInProgress({
+        actionPlanId,
+        actorId: current.jira_approval_actor_id,
+      });
+    }
+
+    const token = randomUUID();
+    const locked = await this.plans.acquireApprovalLock({
+      clubId,
+      actionPlanId,
+      actorId: actor,
+      token,
+    });
+    if (!locked) {
+      const again = await this.plans.findById(clubId, actionPlanId);
+      if (again?.jira_issue_key) {
+        return {
+          actionPlanId,
+          jiraIssueKey: again.jira_issue_key,
+          token: null,
+          alreadyLinked: true,
+        };
+      }
+      throw actionPlanApprovalInProgress({ actionPlanId, actorId: actor });
+    }
+
+    return {
+      actionPlanId,
+      jiraIssueKey: null,
+      token,
+      alreadyLinked: false,
+    };
+  }
+
+  /**
+   * Release a Jira-approval reservation (e.g. the Jira issue
+   * creation failed and the approver abandons the flow). Only
+   * the token holder may release.
+   */
+  async releaseJiraApproval(
+    clubId: string,
+    actionPlanId: string,
+    token: string,
+  ) {
+    const current = await this.plans.findById(clubId, actionPlanId);
+    if (!current) {
+      throw actionPlanNotFound(actionPlanId);
+    }
+    if (current.jira_issue_key) {
+      return toActionPlan(current);
+    }
+    if (current.jira_approval_token && current.jira_approval_token !== token) {
+      throw actionPlanApprovalTokenMismatch({ actionPlanId });
+    }
+    const updated = await this.plans.update(clubId, actionPlanId, {
+      clearApprovalLock: true,
+    });
+    if (!updated) {
+      throw actionPlanNotFound(actionPlanId);
+    }
+    return toActionPlan(updated);
+  }
+
   async update(
     clubId: string,
     actorId: string | undefined,
     actionPlanId: string,
     input: Partial<CreateActionPlanInput> & {
       status?: ActionPlanStatus;
+      jiraApprovalToken?: string;
     },
   ) {
     const current = await this.plans.findById(clubId, actionPlanId);
@@ -176,6 +299,18 @@ export class ActionPlanService {
         existingKey: current.jira_issue_key,
         requestedKey: input.jiraIssueKey,
       });
+    }
+
+    // When an approval reservation is held, only its token holder
+    // may persist the Jira key - this is what stops two approvers
+    // from each creating an issue and both linking successfully.
+    if (
+      input.jiraIssueKey !== undefined &&
+      !current.jira_issue_key &&
+      current.jira_approval_token &&
+      input.jiraApprovalToken !== current.jira_approval_token
+    ) {
+      throw actionPlanApprovalTokenMismatch({ actionPlanId });
     }
 
     if (
@@ -203,6 +338,7 @@ export class ActionPlanService {
     const updated = await this.plans.update(clubId, actionPlanId, {
       title: input.title,
       ownerId: input.ownerId,
+      departmentKey: input.departmentKey,
       dueOn: input.dueOn,
       jiraIssueKey: input.jiraIssueKey,
       status: input.status,

@@ -1,4 +1,4 @@
-// Permission metadata for the dedicated MATCHDAY OS screens.
+// Permission metadata for the dedicated MATCHDAY CONTROL screens.
 //
 // The backend remains the authority: every route enforces its own
 // requirePermission(...) check and RLS scopes rows to the active
@@ -123,6 +123,13 @@ export const ACTION_PERMISSIONS = {
   },
   "staff-management-human-resources/leave-requests": {
     approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+  },
+  // Fixture-change action plans: only roles whose backend bundle
+  // includes impact.action-plans.manage (admin, staff) may approve
+  // or reject. Coaches hold read-only impact permissions.
+  "change-impact-engine/action-plans": {
+    approve: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
+    reject: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   },
 };
 

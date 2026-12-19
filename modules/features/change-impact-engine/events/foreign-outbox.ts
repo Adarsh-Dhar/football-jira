@@ -141,10 +141,65 @@ async function ingestForeignEvent(
     sourceRef: String(parsed.eventId ?? parsed.id ?? `${source.table}:${row.id}`),
     sourceEntityId,
     changeType,
+    details: eventDetails(payload, fixtureLike, eventName),
     occurredAt: String(parsed.occurredAt ?? new Date().toISOString()),
     foreignEvent: eventName,
     foreignAggregate: `${String(parsed.aggregateType ?? "event")}:${String(parsed.aggregateId ?? "")}`,
   });
+}
+
+const FIXTURE_DETAIL_FIELDS = [
+  "id",
+  "opponent",
+  "kickoffAt",
+  "status",
+  "venue",
+  "homeAway",
+  "competitionName",
+] as const;
+
+/**
+ * Structured change details persisted on the impact_change_events
+ * row so the Changes screen can show WHAT changed (previous vs new
+ * kickoff, fixture identity) instead of only the event title.
+ * Only well-known scalar fields are copied - free-form payload
+ * content never reaches the details column.
+ */
+function eventDetails(
+  payload: Record<string, unknown>,
+  fixtureLike: Record<string, unknown>,
+  eventName: string,
+): Record<string, unknown> | undefined {
+  const details: Record<string, unknown> = { foreignEvent: eventName };
+
+  const previousKickoff = payload.previousKickoff ?? payload.previous_kickoff;
+  const newKickoff =
+    payload.newKickoff ?? payload.new_kickoff ?? payload.rescheduledTo;
+  if (previousKickoff !== undefined && previousKickoff !== null) {
+    details.previousKickoff = String(previousKickoff);
+  }
+  if (newKickoff !== undefined && newKickoff !== null) {
+    details.newKickoff = String(newKickoff);
+  }
+  if (payload.kickoffChangeId) {
+    details.kickoffChangeId = String(payload.kickoffChangeId);
+  }
+  if (typeof payload.reason === "string" && payload.reason.trim()) {
+    details.reason = payload.reason.trim();
+  }
+
+  const fixture: Record<string, unknown> = {};
+  for (const field of FIXTURE_DETAIL_FIELDS) {
+    const value = fixtureLike[field];
+    if (value !== undefined && value !== null && typeof value !== "object") {
+      fixture[field] = value;
+    }
+  }
+  if (Object.keys(fixture).length) {
+    details.fixture = fixture;
+  }
+
+  return Object.keys(details).length > 1 ? details : undefined;
 }
 
 /**

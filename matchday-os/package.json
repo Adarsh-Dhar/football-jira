@@ -10,7 +10,6 @@
     "vitest": "^3.2.7"
   },
   "scripts": {
-    "build:custom-ui": "esbuild src/frontend/custom-ui/app.js --bundle --format=esm --outfile=src/frontend/custom-ui/dist/app.js",
     "test": "vitest run"
   }
 }

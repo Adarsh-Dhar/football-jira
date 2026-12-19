@@ -28,7 +28,7 @@ export function toJiraRows(issues, siteUrl = "") {
 }
 
 /**
- * Drops Jira issues already represented by an internal MATCHDAY OS
+ * Drops Jira issues already represented by an internal MATCHDAY CONTROL
  * row (matched on the record's jiraKey/jiraIssueKey field) so the
  * same piece of work never appears twice.
  */

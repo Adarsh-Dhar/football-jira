@@ -85,6 +85,13 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     // Matchweek sign-offs: staff run club operations readiness.
     "fixt.matchweek-signoffs.read",
     "fixt.matchweek-signoffs.operations.manage",
+    // Changes workflow: staff review fixture-change impact and
+    // approve the operational action plans it generates.
+    "impact.change-events.read",
+    "impact.impact-assessments.read",
+    "impact.affected-modules.read",
+    "impact.action-plans.read",
+    "impact.action-plans.manage",
     // No blanket confidential reads: clinical, safeguarding,
     // welfare, financial and employment fields each require the
     // dedicated role that owns them (medical, finance, hr, ...).
@@ -105,6 +112,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "shared.notifications.read",
     "fixt.matchweek-signoffs.read",
     "fixt.matchweek-signoffs.tactical.manage",
+    // Changes workflow: coaches can review fixture-change impact
+    // but cannot approve operational Jira actions.
+    "impact.change-events.read",
+    "impact.impact-assessments.read",
+    "impact.affected-modules.read",
+    "impact.action-plans.read",
   ],
   medical: [
     "squad.players.read",

@@ -57,6 +57,40 @@ function asString(value: unknown): string | undefined {
 }
 
 /**
+ * The rescheduled kickoff carried on a fixture change event
+ * (details.newKickoff). Returns null when the event has no new
+ * fixture date - postponements without a replacement land here.
+ */
+export function newKickoffFromDetails(
+  details: unknown,
+): Date | null {
+  const record = asRecord(details);
+  const raw = record.newKickoff;
+  if (typeof raw !== "string" || !raw.trim()) {
+    return null;
+  }
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Due date for an action that must be completed `days` before
+ * kickoff. Never lands in the past: an already-imminent fixture
+ * produces a same-day deadline rather than an instantly-overdue
+ * one.
+ */
+export function dueDateBeforeKickoff(
+  kickoff: Date,
+  days: number,
+): string {
+  const due = new Date(kickoff.getTime() - days * 86_400_000);
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const effective = due < today ? today : due;
+  return effective.toISOString().slice(0, 10);
+}
+
+/**
  * Rule condition evaluation. `condition` is a flat object whose
  * keys are matched against the change-event context; every
  * entry must be equal (string comparison, case-insensitive).
@@ -224,29 +258,62 @@ export class ImpactEngineService {
           );
         }
 
-        // Optional follow-up action plans.
+        // Optional follow-up action plans. Deadlines are anchored
+        // to the NEW kickoff carried in the change-event details
+        // (daysBeforeKickoff lead time); a plan that needs a fixture
+        // date the event does not carry yet - e.g. a postponement
+        // with no replacement - is parked in "waiting" instead of
+        // inventing a deadline.
+        const kickoffAt = newKickoffFromDetails(event.details);
         for (const plan of asArray(actions.actionPlans)) {
           const spec = asRecord(plan);
           const title = asString(spec.title);
           if (!title) {
             continue;
           }
+          const daysBeforeKickoff =
+            typeof spec.daysBeforeKickoff === "number"
+              ? spec.daysBeforeKickoff
+              : undefined;
           const dueInDays =
             typeof spec.dueInDays === "number"
               ? spec.dueInDays
               : undefined;
+          const departmentKey = asString(spec.departmentKey);
+
+          let dueOn: string | undefined;
+          let status: "waiting" | undefined;
+          if (daysBeforeKickoff !== undefined) {
+            if (kickoffAt) {
+              dueOn = dueDateBeforeKickoff(kickoffAt, daysBeforeKickoff);
+            } else {
+              // No new fixture date yet: park the plan instead of
+              // guessing a deadline.
+              status = "waiting";
+            }
+          } else if (dueInDays !== undefined) {
+            dueOn = new Date(Date.now() + dueInDays * 86_400_000)
+              .toISOString()
+              .slice(0, 10);
+          }
+
           const actionPlan = await this.actionPlans.create({
             clubId,
             assessmentId: assessment.id,
             title,
-            dueOn: dueInDays
-              ? new Date(
-                  Date.now() + dueInDays * 86_400_000,
-                )
-                  .toISOString()
-                  .slice(0, 10)
-              : undefined,
+            departmentKey,
+            dueOn,
           });
+          if (status) {
+            const parked = await this.actionPlans.update(
+              clubId,
+              actionPlan.id,
+              { status },
+            );
+            if (parked) {
+              Object.assign(actionPlan, parked);
+            }
+          }
           actionPlanIds.push(actionPlan.id);
           await this.outbox.append(
             createActionPlanEvent(

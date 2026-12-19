@@ -4,7 +4,9 @@ import { Box, Button, Heading, Inline, Lozenge, SectionMessage, Select, Stack, T
 import StatusBadge from "../shared/StatusBadge";
 import MatchweekWorkspace from "../matchweek/MatchweekWorkspace";
 import FixtureImpactReview from "./FixtureImpactReview";
+import { computeFixtureReadiness } from "./fixture-readiness";
 import { LoadingOrError, Panel, formatDate, normaliseError, safeText, softPanelStyles, useApiList } from "../shared/ui";
+import { departmentLabel, moduleLabel } from "../shared/departments";
 import { apiRequest, extractCollection } from "../../api";
 import { canSeePage } from "../../workflows/permissions";
 
@@ -14,6 +16,7 @@ const MATCHWEEK_TASKS = "/modules/fixture-matchweek-manager/matchweek-tasks";
 const SIGNOFFS = "/modules/fixture-matchweek-manager/matchweek-signoffs";
 const CHANGE_EVENTS = "/modules/change-impact-engine/change-events";
 const ASSESSMENTS = "/modules/change-impact-engine/impact-assessments";
+const AFFECTED_MODULES = "/modules/change-impact-engine/affected-modules";
 const ACTION_PLANS = "/modules/change-impact-engine/action-plans";
 
 export const TABS = [
@@ -22,9 +25,12 @@ export const TABS = [
   { id: "changes", label: "Changes" },
 ];
 
-// Departmental sign-off departments mirror MATCHWEEK_SIGNOFF_DEPARTMENTS
-// in the backend; used only to summarise status on the Overview tab.
-const SIGNOFF_DEPARTMENTS = ["medical", "tactical", "travel", "security", "operations"];
+// Task statuses that count as finished for readiness. Impact
+// action plans reuse the same closed set plus "waiting" (parked
+// until a postponed fixture gets a new date - still unresolved).
+const CLOSED_TASK = ["done", "completed", "cancelled"];
+const BLOCKED_TASK = ["blocked"];
+const RESOLVED_PLAN = ["done", "cancelled", "completed"];
 
 /** Normalise whatever id shape arrives (string, uuid object, number). */
 function normId(value) {
@@ -61,11 +67,20 @@ function CountTile({ label, value, loading }) {
   );
 }
 
-const CLOSED_TASK = ["done", "completed", "cancelled"];
-const BLOCKED_TASK = ["blocked"];
-
 function taskStatus(task) {
   return String(task?.status || "").toLowerCase();
+}
+
+function planStatus(plan) {
+  return String(plan?.status || "").toLowerCase();
+}
+
+/** True when a YYYY-MM-DD due date is already past. */
+function isOverdue(dateValue) {
+  if (!dateValue) return false;
+  const time = new Date(dateValue).getTime();
+  if (Number.isNaN(time)) return false;
+  return time < Date.now();
 }
 
 /**
@@ -82,34 +97,50 @@ function useFixtureImpacts(fixtureId, enabled) {
       : "",
     { enabled: Boolean(enabled && fixtureId) },
   );
-  const [result, setResult] = useState({ items: [], loading: false, error: "" });
+  const [result, setResult] = useState({
+    items: [],
+    affected: [],
+    loading: false,
+    error: "",
+  });
 
   useEffect(() => {
     if (!enabled || !fixtureId || !events.items.length) {
-      setResult({ items: [], loading: false, error: "" });
+      setResult({ items: [], affected: [], loading: false, error: "" });
       return undefined;
     }
     let alive = true;
     setResult((prev) => ({ ...prev, loading: true, error: "" }));
     (async () => {
       const collected = [];
+      const affected = [];
       for (const event of events.items) {
         const assessmentPayload = await apiRequest(
           `${ASSESSMENTS}?changeEventId=${encodeURIComponent(event.id)}&pageSize=100`,
         );
         for (const assessment of extractCollection(assessmentPayload).items) {
-          const planPayload = await apiRequest(
-            `${ACTION_PLANS}?assessmentId=${encodeURIComponent(assessment.id)}&pageSize=100`,
-          );
+          const [planPayload, modulePayload] = await Promise.all([
+            apiRequest(
+              `${ACTION_PLANS}?assessmentId=${encodeURIComponent(assessment.id)}&pageSize=100`,
+            ),
+            apiRequest(
+              `${AFFECTED_MODULES}?assessmentId=${encodeURIComponent(assessment.id)}&pageSize=100`,
+            ),
+          ]);
           for (const plan of extractCollection(planPayload).items) {
             collected.push({ ...plan, changeEventId: event.id });
           }
+          for (const mod of extractCollection(modulePayload).items) {
+            affected.push({ ...mod, changeEventId: event.id });
+          }
         }
       }
-      if (alive) setResult({ items: collected, loading: false, error: "" });
+      if (alive) {
+        setResult({ items: collected, affected, loading: false, error: "" });
+      }
     })().catch((err) => {
       if (alive) {
-        setResult({ items: [], loading: false, error: normaliseError(err) });
+        setResult({ items: [], affected: [], loading: false, error: normaliseError(err) });
       }
     });
     return () => {
@@ -118,7 +149,15 @@ function useFixtureImpacts(fixtureId, enabled) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [events.items, enabled, fixtureId]);
 
-  return { events, ...result };
+  // The combined state reflects BOTH requests: the change-event
+  // list and the per-event plan/module fan-out. A failed event
+  // request must never look like an empty change history.
+  return {
+    events,
+    ...result,
+    loading: events.loading || result.loading,
+    error: events.error || result.error,
+  };
 }
 
 /**
@@ -179,19 +218,49 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
   const totalActions = taskRows.length;
   const completedActions = taskRows.filter((t) => CLOSED_TASK.includes(taskStatus(t))).length;
   const blockedActions = taskRows.filter((t) => BLOCKED_TASK.includes(taskStatus(t))).length;
+  const overdueActions = taskRows.filter(
+    (t) => !CLOSED_TASK.includes(taskStatus(t)) && isOverdue(t.dueAt),
+  ).length;
   const remainingActions = totalActions - completedActions;
 
-  const readiness = useMemo(() => {
-    if (blockedActions > 0) return { label: "At risk", appearance: "danger" };
-    if (totalActions > 0 && remainingActions === 0) return { label: "Ready", appearance: "success" };
-    return { label: "In progress", appearance: "inprogress" };
-  }, [blockedActions, totalActions, remainingActions]);
+  const changePlans = impacts.items;
+  const openChangePlans = changePlans.filter(
+    (p) => !RESOLVED_PLAN.includes(planStatus(p)),
+  );
+  const overdueChangePlans = openChangePlans.filter((p) => isOverdue(p.dueOn)).length;
 
-  const signedCount = signoffs.items.filter((s) => s.status === "signed").length;
   const declinedCount = signoffs.items.filter((s) => s.status === "declined").length;
 
-  const openChangePlans = impacts.items.filter(
-    (p) => !["done", "cancelled", "completed"].includes(String(p.status || "").toLowerCase()),
+  // ONE readiness calculation across every operational input:
+  // matchweek tasks, fixture-change action plans and departmental
+  // sign-offs. Open impact work can never leave the fixture
+  // looking "Ready".
+  const readiness = useMemo(
+    () =>
+      computeFixtureReadiness({
+        loading: tasks.loading || impacts.loading,
+        blockedCount: blockedActions,
+        overdueCount: overdueActions + overdueChangePlans,
+        declinedSignoffs: declinedCount,
+        hasOperationalPlan: Boolean(matchweek) || taskRows.length > 0 || changePlans.length > 0,
+        hasWorkItems: totalActions > 0 || changePlans.length > 0,
+        incompleteCount: remainingActions + openChangePlans.length,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      tasks.loading,
+      impacts.loading,
+      blockedActions,
+      overdueActions,
+      overdueChangePlans,
+      declinedCount,
+      matchweek,
+      taskRows.length,
+      changePlans.length,
+      totalActions,
+      remainingActions,
+      openChangePlans.length,
+    ],
   );
 
   const tabs = TABS.filter((t) => {
@@ -254,48 +323,54 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
 
           {activeTab === "overview" ? (
             <Stack space="space.200">
-              <Panel title="Readiness" subtitle="Match actions for this fixture's matchweek.">
+              <Panel
+                title="Readiness"
+                subtitle="Matchweek tasks plus fixture-change actions for this fixture."
+              >
                 <Inline shouldWrap space="space.150">
                   <CountTile label="Total actions" value={totalActions} loading={tasks.loading} />
                   <CountTile label="Completed" value={completedActions} loading={tasks.loading} />
-                  <CountTile label="Blocked" value={blockedActions} loading={tasks.loading} />
-                  <CountTile label="Remaining" value={remainingActions} loading={tasks.loading} />
+                  <CountTile label="Blocked" value={blockedActions + overdueActions} loading={tasks.loading || impacts.loading} />
+                  <CountTile label="Change actions open" value={openChangePlans.length} loading={impacts.loading} />
                 </Inline>
                 <Inline spread="space-between" alignBlock="center">
                   <Lozenge appearance={readiness.appearance}>{readiness.label}</Lozenge>
                   <Text size="small" color="color.text.subtle">
                     {matchweek ? `Matchweek: ${safeText(matchweek.label, 40)}` : "No matchweek covers this fixture"}
+                    {declinedCount > 0 ? ` · ${declinedCount} sign-off${declinedCount > 1 ? "s" : ""} declined` : ""}
                   </Text>
                 </Inline>
               </Panel>
-              <Panel title="Department status" subtitle="Matchweek sign-off progress.">
-                <LoadingOrError loading={signoffs.loading} error={signoffs.error} />
-                {!matchweek ? (
+              <Panel
+                title="Affected departments"
+                subtitle="Departments flagged by fixture changes, with their required follow-up."
+                action={
+                  impacts.affected.length ? (
+                    <Button appearance="subtle" onClick={() => setTab("changes")}>
+                      Review in Changes
+                    </Button>
+                  ) : null
+                }
+              >
+                <LoadingOrError loading={impacts.loading} error={impacts.error} />
+                {!impacts.loading && !impacts.affected.length ? (
                   <Text color="color.text.subtle" size="small">
-                    No matchweek covers this fixture, so departmental sign-offs cannot be shown.
+                    No fixture changes recorded for this fixture, so no departments are affected yet.
                   </Text>
-                ) : !signoffs.loading && !signoffs.items.length ? (
-                  <Text color="color.text.subtle" size="small">
-                    No departments have signed off yet ({SIGNOFF_DEPARTMENTS.length} expected).
-                  </Text>
-                ) : (
-                  <Stack space="space.050">
-                    {signoffs.items.slice(0, SIGNOFF_DEPARTMENTS.length).map((s) => (
-                      <Inline key={s.id || s.department} spread="space-between" alignBlock="center">
-                        <Text size="small">{safeText(s.department, 40)}</Text>
-                        <StatusBadge status={s.status} />
-                      </Inline>
-                    ))}
-                    {declinedCount > 0 ? (
-                      <Text size="small" color="color.text.subtle">
-                        {declinedCount} department{declinedCount > 1 ? "s have" : " has"} declined.
-                      </Text>
-                    ) : null}
+                ) : null}
+                <Stack space="space.050">
+                  {impacts.affected.slice(0, 8).map((mod) => (
+                    <Inline key={`${mod.changeEventId}-${mod.id}`} spread="space-between" alignBlock="center">
+                      <Text size="small">{moduleLabel(mod.moduleKey) || safeText(mod.moduleKey, 40)}</Text>
+                      <StatusBadge status={mod.status} />
+                    </Inline>
+                  ))}
+                  {impacts.affected.length > 8 ? (
                     <Text size="small" color="color.text.subtle">
-                      {signedCount}/{SIGNOFF_DEPARTMENTS.length} signed
+                      +{impacts.affected.length - 8} more under Changes.
                     </Text>
-                  </Stack>
-                )}
+                  ) : null}
+                </Stack>
               </Panel>
             </Stack>
           ) : null}
@@ -324,7 +399,12 @@ export default function FixtureCentre({ initialFixtureId, roles = [], clubEpochR
                         <Stack space="space.025">
                           <Text size="small" weight="semibold">{safeText(plan.title, 90)}</Text>
                           <Text size="small" color="color.text.subtle">
-                            {plan.dueOn ? `Due ${formatDate(plan.dueOn)}` : "No due date"}
+                            {departmentLabel(plan.departmentKey) ? `${departmentLabel(plan.departmentKey)} · ` : ""}
+                            {plan.status === "waiting"
+                              ? "Waiting for a new fixture date"
+                              : plan.dueOn
+                                ? `Due ${formatDate(plan.dueOn)}`
+                                : "No due date"}
                             {plan.ownerId ? ` · Owner ${safeText(plan.ownerId, 24)}` : ""}
                             {plan.jiraIssueKey ? ` · ${plan.jiraIssueKey}` : ""}
                           </Text>

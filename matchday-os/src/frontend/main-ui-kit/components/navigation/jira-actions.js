@@ -56,13 +56,13 @@ export async function fetchJiraWorkItems({ maxResults = 15, issueKeys = [] } = {
 }
 
 /**
- * Loads the Jira projects the signed-in user can create issues in,
- * including each project's issue types. Used by the approve flow so
- * no project key or issue type id is hardcoded.
+ * Loads the Jira projects the signed-in user can create issues
+ * in. Project search does NOT return issue types, so callers
+ * must fetch them per project via fetchJiraIssueTypes.
  */
-export async function fetchJiraProjectOptions() {
+export async function fetchJiraProjects() {
   const response = await requestJira(
-    "/rest/api/3/project/search?maxResults=50&expand=issueTypes",
+    "/rest/api/3/project/search?maxResults=50",
     { method: "GET", headers: await jiraHeaders() },
   );
   if (!response || !response.ok) {
@@ -75,11 +75,38 @@ export async function fetchJiraProjectOptions() {
   return projects
     .filter((project) => project?.key)
     .map((project) => ({
+      id: project.id ? String(project.id) : "",
       key: String(project.key),
       name: String(project.name || project.key),
-      issueTypes: (project.issueTypes || [])
-        .filter((type) => type?.id && !type.subtask)
-        .map((type) => ({ id: String(type.id), name: String(type.name || type.id) })),
+    }));
+}
+
+/**
+ * Loads the creatable issue types for ONE project. Jira exposes
+ * them through a dedicated endpoint
+ * (GET /rest/api/3/issuetype/project?projectId=...) - the project
+ * search response does not carry them. Subtask types are
+ * excluded: they cannot be created standalone.
+ */
+export async function fetchJiraIssueTypes(projectId) {
+  const id = String(projectId || "").trim();
+  if (!id) return [];
+  const response = await requestJira(
+    `/rest/api/3/issuetype/project?projectId=${encodeURIComponent(id)}`,
+    { method: "GET", headers: await jiraHeaders() },
+  );
+  if (!response || !response.ok) {
+    throw new Error(
+      `Jira issue type lookup failed (${response?.status ?? "no response"})`,
+    );
+  }
+  const data = await response.json();
+  const types = Array.isArray(data) ? data : Array.isArray(data?.values) ? data.values : [];
+  return types
+    .filter((type) => type?.id && type.subtask !== true && type.hierarchyLevel !== -1)
+    .map((type) => ({
+      id: String(type.id),
+      name: String(type.name || type.id),
     }));
 }
 

@@ -13,18 +13,6 @@ modules:
         endpoint: matchday-api-endpoint
       render: native
       title: MATCHDAY CONTROL
-  jira:issuePanel:
-    - key: jira-issue-panel
-      resource: main-ui-kit/entry-2
-      resolver:
-        endpoint: matchday-api-endpoint
-      render: native
-      title: MATCHDAY CONTROL
-      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
-  jira:adminPage:
-    - key: jira-admin-page-documents
-      resource: custom-ui-documents
-      title: MATCHDAY CONTROL Documents
   endpoint:
     - key: matchday-api-endpoint
       remote: matchday-api
@@ -33,9 +21,6 @@ resources:
     path: src/frontend/main-ui-kit
     entry:
       entry: jira-global-page.jsx
-      entry-2: jira-issue-panel.jsx
-  - key: custom-ui-documents
-    path: src/frontend/custom-ui
 remotes:
   - key: matchday-api
     baseUrl: https://92f7-210-212-2-133.ngrok-free.app

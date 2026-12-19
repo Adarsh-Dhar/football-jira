@@ -1,66 +1,85 @@
-# MATCHDAY OS — Forge UI update
+# MATCHDAY CONTROL — Forge UI
 
-This patch updates the existing Forge UI Kit frontend so it uses the working Forge Remote connection and the existing Express backend APIs.
+This document describes the current Forge UI Kit frontend in
+`matchday-os/src/frontend/main-ui-kit`. It replaces the earlier
+"patch" notes that described the old eight-area, 40-module interface —
+that surface no longer exists in navigation.
 
-## Files included
+## Product surface
 
-The ZIP contains only these four frontend files:
+The app has exactly three destinations (see `NAVIGATION.md` and
+`workflows/navigation-catalog.js`):
 
-- `matchday-os/src/frontend/main-ui-kit/api.js`
-- `matchday-os/src/frontend/main-ui-kit/feature-catalog.js`
-- `matchday-os/src/frontend/main-ui-kit/jira-global-page.jsx`
-- `matchday-os/src/frontend/main-ui-kit/jira-issue-panel.jsx`
+- **Matches → Fixtures** — `components/navigation/FixtureCentre.jsx`:
+  the integrated match workspace (Overview / Runbook / Changes tabs).
+- **Action Queue** — `components/navigation/MyActions.jsx`: matchweek
+  tasks, matchday checklist items and fixture-change action plans.
+- **Configuration** — admin-only club & Jira setup panel rendered by
+  `jira-global-page.jsx`.
 
-It deliberately does **not** include `manifest.yml`, backend files, migrations, `.env`, or credentials. Preserve the `manifest.yml` from your working local project because it contains your actual public HTTPS remote URL and current Forge settings.
+Specialist club-management pages still exist under `pages/` and remain
+reachable by their backend permissions, but they are hidden from
+navigation.
 
-## UI included
+## Frontend files
 
-- MATCHDAY OS global page with Overview, Workspaces, Calendar, Briefings, Reports & Insights, and Settings tabs.
-- Eight navigation areas: Management, Football, Player Management, Club Operations, People & Culture, Business & Governance, Intelligence, and Administration.
-- All 40 backend feature modules are mapped into those areas.
-- A generated resource catalogue based on the actual backend route definitions: 348 collection/list resources, 327 detail routes, 344 create routes, and 327 update routes where the backend exposes those methods.
-- Live Command Centre data for KPIs, notifications, calendar events, briefings, reports, and widgets.
-- Dashboard summaries for players, fixtures, injuries, suspensions, departments, and training sessions where the current user has access.
-- Create forms for the six existing Command Centre resource groups.
-- Generic resource browsing, detail viewing, create via backend JSON schema, and limited allowlisted updates where a matching backend route exists.
-- Loading, empty, error, permission-denied, and unprovisioned-user states.
-- Jira issue panel with a compact live club summary.
+- `jira-global-page.jsx` — the single `jira:globalPage` entry. Handles
+  Forge bootstrap (`/forge/bootstrap`), club selection/switching,
+  club provisioning and invitations, and renders `AreaShell`.
+- `components/navigation/AreaShell.jsx` — top-bar navigation over the
+  three destinations.
+- `components/navigation/FixtureCentre.jsx` — fixture workspace,
+  unified readiness calculation, department sign-offs, embedded
+  `FixtureImpactReview`.
+- `components/navigation/FixtureImpactReview.jsx` — change events with
+  structured details (previous/new kickoff), affected departments,
+  action plans with department ownership, deadlines and Jira approval
+  flow.
+- `components/navigation/jira-actions.js` — Jira helpers: project
+  loading, per-project issue-type loading (`/rest/api/3/issuetype/project`),
+  issue creation with ADF, and label-based issue reuse.
+- `components/shared/departments.js` — shared department display names.
+- `api.js` — authenticated `apiRequest` wrapper (Forge invocation
+  token + club context headers).
 
-## Apply the patch
+## Manifest modules
 
-1. Back up your current `matchday-os/src/frontend/main-ui-kit` directory.
-2. Download `MATCHDAY-OS-forge-ui-patch.zip`.
-3. From the project root (the directory containing `matchday-os/`), run:
+`matchday-os/manifest.yml` declares only:
 
-   ```bash
-   unzip -o ~/Downloads/MATCHDAY-OS-forge-ui-patch.zip
-   ```
+- `jira:globalPage` → `main-ui-kit/entry`
+- `endpoint` → the Express backend remote
+- scopes: `read:jira-work`, `write:jira-work`
 
-4. Do not replace your working `matchday-os/manifest.yml`.
-5. Ensure your Express backend and its HTTPS remote/tunnel are running.
-6. From the Forge app directory, validate and deploy:
+The previous `jira:issuePanel` and `jira:adminPage` (Documents) modules
+were removed for this submission — there is no generic issue panel or
+documents admin page.
 
-   ```bash
-   cd matchday-os
-   forge lint
-   forge deploy --non-interactive --e development
-   ```
+## Data flow
 
-7. Open Jira and visit Apps → MATCHDAY OS. Open a Jira issue to check the issue panel.
+1. Fixture changes are written by the fixture-matchweek-manager and
+   emitted as `fixt.fixture.*` outbox events.
+2. The change-impact-engine consumes them, stores structured change
+   `details` (previous/new kickoff etc.) on `impact_change_events`,
+   evaluates impact rules and creates assessments, affected modules
+   and action plans (`department_key`, kickoff-relative `due_on`,
+   `waiting` status when no new fixture date exists).
+3. The frontend reads change events, assessments and action plans via
+   `/modules/change-impact-engine/*` and renders them in the Changes
+   tab.
+4. Approving an action plan is server-side locked so only one approval
+   can create the Jira issue; the resulting `jiraIssueKey` is persisted
+   and displayed with its live Jira status.
 
-For source-code-only changes, an existing Forge installation normally receives the newly deployed app version without a reinstall. Reinstall/upgrade only when Forge requires it, or when you changed scopes, permissions, remotes, or other installation configuration.
+## Validation
 
-## Important usage notes
+```bash
+cd matchday-os
+npm ci
+npm test                 # vitest frontend tests
+npx esbuild src/frontend/main-ui-kit/jira-global-page.jsx --loader:.jsx=jsx --outfile=/dev/null
+npx forge lint
+npx forge deploy --non-interactive -e development
+```
 
-- The UI does not contain demo KPI records. The KPI values displayed are fetched from your connected backend.
-- The user’s accessible club memberships are loaded from `/forge/bootstrap`; the frontend sends the selected club context, while the backend remains responsible for authorisation and tenant isolation.
-- A 403 response means the authenticated user lacks the permission required by that backend module. The UI does not bypass it.
-- Generic workspace create uses a JSON request body because each backend resource has its own validation schema. The backend remains the source of truth for validation.
-- Generic update exposes only a small allowlist of non-sensitive fields. Complex operations such as return-to-play clearance, disciplinary appeals, contract approvals, safeguarding workflows, transfer approvals, and financial authorisation should use purpose-built module screens and APIs rather than this generic editor.
-- This patch provides a connected application shell and a live resource workspace across all 40 technical modules. It is not a claim that every one of the 25 product areas already has a bespoke multi-step UI. Those dedicated workflows should be built as the next UI layer using the backend endpoints and schemas.
-
-## Validation performed on this patch
-
-- JavaScript/JSX syntax transpilation completed successfully for all four files.
-- The feature catalogue was checked: 40 unique modules, eight navigation groups, no unmapped modules, and the resource counts listed above.
-- Forge CLI lint, dependency installation, deployment, and visual testing inside your Jira tenant were not run in this environment. Run `forge lint` and `forge deploy` in your local Forge project before using it.
+Deployment and manual end-to-end verification against a real Jira site
+are required before submission; see the root `README.md`.

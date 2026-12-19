@@ -50,12 +50,35 @@ const FIXTURE_ACTIONS = {
       requiredAction: "Notify relevant staff and squad members.",
     },
   ],
+  // daysBeforeKickoff anchors each deadline to the NEW fixture
+  // kickoff carried on the change event; when a postponement has
+  // no replacement date the engine parks the plan as "waiting".
   actionPlans: [
-    { title: "Reconfirm travel and accommodation", dueInDays: 1 },
-    { title: "Confirm venue access and preparation", dueInDays: 1 },
-    { title: "Update kit and equipment transport", dueInDays: 1 },
-    { title: "Reconfirm match officials", dueInDays: 1 },
-    { title: "Notify squad and staff of revised details", dueInDays: 1 },
+    {
+      title: "Reconfirm travel and accommodation",
+      departmentKey: "travel",
+      daysBeforeKickoff: 3,
+    },
+    {
+      title: "Confirm venue access and preparation",
+      departmentKey: "facilities",
+      daysBeforeKickoff: 2,
+    },
+    {
+      title: "Update kit and equipment transport",
+      departmentKey: "kit-equipment",
+      daysBeforeKickoff: 2,
+    },
+    {
+      title: "Reconfirm match officials",
+      departmentKey: "match-administration",
+      daysBeforeKickoff: 5,
+    },
+    {
+      title: "Notify squad and staff of revised details",
+      departmentKey: "communications",
+      daysBeforeKickoff: 1,
+    },
   ],
 } as const;
 
@@ -92,27 +115,37 @@ function statementsFor(ctx: {
 
   const clubId = ctx.clubId;
 
-  return FIXTURE_RULES.map((rule) => ({
-    // Idempotent: re-running the seed must not duplicate the rule.
-    text: `INSERT INTO impact_rules
-             (club_id, name, trigger_event, condition, actions, status)
-           SELECT $1, $2, $3, '{}'::jsonb, $4::jsonb, 'active'
-           WHERE NOT EXISTS (
-             SELECT 1 FROM impact_rules existing
-             WHERE existing.club_id = $1
-               AND existing.trigger_event = $3
-               AND existing.name = $2
-           )`,
-    params: [
-      clubId,
-      rule.name,
-      rule.triggerEvent,
-      JSON.stringify({
-        ...FIXTURE_ACTIONS,
-        summary: rule.summary,
-      }),
-    ],
-  }));
+  const actionsJson = (summary: string) =>
+    JSON.stringify({ ...FIXTURE_ACTIONS, summary });
+
+  return FIXTURE_RULES.flatMap((rule) => [
+    {
+      // Idempotent: re-running the seed must not duplicate the rule.
+      text: `INSERT INTO impact_rules
+               (club_id, name, trigger_event, condition, actions, status)
+             SELECT $1, $2, $3, '{}'::jsonb, $4::jsonb, 'active'
+             WHERE NOT EXISTS (
+               SELECT 1 FROM impact_rules existing
+               WHERE existing.club_id = $1
+                 AND existing.trigger_event = $3
+                 AND existing.name = $2
+             )`,
+      params: [clubId, rule.name, rule.triggerEvent, actionsJson(rule.summary)],
+    },
+    {
+      // Rules seeded before department ownership and kickoff-relative
+      // deadlines existed get their actions refreshed once; rules an
+      // admin has customised (departmentKey already present or
+      // actions edited) are left untouched.
+      text: `UPDATE impact_rules
+             SET actions = $4::jsonb
+             WHERE club_id = $1
+               AND trigger_event = $3
+               AND name = $2
+               AND actions::text NOT LIKE '%departmentKey%'`,
+      params: [clubId, rule.name, rule.triggerEvent, actionsJson(rule.summary)],
+    },
+  ]);
 }
 
 /** Fixture change impact rules (per club, dev/test seeding). */

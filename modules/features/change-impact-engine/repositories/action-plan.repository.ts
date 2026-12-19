@@ -8,8 +8,12 @@ export interface ActionPlanRow {
   assessment_id: string;
   title: string;
   owner_id: string | null;
+  department_key: string | null;
   due_on: string | Date | null;
   jira_issue_key: string | null;
+  jira_approval_token: string | null;
+  jira_approval_actor_id: string | null;
+  jira_approval_started_at: string | Date | null;
   status: string;
   created_at: string | Date;
   updated_at: string | Date;
@@ -27,6 +31,7 @@ export interface ActionPlanListOptions {
 const ACTION_PLAN_STATUSES = new Set<ActionPlanStatus>([
   "open",
   "in_progress",
+  "waiting",
   "done",
   "cancelled",
 ]);
@@ -53,6 +58,7 @@ export function toActionPlan(row: ActionPlanRow) {
     assessmentId: row.assessment_id,
     title: row.title,
     ownerId: row.owner_id ?? undefined,
+    departmentKey: row.department_key ?? undefined,
     dueOn:
       row.due_on instanceof Date
         ? row.due_on.toISOString().slice(0, 10)
@@ -76,18 +82,21 @@ export class ActionPlanRepository {
     assessmentId: string;
     title: string;
     ownerId?: string;
+    departmentKey?: string;
     dueOn?: string;
   }): Promise<ActionPlanRow> {
     const result = await this.db.query<ActionPlanRow>(
       `INSERT INTO impact_action_plans
-         (club_id, assessment_id, title, owner_id, due_on)
-       VALUES ($1, $2, $3, $4, $5)
+         (club_id, assessment_id, title, owner_id, department_key,
+          due_on)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
       [
         input.clubId,
         input.assessmentId,
         input.title,
         input.ownerId ?? null,
+        input.departmentKey ?? null,
         input.dueOn ?? null,
       ],
     );
@@ -171,6 +180,40 @@ export class ActionPlanRepository {
     };
   }
 
+  /**
+   * Atomically reserve the Jira-approval slot for a plan. The
+   * conditional WHERE makes the reservation safe under
+   * concurrency: a second approver's UPDATE matches no row while
+   * a fresh lock held by a different actor exists. The same
+   * actor may re-acquire (retry after a failed Jira call or a
+   * lost response) and stale locks expire after the TTL.
+   */
+  async acquireApprovalLock(input: {
+    clubId: string;
+    actionPlanId: string;
+    actorId: string;
+    token: string;
+  }): Promise<ActionPlanRow | null> {
+    const now = new Date().toISOString();
+    const result = await this.db.query<ActionPlanRow>(
+      `UPDATE impact_action_plans
+       SET jira_approval_token = $3,
+           jira_approval_actor_id = $4,
+           jira_approval_started_at = $5,
+           updated_at = $5
+       WHERE club_id = $1 AND id = $2
+         AND jira_issue_key IS NULL
+         AND (
+           jira_approval_started_at IS NULL
+           OR jira_approval_started_at < now() - interval '10 minutes'
+           OR jira_approval_actor_id = $4
+         )
+       RETURNING *`,
+      [input.clubId, input.actionPlanId, input.token, input.actorId, now],
+    );
+    return result.rows[0] ?? null;
+  }
+
   async update(
     clubId: string,
     actionPlanId: string,
@@ -181,6 +224,9 @@ export class ActionPlanRepository {
       dueOn?: string | null;
       jiraIssueKey?: string | null;
       status?: ActionPlanStatus;
+      departmentKey?: string | null;
+      /** Set to clear the Jira approval reservation. */
+      clearApprovalLock?: boolean;
     },
   ): Promise<ActionPlanRow | null> {
     const sets: string[] = [];
@@ -199,8 +245,21 @@ export class ActionPlanRepository {
     if (fields.dueOn !== undefined) assign("due_on", fields.dueOn);
     if (fields.jiraIssueKey !== undefined) {
       assign("jira_issue_key", fields.jiraIssueKey);
+      // Persisting the authoritative key always releases the
+      // approval reservation held by the approver.
+      assign("jira_approval_token", null);
+      assign("jira_approval_actor_id", null);
+      assign("jira_approval_started_at", null);
     }
     if (fields.status !== undefined) assign("status", fields.status);
+    if (fields.departmentKey !== undefined) {
+      assign("department_key", fields.departmentKey);
+    }
+    if (fields.clearApprovalLock) {
+      assign("jira_approval_token", null);
+      assign("jira_approval_actor_id", null);
+      assign("jira_approval_started_at", null);
+    }
 
     if (sets.length === 0) {
       return this.findById(clubId, actionPlanId);

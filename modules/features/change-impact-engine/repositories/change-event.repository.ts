@@ -10,6 +10,7 @@ export interface ChangeEventRow {
   source_ref: string | null;
   source_entity_id: string | null;
   change_type: string;
+  details: Record<string, unknown> | null;
   occurred_at: string | Date | null;
   status: string;
   created_at: string | Date;
@@ -56,6 +57,7 @@ export function toChangeEvent(row: ChangeEventRow) {
     sourceRef: row.source_ref ?? undefined,
     sourceEntityId: row.source_entity_id ?? undefined,
     changeType: row.change_type,
+    details: row.details ?? undefined,
     occurredAt: iso(row.occurred_at),
     status: row.status,
     createdAt: iso(row.created_at),
@@ -75,13 +77,14 @@ export class ChangeEventRepository {
     sourceRef?: string;
     sourceEntityId?: string;
     changeType: string;
+    details?: Record<string, unknown>;
     occurredAt?: string;
   }): Promise<ChangeEventRow> {
     const result = await this.db.query<ChangeEventRow>(
       `INSERT INTO impact_change_events
          (club_id, title, source_module, source_ref,
-          source_entity_id, change_type, occurred_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+          source_entity_id, change_type, details, occurred_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
        RETURNING *`,
       [
         input.clubId,
@@ -90,6 +93,7 @@ export class ChangeEventRepository {
         input.sourceRef ?? null,
         input.sourceEntityId ?? null,
         input.changeType,
+        input.details ? JSON.stringify(input.details) : "{}",
         input.occurredAt ?? null,
       ],
     );
@@ -195,6 +199,7 @@ export class ChangeEventRepository {
       sourceRef?: string | null;
       sourceEntityId?: string | null;
       changeType?: string;
+      details?: Record<string, unknown> | null;
       occurredAt?: string | null;
       status?: ChangeEventStatus;
     },
@@ -219,6 +224,14 @@ export class ChangeEventRepository {
     }
     if (fields.changeType !== undefined) {
       assign("change_type", fields.changeType);
+    }
+    if (fields.details !== undefined) {
+      // details is NOT NULL jsonb: clearing it writes an empty
+      // object rather than NULL.
+      params.push(
+        fields.details ? JSON.stringify(fields.details) : "{}",
+      );
+      sets.push(`details = $${params.length}::jsonb`);
     }
     if (fields.occurredAt !== undefined) {
       assign("occurred_at", fields.occurredAt);
