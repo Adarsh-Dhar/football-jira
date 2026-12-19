@@ -219,7 +219,7 @@ function DepartmentSignoffs({ matchweekId }) {
       title="Department sign-offs"
       subtitle={
         matchweekId
-          ? "Medical, tactical, travel, security and operations readiness."
+          ? "Matchweek readiness attestations (medical, tactical, travel, security, operations). These sign-off gates are separate from the fixture-change follow-up departments shown under Matches → Changes."
           : "Sign-offs appear once the fixture's matchweek is resolved."
       }
     >

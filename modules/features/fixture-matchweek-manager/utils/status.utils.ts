@@ -74,6 +74,7 @@ export const MATCHWEEK_TASK_STATUS_TRANSITIONS: Record<
 export const KICKOFF_CHANGE_STATUSES = [
   "proposed",
   "confirmed",
+  "rejected",
 ] as const;
 
 // Departments that must attest readiness for a matchweek before

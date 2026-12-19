@@ -170,12 +170,42 @@ export class KickoffChangeService {
     }
 
     const confirming = fields.status === "confirmed";
+    const rejecting = fields.status === "rejected";
 
     if (existing.status !== "proposed" && !confirming) {
       throw kickoffChangeInvalidTransition({
         from: existing.status,
         reason: "Only proposed kickoff changes can be modified",
       });
+    }
+
+    // Rejecting retires a proposed change without touching the
+    // fixture. Only proposed changes can be rejected - a confirmed
+    // change already moved the kickoff and needs a new proposal to
+    // undo it. Rejection frees the fixture for a fresh proposal.
+    if (rejecting) {
+      const updated = await this.changes.update(clubId, changeId, {
+        status: "rejected",
+      });
+      if (!updated) {
+        throw kickoffChangeNotFound(changeId);
+      }
+
+      await new EventOutboxWriter(this.db).append(
+        createKickoffChangeEvent(
+          "rejected",
+          { changeId, fixtureId: existing.fixture_id },
+          domainEventMeta(
+            clubId,
+            actorId,
+            "kickoff_change",
+            changeId,
+            correlationId,
+          ),
+        ),
+      );
+
+      return toKickoffChange(updated);
     }
 
     // Confirming applies the new kickoff to the fixture inside

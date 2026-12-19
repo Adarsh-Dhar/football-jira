@@ -203,6 +203,57 @@ describe("ActionPlanService jira approval reservation", () => {
     );
   });
 
+  it("blocks cancellation and completion while an approval is in flight", async () => {
+    const db = new FakeSqlClient();
+    seedPlan(db);
+    const service = new ActionPlanService(db);
+
+    // user-1 reserves the plan and is creating the Jira issue.
+    await service.beginJiraApproval(CLUB, "user-1", "plan-1");
+
+    // user-2 (or user-1 in another tab) cannot cancel or complete
+    // the plan out from under the in-flight Jira creation.
+    for (const status of ["cancelled", "done"] as const) {
+      await assert.rejects(
+        () => service.update(CLUB, "user-2", "plan-1", { status }),
+        (error: unknown) =>
+          error instanceof HttpError && error.status === 409,
+      );
+    }
+    assert.equal(db.tables.impact_action_plans[0]!.status, "open");
+
+    // Once the reservation is released the same transitions work.
+    const current = db.tables.impact_action_plans[0]!;
+    await service.releaseJiraApproval(
+      CLUB,
+      "plan-1",
+      current.jira_approval_token,
+    );
+    const cancelled = await service.update(CLUB, "user-2", "plan-1", {
+      status: "cancelled",
+    });
+    assert.equal(cancelled.status, "cancelled");
+  });
+
+  it("does not block transitions when the approval lock is stale", async () => {
+    const db = new FakeSqlClient();
+    const staleStart = new Date(
+      Date.now() - 11 * 60 * 1000,
+    ).toISOString();
+    seedPlan(db, {
+      jira_approval_token: "00000000-0000-4000-8000-0000000000aa",
+      jira_approval_actor_id: "user-1",
+      jira_approval_started_at: staleStart,
+    });
+    const service = new ActionPlanService(db);
+
+    // Lock older than the TTL counts as abandoned: cancelling is fine.
+    const updated = await service.update(CLUB, "user-2", "plan-1", {
+      status: "cancelled",
+    });
+    assert.equal(updated.status, "cancelled");
+  });
+
   it("release requires the reservation token", async () => {
     const db = new FakeSqlClient();
     seedPlan(db);

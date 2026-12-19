@@ -106,6 +106,67 @@ describe("KickoffChangeService", () => {
     assert.ok(eventTypes.includes("fixt.fixture.kickoff_changed"));
   });
 
+  it("rejects a proposal, emits the event and frees the fixture", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    const service = new KickoffChangeService(db);
+
+    const change = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      newKickoff: "2026-03-02T18:30:00.000Z",
+      reason: "Wrong slot",
+    });
+
+    const rejected = await service.update(
+      CLUB,
+      "user-1",
+      change.id,
+      { status: "rejected" },
+    );
+
+    assert.equal(rejected.status, "rejected");
+    // The fixture kickoff is untouched.
+    assert.equal(
+      db.tables.fixt_fixtures[0]!.kickoff_at,
+      "2026-03-01T15:00:00.000Z",
+    );
+    assert.ok(
+      db
+        .outboxEvents()
+        .some((e) => e.event_type === "fixt.kickoff_change.rejected"),
+    );
+
+    // A rejected proposal no longer blocks a fresh one.
+    const next = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      newKickoff: "2026-03-04T18:30:00.000Z",
+    });
+    assert.equal(next.status, "proposed");
+  });
+
+  it("cannot reject an already-confirmed change", async () => {
+    const db = new FakeSqlClient();
+    seedFixture(db);
+    const service = new KickoffChangeService(db);
+
+    const change = await service.create(CLUB, "user-1", {
+      fixtureId: "fx-1",
+      newKickoff: "2026-03-02T18:30:00.000Z",
+    });
+    await service.update(CLUB, "user-1", change.id, {
+      status: "confirmed",
+    });
+
+    await assert.rejects(
+      () =>
+        service.update(CLUB, "user-1", change.id, { status: "rejected" }),
+      (error: unknown) =>
+        error instanceof HttpError &&
+        error.code ===
+          FIXTURE_ERROR_CODES.KICKOFF_CHANGE_INVALID_TRANSITION,
+    );
+  });
+
   it("rejects proposals for played fixtures", async () => {
     const db = new FakeSqlClient();
     seedFixture(db, { status: "played" });

@@ -26,6 +26,7 @@ import { migration as m12 } from "./013_persist_matchday_eligibility.ts";
 import { migration as m13 } from "./014_create_fixt_matchday_team_sheets.ts";
 import { migration as m14 } from "./015_matchday_squad_classification.ts";
 import { migration as m15 } from "./016_create_fixt_matchweek_signoffs.ts";
+import { migration as m16 } from "./017_kickoff_change_rejected.ts";
 export const migrations: readonly Migration[] = [
-  m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15,
+  m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16,
 ];

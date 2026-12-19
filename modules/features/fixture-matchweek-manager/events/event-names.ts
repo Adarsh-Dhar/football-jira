@@ -30,6 +30,7 @@ export const FIIXT_EVENT_NAMES = {
     proposed: "fixt.kickoff_change.proposed",
     updated: "fixt.kickoff_change.updated",
     confirmed: "fixt.kickoff_change.confirmed",
+    rejected: "fixt.kickoff_change.rejected",
   },
   matchdaySquads: {
     selected: "fixt.matchday_squad.selected",

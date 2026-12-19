@@ -131,7 +131,7 @@ export const FILTER_DEFINITIONS = {
     entityFilter("matchweekId", "Matchweek", ENT_MATCHWEEK),
   ],
   "fixture-matchweek-manager/kickoff-changes": [
-    statusFilter(["proposed", "confirmed"]),
+    statusFilter(["proposed", "confirmed", "rejected"]),
     entityFilter("fixtureId", "Fixture", ENT_FIXTURE),
   ],
   "fixture-matchweek-manager/matchday-squads": [

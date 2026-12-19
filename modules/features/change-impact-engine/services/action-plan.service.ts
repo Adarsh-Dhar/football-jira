@@ -358,6 +358,25 @@ export class ActionPlanService {
       );
     }
 
+    // A live Jira-approval reservation means another approver is
+    // mid-flight creating the issue. Cancelling or completing the
+    // plan now would let Jira produce an issue the backend then
+    // refuses to link (first-time links require the token). The
+    // reservation must be released - or go stale - first. Plans
+    // that already carry a jira_issue_key have no live lock
+    // (persisting the key clears it), so they are unaffected.
+    if (
+      input.status !== undefined &&
+      input.status !== current.status &&
+      (input.status === "cancelled" || input.status === "done") &&
+      this.approvalLockFresh(current)
+    ) {
+      throw actionPlanApprovalInProgress({
+        actionPlanId,
+        actorId: current.jira_approval_actor_id ?? undefined,
+      });
+    }
+
     const updated = await this.plans.update(clubId, actionPlanId, {
       title: input.title,
       ownerId: input.ownerId,

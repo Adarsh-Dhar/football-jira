@@ -144,6 +144,17 @@ export class ImpactEngineService {
     this.outbox = new EventOutboxWriter(db);
   }
 
+  /** Mirrors ActionPlanService.APPROVAL_LOCK_TTL_MS: a Jira
+   * approval reservation is live for ten minutes. */
+  private approvalLockFresh(row: {
+    jira_approval_started_at?: string | Date | null;
+  }): boolean {
+    if (!row.jira_approval_started_at) return false;
+    const started = new Date(row.jira_approval_started_at).getTime();
+    if (Number.isNaN(started)) return false;
+    return Date.now() - started < 10 * 60 * 1000;
+  }
+
   private eventContext(event: ChangeEventRow) {
     return {
       changeType: event.change_type,
@@ -209,6 +220,14 @@ export class ImpactEngineService {
             // committed operational work - leave it for humans to
             // close rather than silently cancelling tracked work.
             if (plan.jira_issue_key) {
+              continue;
+            }
+            // A plan with a LIVE Jira-approval reservation is
+            // mid-flight: an approver is creating the issue right
+            // now. Cancelling it would orphan that Jira issue, so
+            // reconciliation leaves it alone (stale locks expire
+            // after the approval TTL and can be superseded then).
+            if (this.approvalLockFresh(plan)) {
               continue;
             }
             const updated = await this.actionPlans.update(
