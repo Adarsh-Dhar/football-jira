@@ -45,6 +45,7 @@ function toInputValue(value, type) {
 function defaultFromRecord(definition, record) {
   const values = {};
   for (const field of definition.fields) {
+    if (field.type === "section") continue;
     let raw = record[field.name];
     if ((raw === undefined || raw === null || raw === "") && field.type === "entity" && field.entity?.idKey) {
       raw = record[field.entity.idKey];
@@ -61,6 +62,7 @@ function defaultFromRecord(definition, record) {
 function canonicalFormValues(definition, values) {
   const canonical = {};
   for (const field of definition?.fields || []) {
+    if (field.type === "section") continue;
     canonical[field.name] = values?.[field.name] ?? "";
   }
   return canonical;
@@ -69,8 +71,9 @@ function canonicalFormValues(definition, values) {
 /**
  * FormRenderer renders a structured create/edit form from a
  * FORM_DEFINITIONS entry. Field types: text, number, date,
- * datetime-local, time, textarea, select (static options) and entity
- * (dropdown loaded from a backend list endpoint).
+ * datetime-local, time, textarea, select (static options), entity
+ * (dropdown loaded from a backend list endpoint) and section (a
+ * heading that groups the fields below it; carries no value).
  *
  * When `record` is supplied the form runs in edit mode: fields are
  * pre-filled from the record (via definition.fromRecord or the
@@ -223,7 +226,12 @@ export default function FormRenderer({ formId, record, onClose, onCreated, onUpd
           </Button>
         </Inline>
 
-        {definition.fields.map((field) => (
+        {definition.fields.map((field) => field.type === "section" ? (
+          <Stack key={field.name} space="space.050">
+            <Heading as="h4">{field.label}</Heading>
+            {field.description ? <Text>{field.description}</Text> : null}
+          </Stack>
+        ) : (
           <Stack key={field.name} space="space.050">
             <Label labelFor={`form-${formId}-${field.name}`}>
               {field.label}{field.required ? " *" : ""}

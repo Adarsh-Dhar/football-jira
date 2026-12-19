@@ -15,20 +15,20 @@ modules:
     - key: jira-global-page
       resource: main-ui-kit/entry
       resolver:
-        endpoint: matchday-api-endpoint
+        endpoint: scout-api-endpoint
       render: native
       title: SCOUT DESK
   jira:issuePanel:
-    - key: matchday-context-panel
+    - key: scout-context-panel
       resource: issue-panel/entry
       resolver:
-        endpoint: matchday-api-endpoint
+        endpoint: scout-api-endpoint
       render: native
       title: SCOUT Context
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   trigger:
-    - key: matchday-jira-issue-sync
-      endpoint: md-jira-events
+    - key: scout-jira-issue-sync
+      endpoint: scout-jira-events
       events:
         - avi:jira:updated:issue
         - avi:jira:assigned:issue
@@ -36,10 +36,10 @@ modules:
       filter:
         ignoreSelf: true
   endpoint:
-    - key: matchday-api-endpoint
-      remote: matchday-api
-    - key: md-jira-events
-      remote: matchday-api
+    - key: scout-api-endpoint
+      remote: scout-api
+    - key: scout-jira-events
+      remote: scout-api
       route:
         path: /forge/jira-events
       auth:
@@ -57,9 +57,11 @@ resources:
     path: src/frontend/main-ui-kit
     entry:
       entry: jira-global-page.jsx
+# baseUrl is a placeholder. Run `npm run set-backend-url -- https://<host>`
+# before deploying (add --allow-tunnel for a dev tunnel).
 remotes:
-  - key: matchday-api
-    baseUrl: https://92f7-210-212-2-133.ngrok-free.app
+  - key: scout-api
+    baseUrl: https://scout-desk-backend.invalid
     operations:
       - compute
       - storage

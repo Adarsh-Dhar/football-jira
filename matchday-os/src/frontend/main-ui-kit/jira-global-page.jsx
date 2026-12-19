@@ -22,6 +22,7 @@ import {
 } from "./api";
 
 import AreaShell from "./components/navigation/AreaShell";
+import ScoutAccountsPanel from "./components/recruitment/ScoutAccountsPanel";
 
 const API = {
   bootstrap: "/forge/bootstrap",
@@ -275,6 +276,7 @@ const App = () => {
             )) : <Text color="color.text.subtle">No club membership is assigned to this Forge account.</Text>}
           </Stack>
         </Box>
+        {activeClub ? <ScoutAccountsPanel /> : null}
         {activeClub ? (
           <Box xcss={panelStyles}>
             <Stack space="space.150">

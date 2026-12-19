@@ -11,6 +11,7 @@
     "yaml": "^2.8.0"
   },
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "set-backend-url": "node scripts/set-backend-url.mjs"
   }
 }

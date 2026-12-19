@@ -33,6 +33,13 @@ export const controller = {
     res.json({ data: record });
   },
 
+  async members(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getScoutsService();
+    const data = await service.listMembers(clubId);
+    res.json({ data });
+  },
+
   async link(req: Request, res: Response) {
     const { clubId } = context(req);
     const { staffId, userId } = req.body as {

@@ -112,7 +112,7 @@ describe("manifest and backend stay in sync", () => {
   });
 
   it("jira event endpoint is served and uses the system token", () => {
-    const e = endpoints.get("md-jira-events");
+    const e = endpoints.get("scout-jira-events");
     expect(e.route.path).toBe("/forge/jira-events");
     expect(e.auth.appSystemToken.enabled).toBe(true);
     expect(backendEvents.includes('"/jira-events"')).toBe(true);

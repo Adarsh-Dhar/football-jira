@@ -73,3 +73,30 @@ describe("ScoutsService", () => {
     assert.equal(db.tables.recruit_scout_accounts.length, 1);
   });
 });
+
+describe("ScoutsService members", () => {
+  it("lists active club members and flags linked ones", async () => {
+    const db = new FakeSqlClient();
+    seedStaff(db);
+    const service = new ScoutsService(db);
+    await service.link(CLUB, "staff-1", "user-9");
+    const originalQuery = db.query.bind(db);
+    db.query = (async (text: string, params: unknown[] = []) => {
+      if (text.includes("platform_forge_user_access")) {
+        return {
+          rows: [
+            { user_id: "user-9", atlassian_account_id: "acc-9", roles: ["staff"] },
+            { user_id: "user-10", atlassian_account_id: null, roles: [] },
+          ],
+          rowCount: 2,
+        };
+      }
+      return originalQuery(text, params);
+    }) as typeof db.query;
+
+    const members = await service.listMembers(CLUB);
+    assert.equal(members.length, 2);
+    assert.equal(members.find((m) => m.userId === "user-9")?.linked, true);
+    assert.equal(members.find((m) => m.userId === "user-10")?.linked, false);
+  });
+});

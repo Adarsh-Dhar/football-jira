@@ -41,13 +41,14 @@ export const controller = {
   },
 
   async create(req: Request, res: Response) {
-    const { clubId, actorId } = context(req);
+    const { clubId, actorId, caller } = context(req);
         const service = await getScoutingReportsService();
         const record = await service.create(
           clubId,
           actorId,
           req.body as CreateScoutingReportsInput,
           req.requestId,
+          caller,
         );
         res.status(201).json({ data: record });
   },

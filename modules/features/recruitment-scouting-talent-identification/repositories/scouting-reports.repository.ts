@@ -24,6 +24,7 @@ export interface ScoutingReportsRow {
   weaknesses: string | null;
   match_evidence: string | null;
   recommendation: string | null;
+  recommendation_note?: string | null;
   confidence: string | null;
   status: string;
   submitted_at: string | Date | null;
@@ -96,6 +97,7 @@ export function toScoutingReports(row: ScoutingReportsRow) {
     weaknesses: row.weaknesses ?? undefined,
     matchEvidence: row.match_evidence ?? undefined,
     recommendation: row.recommendation ?? undefined,
+    recommendationNote: row.recommendation_note ?? undefined,
     confidence: row.confidence ?? undefined,
     targetName: row.target_name ?? undefined,
     playerName: row.player_name ?? row.target_name ?? undefined,

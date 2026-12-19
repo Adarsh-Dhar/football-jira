@@ -23,7 +23,7 @@ export const createSchema = z.strictObject({
   strengths: z.string().max(10000).optional(),
   weaknesses: z.string().max(10000).optional(),
   matchEvidence: z.string().max(10000).optional(),
-  recommendation: z.string().max(10000).optional(),
+  recommendation: z.enum(["recommend", "monitor", "do_not_recommend"]).optional(),
   confidence: z.enum(["low", "medium", "high"]).optional(),
 });
 // No status field: submission only happens through POST /:id/submit

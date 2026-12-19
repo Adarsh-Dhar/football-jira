@@ -279,3 +279,80 @@ describe("ScoutingReportsService", () => {
     );
   });
 });
+
+describe("ScoutingReportsService assignment ownership", () => {
+  const SUBMIT_ONLY = {
+    userId: "user-1",
+    permissions: [
+      "recruit.restricted.scouting-reports.read",
+      "recruit.restricted.scouting-reports.submit",
+    ],
+  };
+
+  function seedAssignment(db: FakeSqlClient) {
+    db.seed("hr_staff", [
+      { id: "staff-1", club_id: CLUB, full_name: "Ava Scout", status: "active" },
+      { id: "staff-2", club_id: CLUB, full_name: "Ben Scout", status: "active" },
+    ]);
+    db.seed("recruit_scout_accounts", [
+      { id: "acc-1", club_id: CLUB, staff_id: "staff-1", user_id: "user-1" },
+    ]);
+    db.seed("recruit_scouting_assignments", [
+      { id: "asg-own", club_id: CLUB, scout_id: "staff-1", target_id: "target-1", status: "assigned" },
+      { id: "asg-other", club_id: CLUB, scout_id: "staff-2", target_id: "target-1", status: "assigned" },
+    ]);
+  }
+
+  it("lets a scout file a report against their own assignment", async () => {
+    const db = new FakeSqlClient();
+    seedAssignment(db);
+    const service = new ScoutingReportsService(db);
+    const created = await service.create(
+      CLUB, "user-1",
+      { title: "Own", targetId: "target-1", assignmentId: "asg-own" },
+      undefined, SUBMIT_ONLY,
+    );
+    assert.equal(created.assignmentId, "asg-own");
+  });
+
+  it("rejects a report against another scout's assignment", async () => {
+    const db = new FakeSqlClient();
+    seedAssignment(db);
+    const service = new ScoutingReportsService(db);
+    await assert.rejects(
+      () => service.create(
+        CLUB, "user-1",
+        { title: "Steal", targetId: "target-1", assignmentId: "asg-other" },
+        undefined, SUBMIT_ONLY,
+      ),
+      (error: unknown) => error instanceof HttpError && error.status === 403,
+    );
+  });
+
+  it("rejects a report whose player differs from the assignment's", async () => {
+    const db = new FakeSqlClient();
+    seedAssignment(db);
+    const service = new ScoutingReportsService(db);
+    await assert.rejects(
+      () => service.create(
+        CLUB, "user-1",
+        { title: "Wrong", targetId: "target-9", assignmentId: "asg-own" },
+        undefined, SUBMIT_ONLY,
+      ),
+      (error: unknown) => error instanceof HttpError && error.status === 400,
+    );
+  });
+
+  it("lets an assignment manager reference any club assignment", async () => {
+    const db = new FakeSqlClient();
+    seedAssignment(db);
+    const service = new ScoutingReportsService(db);
+    const created = await service.create(
+      CLUB, "head-1",
+      { title: "Mgr", targetId: "target-1", assignmentId: "asg-other" },
+      undefined,
+      { userId: "head-1", permissions: ["recruit.scouting-assignments.manage"] },
+    );
+    assert.equal(created.assignmentId, "asg-other");
+  });
+});

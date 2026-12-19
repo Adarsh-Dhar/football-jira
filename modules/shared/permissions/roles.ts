@@ -82,6 +82,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "recruit.restricted.targets.manage",
     "recruit.restricted.scouting-reports.read",
     "recruit.restricted.scouting-reports.manage",
+    // Author-level: lets a scout create, edit their own draft and
+    // submit their own report without reviewer (manage) rights.
+    "recruit.restricted.scouting-reports.submit",
     "fin.*",
     // Shared club operations: staff run cross-department tasks,
     // calendar and notifications for the whole club.

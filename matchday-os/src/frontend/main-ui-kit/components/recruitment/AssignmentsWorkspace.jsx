@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Box, Button, Inline, SectionMessage, Stack, Text, TextArea } from "@forge/react";
 
 import { apiRequest } from "../../api";
@@ -25,6 +25,20 @@ export default function AssignmentsWorkspace() {
     enabled: tab === "all",
   });
   const current = tab === "mine" ? mine : all;
+  // A scout whose login is not linked to a staff record sees an empty
+  // "My assignments" list; say why instead of looking broken.
+  const [linked, setLinked] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    apiRequest(`${BASE}/scouts/me`)
+      .then((payload) => {
+        if (!cancelled) setLinked(Boolean(payload?.data));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [adding, setAdding] = useState(false);
   const [editingNote, setEditingNote] = useState(null);
@@ -105,6 +119,12 @@ export default function AssignmentsWorkspace() {
         </Inline>
 
         {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
+        {!linked && tab === "mine" ? (
+          <SectionMessage appearance="warning" title="Your login is not linked to a staff record">
+            My assignments is empty because no scout account is linked to you.
+            Ask an administrator to link you under Configuration, Scout accounts.
+          </SectionMessage>
+        ) : null}
         <LoadingOrError loading={current.loading} error={current.error} />
 
         {current.items.length === 0 && !current.loading ? (

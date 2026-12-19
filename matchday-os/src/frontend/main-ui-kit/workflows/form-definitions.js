@@ -214,6 +214,18 @@ function jsonField(name, label, extra = {}) {
 function selectField(name, label, options, extra = {}) {
   return { name, label, type: "select", options, ...extra };
 }
+// Non-input heading used to group fields inside one form. It carries
+// no value and is never validated or sent to the backend.
+function section(name, label, description) {
+  return { name, label, type: "section", ...(description ? { description } : {}) };
+}
+const RATING_OPTIONS = Array.from({ length: 10 }, (_, i) => ({
+  label: String(i + 1),
+  value: String(i + 1),
+}));
+function ratingField(name, label) {
+  return selectField(name, `${label} (1-10)`, RATING_OPTIONS);
+}
 
 function parseJson(value, fieldLabel) {
   if (value === "" || value === undefined || value === null) return undefined;
@@ -1613,28 +1625,37 @@ export const FORM_DEFINITIONS = {
     title: "Scouting report",
     endpoint: { module: "recruitment-scouting-talent-identification", resource: "scouting-reports" },
     fields: [
+      section("sectionPlayer", "Player and assignment"),
       text("title", "Report title", { required: true }),
       entityField("targetId", "Player", RECRUITMENT_TARGET),
       entityField("assignmentId", "Assignment", RECRUITMENT_ASSIGNMENT),
-      num("firstTouch", "First touch (1-10)"),
-      num("passing", "Passing (1-10)"),
-      num("dribbling", "Dribbling (1-10)"),
-      num("finishing", "Finishing (1-10)"),
-      num("tacticalUnderstanding", "Tactical understanding (1-10)"),
-      num("physical", "Physical (1-10)"),
-      num("mental", "Mental (1-10)"),
-      num("positionalSuitability", "Positional suitability (1-10)"),
-      num("potential", "Potential (1-10)"),
+      section("sectionTechnical", "Technical assessment"),
+      ratingField("firstTouch", "First touch"),
+      ratingField("passing", "Passing"),
+      ratingField("dribbling", "Dribbling"),
+      ratingField("finishing", "Finishing"),
+      section("sectionOther", "Other assessment categories"),
+      ratingField("tacticalUnderstanding", "Tactical understanding"),
+      ratingField("physical", "Physical attributes"),
+      ratingField("mental", "Mental attributes"),
+      ratingField("positionalSuitability", "Positional suitability"),
+      ratingField("potential", "Potential"),
+      section("sectionObservations", "Scout observations"),
       area("strengths", "Strengths"),
       area("weaknesses", "Weaknesses"),
-      area("matchEvidence", "Match evidence"),
-      area("recommendation", "Recommendation"),
-      selectField("confidence", "Confidence", [
+      area("matchEvidence", "Evidence from the match"),
+      area("summary", "Overall summary"),
+      section("sectionRecommendation", "Recommendation"),
+      selectField("recommendation", "Recommendation", [
+        { label: "Recommend", value: "recommend" },
+        { label: "Monitor further", value: "monitor" },
+        { label: "Do not recommend", value: "do_not_recommend" },
+      ]),
+      selectField("confidence", "Scout confidence", [
         { label: "Low", value: "low" },
         { label: "Medium", value: "medium" },
         { label: "High", value: "high" },
       ]),
-      area("summary", "Summary"),
     ],
     build(values) {
       const rating = (key) => {
@@ -1663,7 +1684,7 @@ export const FORM_DEFINITIONS = {
         strengths: text("strengths"),
         weaknesses: text("weaknesses"),
         matchEvidence: text("matchEvidence"),
-        recommendation: text("recommendation"),
+        recommendation: opt(values, "recommendation"),
         confidence: opt(values, "confidence"),
         summary: text("summary"),
       };

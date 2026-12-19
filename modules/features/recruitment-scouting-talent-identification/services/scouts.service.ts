@@ -16,8 +16,9 @@ export interface ScoutsListQuery {
 /**
  * Scout account links connect an hr_staff record to the authenticated
  * user so assignment/report ownership can be resolved server-side.
- * Linking is an administrative action; a scout may also link their
- * own account (linkSelf) without manage permission.
+ * Linking is an administrative action. linkSelf exists for the
+ * service layer but its route is manager-only: otherwise any scout
+ * could claim any staff record.
  */
 export class ScoutsService {
   private readonly repo: ScoutAccountsRepository;
@@ -99,6 +100,35 @@ export class ScoutsService {
     userId: string,
   ) {
     return this.linkRecord(clubId, staffId, userId);
+  }
+
+  /**
+   * Active club members (login accounts) that a staff record can be
+   * linked to, flagged when they already have a scout link.
+   */
+  async listMembers(clubId: string) {
+    const result = await this.db.query<{
+      user_id: string;
+      atlassian_account_id: string | null;
+      roles: string[] | null;
+    }>(
+      `SELECT DISTINCT ON (internal_user_id)
+              internal_user_id AS user_id,
+              atlassian_account_id,
+              roles
+         FROM platform_forge_user_access
+        WHERE club_ref = $1 AND is_active
+        ORDER BY internal_user_id, updated_at DESC`,
+      [clubId],
+    );
+    const linked = await this.repo.list(clubId, { page: 1, limit: 1000 });
+    const linkedUsers = new Set(linked.rows.map((row) => row.user_id));
+    return result.rows.map((row) => ({
+      userId: String(row.user_id),
+      accountId: row.atlassian_account_id ?? null,
+      roles: row.roles ?? [],
+      linked: linkedUsers.has(String(row.user_id)),
+    }));
   }
 
   /** A scout links their own login to their staff record. */

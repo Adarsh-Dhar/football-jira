@@ -23,6 +23,7 @@ import {
 } from "../utils/index.ts";
 import type { ScoutingCaller } from "./scouting-assignments.service.ts";
 import { ScoutingAssignmentsService } from "./scouting-assignments.service.ts";
+import { ScoutAccountsRepository } from "../repositories/scout-accounts.repository.ts";
 
 export interface ScoutingReportsListQuery {
   status?: string;
@@ -102,6 +103,57 @@ function visibleToCaller(
   return caller.userId != null && row.author_id === caller.userId;
 }
 
+/**
+ * A report may only reference an assignment the caller owns (managers
+ * of assignments excepted), and its player must match the
+ * assignment's player. Without this a scout could close a colleague's
+ * assignment by putting its id on their own report.
+ */
+async function assertAssignmentUsable(
+  db: SqlClient,
+  clubId: string,
+  assignmentId: string,
+  targetId: string | null | undefined,
+  caller?: ScoutingCaller,
+) {
+  const result = await db.query<{
+    id: string;
+    scout_id: string | null;
+    target_id: string | null;
+  }>(
+    `SELECT * FROM recruit_scouting_assignments
+     WHERE club_id = $1 AND id = $2`,
+    [clubId, assignmentId],
+  );
+  const assignment = result.rows[0];
+  if (!assignment) {
+    throw invalidInput("The assignment does not belong to this club");
+  }
+  if (!caller) return;
+
+  const isAssignmentManager = hasPermission(
+    caller.permissions ?? [],
+    Permission.ScoutingAssignmentsManage,
+  );
+  if (!isAssignmentManager) {
+    const account = caller.userId
+      ? await new ScoutAccountsRepository(db).findByUser(clubId, caller.userId)
+      : null;
+    if (!account || assignment.scout_id !== account.staff_id) {
+      throw accessDenied("This assignment is not assigned to you");
+    }
+  }
+  if (
+    targetId &&
+    assignment.target_id &&
+    assignment.target_id !== targetId
+  ) {
+    throw invalidInput(
+      "The report's player does not match the assignment's player",
+    );
+  }
+}
+
 /** Only the author may edit a draft; a submitted report is locked. */
 function assertEditable(
   row: { status: string; author_id: string | null },
@@ -170,7 +222,17 @@ export class ScoutingReportsService {
     actorId: string | undefined,
     input: CreateScoutingReportsInput,
     correlationId?: string,
+    caller?: ScoutingCaller,
   ) {
+    if (input.assignmentId) {
+      await assertAssignmentUsable(
+        this.db,
+        clubId,
+        input.assignmentId,
+        input.targetId,
+        caller,
+      );
+    }
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new ScoutingReportsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -228,14 +290,18 @@ export class ScoutingReportsService {
     }
     assertEditable(existing, caller);
 
-    if (fields.assignmentId) {
-      const check = await this.db.query<{ id: string }>(
-        `SELECT * FROM recruit_scouting_assignments
-         WHERE club_id = $1 AND id = $2`,
-        [clubId, fields.assignmentId],
-      );
-      if (!check.rows[0]) {
-        throw invalidInput("The assignment does not belong to this club");
+    const effectiveAssignmentId = fields.assignmentId ?? undefined;
+    if (effectiveAssignmentId || fields.targetId) {
+      const assignmentId =
+        effectiveAssignmentId ?? existing.assignment_id ?? undefined;
+      if (assignmentId) {
+        await assertAssignmentUsable(
+          this.db,
+          clubId,
+          assignmentId,
+          fields.targetId ?? existing.target_id,
+          caller,
+        );
       }
     }
 

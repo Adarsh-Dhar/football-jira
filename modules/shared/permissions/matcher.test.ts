@@ -307,6 +307,7 @@ describe("role permission bundles", () => {
       "recruit.restricted.targets.manage",
       "recruit.restricted.scouting-reports.read",
       "recruit.restricted.scouting-reports.manage",
+      "recruit.restricted.scouting-reports.submit",
     ]);
     for (const p of DEFAULT_ROLE_PERMISSIONS.staff) {
       if (RECRUITMENT_EXCEPTION.has(p)) continue;

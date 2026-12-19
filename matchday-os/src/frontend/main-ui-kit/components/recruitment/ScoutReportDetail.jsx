@@ -4,6 +4,11 @@ import { Box, Inline, Stack, Text } from "@forge/react";
 import StatusBadge from "../shared/StatusBadge";
 import { formatDate, safeText } from "../shared/text";
 
+const RECOMMENDATION_LABELS = {
+  recommend: "Recommend",
+  monitor: "Monitor further",
+  do_not_recommend: "Do not recommend",
+};
 const RATING_LABELS = [
   ["firstTouch", "First touch"],
   ["passing", "Passing"],
@@ -60,7 +65,7 @@ export default function ScoutReportDetail({ report }) {
           <Text size="small">Match evidence: {safeText(report.matchEvidence, 300)}</Text>
         ) : null}
         {report.recommendation ? (
-          <Text size="small">Recommendation: {safeText(report.recommendation, 300)}</Text>
+          <Text size="small">Recommendation: {RECOMMENDATION_LABELS[report.recommendation] || safeText(report.recommendation, 300)}</Text>
         ) : null}
         {report.confidence ? (
           <Text size="small" color="color.text.subtle">

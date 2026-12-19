@@ -6,6 +6,7 @@ export const Permission = {
   TargetsManage: "recruit.restricted.targets.manage",
   ScoutingReportsRead: "recruit.restricted.scouting-reports.read",
   ScoutingReportsManage: "recruit.restricted.scouting-reports.manage",
+  ScoutingReportsSubmit: "recruit.restricted.scouting-reports.submit",
   ScoutingReportsApprove: "recruit.restricted.scouting-reports.approve",
   ShortlistsRead: "recruit.shortlists.read",
   ShortlistsManage: "recruit.shortlists.manage",
