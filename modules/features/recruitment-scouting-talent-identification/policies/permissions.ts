@@ -22,4 +22,6 @@ export const Permission = {
   MedicalRequestsManage: "recruit.restricted.medical-requests.manage",
   ReportsRead: "recruit.reports.read",
   ReportsManage: "recruit.reports.manage",
+  ScoutsRead: "recruit.scouts.read",
+  ScoutsManage: "recruit.scouts.manage",
 } as const;

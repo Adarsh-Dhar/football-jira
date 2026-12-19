@@ -53,6 +53,7 @@ export {
   getScoutingAssignmentsService,
 } from "./scouting-assignments.service.ts";
 export type {
+  ScoutingCaller,
   ScoutingAssignmentsListQuery,
   CreateScoutingAssignmentsInput,
   UpdateScoutingAssignmentsInput,
@@ -66,7 +67,14 @@ export type {
   ScoutingReportsListQuery,
   CreateScoutingReportsInput,
   UpdateScoutingReportsInput,
+  ScoutingReportRatingsInput,
 } from "./scouting-reports.service.ts";
+
+export {
+  ScoutsService,
+  getScoutsService,
+} from "./scouts.service.ts";
+export type { ScoutsListQuery } from "./scouts.service.ts";
 
 export {
   ShortlistsService,

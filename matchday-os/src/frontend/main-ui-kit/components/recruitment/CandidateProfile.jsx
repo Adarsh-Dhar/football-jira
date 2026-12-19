@@ -58,12 +58,15 @@ export default function CandidateProfile({
   onChanged,
   onTargetChange,
 }) {
-  const reports = useResource(REPORTS_PATH);
+  // Reports and assignments are fetched per player (?targetId=) so the
+  // profile never pulls the whole club's scouting workload; the other
+  // resources stay club-wide because they are already small.
+  const reports = useApiList(`${REPORTS_PATH}?targetId=${encodeURIComponent(target.id)}`, { pageSize: 300 });
   const trials = useResource(TRIALS_PATH);
   const dueDiligence = useResource(DUE_DILIGENCE_PATH);
   const medical = useResource(MEDICAL_PATH);
   const players = useResource(PLAYERS_PATH);
-  const assignments = useResource(ASSIGNMENTS_PATH);
+  const assignments = useApiList(`${ASSIGNMENTS_PATH}?targetId=${encodeURIComponent(target.id)}`, { pageSize: 300 });
   const approvals = useResource(APPROVALS_PATH);
   const [editing, setEditing] = useState(false);
 
@@ -72,8 +75,10 @@ export default function CandidateProfile({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  // Small create forms kept local to each resource block.
-  const [reportForm, setReportForm] = useState({ title: "", summary: "" });
+  // Report form state: "new" opens a blank evaluation, a report
+  // object opens it in edit mode (drafts only - submitted reports
+  // are locked server-side).
+  const [reportForm, setReportForm] = useState(null);
   const [trialForm, setTrialForm] = useState({ title: "", startsOn: "" });
   const [ddForm, setDdForm] = useState({ title: "", findings: "" });
   const [medForm, setMedForm] = useState({ title: "", scheduledAt: "" });
@@ -319,8 +324,30 @@ export default function CandidateProfile({
 
       <Panel
         title="Scouting reports"
-        subtitle="Technical, tactical and summary reports for this target."
+        subtitle="Structured evaluations for this player. Drafts can be edited until submitted."
+        action={
+          reportForm ? null : (
+            <Button appearance="primary" onClick={() => setReportForm("new")}>
+              New evaluation
+            </Button>
+          )
+        }
       >
+        {reportForm ? (
+          <FormRenderer
+            formId="scouting-report-evaluation"
+            record={reportForm === "new" ? undefined : reportForm}
+            onClose={() => setReportForm(null)}
+            onCreated={() => {
+              setReportForm(null);
+              reports.reload();
+            }}
+            onUpdated={() => {
+              setReportForm(null);
+              reports.reload();
+            }}
+          />
+        ) : null}
         <LoadingOrError loading={reports.loading} error={reports.error} />
         {targetReports.length === 0 && !reports.loading ? (
           <Text size="small" color="color.text.subtle">
@@ -332,74 +359,34 @@ export default function CandidateProfile({
               <Box key={r.id} xcss={softPanelStyles}>
                 <ScoutReportDetail report={r} />
                 {r.status === "draft" ? (
-                  <Button
-                    appearance="subtle"
-                    isDisabled={busy !== ""}
-                    onClick={() =>
-                      void run(`report-${r.id}`, () =>
-                        apiRequest(
-                          `${REPORTS_PATH}/${encodeURIComponent(r.id)}/submit`,
-                          { method: "POST" },
-                        ),
-                      )
-                    }
-                  >
-                    Submit report
-                  </Button>
+                  <Inline space="space.100">
+                    <Button
+                      appearance="subtle"
+                      isDisabled={busy !== ""}
+                      onClick={() => setReportForm(r)}
+                    >
+                      Edit draft
+                    </Button>
+                    <Button
+                      appearance="primary"
+                      isDisabled={busy !== ""}
+                      onClick={() =>
+                        void run(`report-${r.id}`, () =>
+                          apiRequest(
+                            `${REPORTS_PATH}/${encodeURIComponent(r.id)}/submit`,
+                            { method: "POST" },
+                          ),
+                        )
+                      }
+                    >
+                      Submit report
+                    </Button>
+                  </Inline>
                 ) : null}
               </Box>
             ))}
           </Stack>
         )}
-        <Box xcss={softPanelStyles}>
-          <Stack space="space.100">
-            <Inline shouldWrap space="space.200" alignBlock="end">
-              <Box xcss={{ minWidth: "200px" }}>
-                <Field label="Report title">
-                  <Textfield
-                    value={reportForm.title}
-                    onChange={(e) =>
-                      setReportForm((f) => ({ ...f, title: e.target.value }))
-                    }
-                  />
-                </Field>
-              </Box>
-              <Box xcss={{ minWidth: "260px" }}>
-                <Field label="Summary">
-                  <Textfield
-                    value={reportForm.summary}
-                    onChange={(e) =>
-                      setReportForm((f) => ({ ...f, summary: e.target.value }))
-                    }
-                  />
-                </Field>
-              </Box>
-              <Button
-                appearance="primary"
-                isDisabled={busy !== "" || !reportForm.title.trim()}
-                onClick={() =>
-                  void run(
-                    "report-create",
-                    () =>
-                      apiRequest(REPORTS_PATH, {
-                        method: "POST",
-                        body: {
-                          title: reportForm.title.trim(),
-                          targetId: target.id,
-                          ...(reportForm.summary.trim()
-                            ? { summary: reportForm.summary.trim() }
-                            : {}),
-                        },
-                      }),
-                    () => setReportForm({ title: "", summary: "" }),
-                  )
-                }
-              >
-                Add report
-              </Button>
-            </Inline>
-          </Stack>
-        </Box>
       </Panel>
 
       <Panel title="Trials" subtitle="Trial scheduling and outcomes.">

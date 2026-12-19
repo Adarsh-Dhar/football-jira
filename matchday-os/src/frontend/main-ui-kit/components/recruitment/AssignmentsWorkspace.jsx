@@ -1,0 +1,218 @@
+import React, { useState } from "react";
+import { Box, Button, Inline, SectionMessage, Stack, Text, TextArea } from "@forge/react";
+
+import { apiRequest } from "../../api";
+import StatusBadge from "../shared/StatusBadge";
+import FormRenderer from "../shared/FormRenderer";
+import { Field, LoadingOrError, Panel, formatDate, normaliseError, safeText, softPanelStyles, useApiList } from "../shared/ui";
+
+const BASE = "/modules/recruitment-scouting-talent-identification";
+const ASSIGNMENTS_PATH = `${BASE}/scouting-assignments`;
+const CREATE_FORM = "scouting-assignment-create";
+
+/**
+ * AssignmentsWorkspace is the SCOUT DESK Assignments screen. The
+ * "My assignments" tab asks the backend for only the records booked
+ * to the caller's linked scout account (?mine=true); "All
+ * assignments" shows whatever the caller's permissions allow (the
+ * server scopes non-managers to their own records regardless).
+ */
+export default function AssignmentsWorkspace() {
+  const [tab, setTab] = useState("mine");
+  const mine = useApiList(`${ASSIGNMENTS_PATH}?mine=true`, { pageSize: 200 });
+  const all = useApiList(ASSIGNMENTS_PATH, {
+    pageSize: 200,
+    enabled: tab === "all",
+  });
+  const current = tab === "mine" ? mine : all;
+
+  const [adding, setAdding] = useState(false);
+  const [editingNote, setEditingNote] = useState(null);
+  const [noteText, setNoteText] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  async function run(key, fn) {
+    setBusy(key);
+    setError("");
+    try {
+      await fn();
+      mine.reload();
+      all.reload();
+    } catch (err) {
+      setError(normaliseError(err));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function act(assignment, action) {
+    return run(`${assignment.id}-${action}`, () =>
+      apiRequest(
+        action === "start"
+          ? `${ASSIGNMENTS_PATH}/${encodeURIComponent(assignment.id)}/start`
+          : `${ASSIGNMENTS_PATH}/${encodeURIComponent(assignment.id)}/complete`,
+        { method: "POST" },
+      ),
+    );
+  }
+
+  function saveNote(assignment) {
+    return run(`note-${assignment.id}`, () =>
+      apiRequest(`${ASSIGNMENTS_PATH}/${encodeURIComponent(assignment.id)}`, {
+        method: "PATCH",
+        body: { observationNote: noteText.trim() },
+      }),
+    ).then(() => setEditingNote(null));
+  }
+
+  return (
+    <Stack space="space.200">
+      <Panel
+        title="Assignments"
+        subtitle="Scouting tasks allocated to staff. Start a task when you begin observing; submitting the linked report completes it."
+        action={
+          <Button appearance="primary" isDisabled={adding} onClick={() => setAdding(true)}>
+            New assignment
+          </Button>
+        }
+      >
+        {adding ? (
+          <FormRenderer
+            formId={CREATE_FORM}
+            onClose={() => setAdding(false)}
+            onCreated={() => {
+              setAdding(false);
+              mine.reload();
+              all.reload();
+            }}
+          />
+        ) : null}
+
+        <Inline space="space.100">
+          <Button
+            appearance={tab === "mine" ? "primary" : "subtle"}
+            onClick={() => setTab("mine")}
+          >
+            My assignments
+          </Button>
+          <Button
+            appearance={tab === "all" ? "primary" : "subtle"}
+            onClick={() => setTab("all")}
+          >
+            All assignments
+          </Button>
+        </Inline>
+
+        {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
+        <LoadingOrError loading={current.loading} error={current.error} />
+
+        {current.items.length === 0 && !current.loading ? (
+          <Text size="small" color="color.text.subtle">
+            {tab === "mine"
+              ? "No assignments booked to you. Ask a manager to assign you a task, or check All assignments."
+              : "No assignments yet."}
+          </Text>
+        ) : (
+          <Stack space="space.100">
+            {current.items.map((a) => (
+              <Box key={a.id} xcss={softPanelStyles}>
+                <Stack space="space.100">
+                  <Inline spread="space-between" alignBlock="center" shouldWrap>
+                    <Stack space="space.025">
+                      <Text size="small" weight="semibold">
+                        {safeText(a.title || a.targetName || "Assignment", 80)}
+                      </Text>
+                      <Text size="small" color="color.text.subtle">
+                        {[
+                          a.targetName ? `Player: ${safeText(a.targetName, 50)}` : "",
+                          a.scoutName ? `Scout: ${safeText(a.scoutName, 50)}` : "",
+                          a.dueOn ? `Due ${formatDate(a.dueOn)}` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Text>
+                    </Stack>
+                    <StatusBadge status={a.status} />
+                  </Inline>
+
+                  {a.observationNote ? (
+                    <Text size="small" color="color.text.subtle">
+                      Notes: {safeText(a.observationNote, 200)}
+                    </Text>
+                  ) : null}
+
+                  <Inline shouldWrap space="space.100" alignBlock="center">
+                    {a.status === "assigned" ? (
+                      <Button
+                        appearance="primary"
+                        isDisabled={busy !== ""}
+                        onClick={() => void act(a, "start")}
+                      >
+                        {busy === `${a.id}-start` ? "Starting…" : "Start"}
+                      </Button>
+                    ) : null}
+                    {a.status === "assigned" || a.status === "in_progress" ? (
+                      <Button
+                        key="completed"
+                        appearance="subtle"
+                        isDisabled={busy !== ""}
+                        onClick={() => void act(a, "complete")}
+                      >
+                        {busy === `${a.id}-complete` ? "Completing…" : "Complete"}
+                      </Button>
+                    ) : null}
+                    <Button
+                      appearance="subtle"
+                      isDisabled={busy !== ""}
+                      onClick={() => {
+                        setEditingNote(a.id);
+                        setNoteText(a.observationNote || "");
+                      }}
+                    >
+                      {a.observationNote ? "Edit notes" : "Add notes"}
+                    </Button>
+                  </Inline>
+
+                  {editingNote === a.id ? (
+                    <ObservationNoteInput
+                      value={noteText}
+                      onChange={setNoteText}
+                      onSave={() => void saveNote(a)}
+                      onCancel={() => setEditingNote(null)}
+                      saving={busy === `note-${a.id}`}
+                    />
+                  ) : null}
+                </Stack>
+              </Box>
+            ))}
+          </Stack>
+        )}
+      </Panel>
+    </Stack>
+  );
+}
+
+// Small inline editor for the observation note kept separate so the
+// list row stays readable.
+function ObservationNoteInput({ value, onChange, onSave, onCancel, saving }) {
+  return (
+    <Stack space="space.100">
+      <Field label="Observation notes">
+        <TextArea
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="What did you observe?"
+        />
+      </Field>
+      <Inline space="space.100">
+        <Button appearance="primary" isDisabled={saving} onClick={onSave}>
+          {saving ? "Saving…" : "Save notes"}
+        </Button>
+        <Button appearance="subtle" onClick={onCancel}>
+          Cancel
+        </Button>
+      </Inline>
+    </Stack>
+  );
+}

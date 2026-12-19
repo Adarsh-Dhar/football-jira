@@ -1,16 +1,19 @@
 import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
 import type { SqlClient } from "../../academy-youth-development/database/index.ts";
+import { hasPermission } from "../../../shared/permissions/index.ts";
 import {
   ScoutingReportsRepository,
   toScoutingReports,
 } from "../repositories/scouting-reports.repository.ts";
 import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
 import {
+  accessDenied,
+  invalidInput,
   scoutingReportsNotFound,
   scoutingReportsInvalidTransition,
 } from "../errors/index.ts";
-import { invalidInput } from "../errors/index.ts";
 import { createScoutingReportsEvent, scoutingReportsEventNames } from "../events/index.ts";
+import { Permission } from "../policies/permissions.ts";
 import {
   SCOUTING_REPORTS_STATUSES,
   SCOUTING_REPORTS_STATUS_TRANSITIONS,
@@ -18,33 +21,102 @@ import {
   isValidTransition,
   paginatedResult,
 } from "../utils/index.ts";
+import type { ScoutingCaller } from "./scouting-assignments.service.ts";
+import { ScoutingAssignmentsService } from "./scouting-assignments.service.ts";
 
 export interface ScoutingReportsListQuery {
   status?: string;
+  targetId?: string;
+  assignmentId?: string;
   page?: number;
   pageSize?: number;
   [key: string]: unknown;
 }
 
-export interface CreateScoutingReportsInput {
+export interface ScoutingReportRatingsInput {
+  firstTouch?: number;
+  passing?: number;
+  dribbling?: number;
+  finishing?: number;
+  tacticalUnderstanding?: number;
+  physical?: number;
+  mental?: number;
+  positionalSuitability?: number;
+  potential?: number;
+}
+
+export interface CreateScoutingReportsInput extends ScoutingReportRatingsInput {
   title: string;
   targetId?: string;
-  authorId?: string;
+  assignmentId?: string;
   technical?: string;
   tactical?: string;
   summary?: string;
+  strengths?: string;
+  weaknesses?: string;
+  matchEvidence?: string;
+  recommendation?: string;
+  confidence?: string;
 }
 
-export interface UpdateScoutingReportsInput {
-  title?: string;
-  targetId?: string;
-  authorId?: string;
-  technical?: string;
-  tactical?: string;
-  summary?: string;
-  status?: string;
+export type UpdateScoutingReportsInput = CreateScoutingReportsInput;
+
+const RATING_KEYS = [
+  "firstTouch",
+  "passing",
+  "dribbling",
+  "finishing",
+  "tacticalUnderstanding",
+  "physical",
+  "mental",
+  "positionalSuitability",
+  "potential",
+] as const;
+
+function canManageReports(caller?: ScoutingCaller): boolean {
+  if (!caller) return true;
+  return hasPermission(
+    caller.permissions ?? [],
+    Permission.ScoutingReportsManage,
+  );
 }
 
+/**
+ * Row visibility for one report:
+ * - unrestricted internal callers see everything
+ * - reviewers (manage permission) see submitted reports plus their
+ *   own drafts
+ * - everyone else sees only reports they authored
+ */
+function visibleToCaller(
+  row: { status: string; author_id: string | null },
+  caller?: ScoutingCaller,
+): boolean {
+  if (!caller) return true;
+  if (canManageReports(caller)) {
+    return (
+      row.status === "submitted" ||
+      (caller.userId != null && row.author_id === caller.userId)
+    );
+  }
+  return caller.userId != null && row.author_id === caller.userId;
+}
+
+/** Only the author may edit a draft; a submitted report is locked. */
+function assertEditable(
+  row: { status: string; author_id: string | null },
+  caller?: ScoutingCaller,
+) {
+  if (row.status !== "draft") {
+    throw invalidInput("A submitted scouting report is locked");
+  }
+  if (!caller) return;
+  const isAuthor =
+    caller.userId != null && row.author_id === caller.userId;
+  if (!isAuthor && !canManageReports(caller)) {
+    throw accessDenied("Only the report author can edit this draft");
+  }
+}
 
 export class ScoutingReportsService {
   private readonly repo: ScoutingReportsRepository;
@@ -53,7 +125,11 @@ export class ScoutingReportsService {
     this.repo = new ScoutingReportsRepository(db);
   }
 
-  async list(clubId: string, query: ScoutingReportsListQuery) {
+  async list(
+    clubId: string,
+    query: ScoutingReportsListQuery,
+    caller?: ScoutingCaller,
+  ) {
     const page = query.page ?? 1;
     const limit = query.pageSize ?? 25;
 
@@ -61,8 +137,15 @@ export class ScoutingReportsService {
       throw invalidInput(`Unknown scouting-reports status: ${query.status}`);
     }
 
+    const viewer = caller
+      ? { userId: caller.userId, canManage: canManageReports(caller) }
+      : undefined;
+
     const { rows, total } = await this.repo.list(clubId, {
       status: query.status,
+      targetId: query.targetId,
+      assignmentId: query.assignmentId,
+      viewer,
       page,
       limit,
     });
@@ -70,9 +153,13 @@ export class ScoutingReportsService {
     return paginatedResult(rows.map(toScoutingReports), total, page, limit);
   }
 
-  async get(clubId: string, scouting_reportsId: string) {
+  async get(
+    clubId: string,
+    scouting_reportsId: string,
+    caller?: ScoutingCaller,
+  ) {
     const row = await this.repo.findById(clubId, scouting_reportsId);
-    if (!row) {
+    if (!row || !visibleToCaller(row, caller)) {
       throw scoutingReportsNotFound(scouting_reportsId);
     }
     return toScoutingReports(row);
@@ -91,10 +178,27 @@ export class ScoutingReportsService {
         clubId,
         title: input.title,
         targetId: input.targetId,
-        authorId: input.authorId,
+        // The author is always the verified caller, never a
+        // client-supplied value.
+        authorId: actorId,
+        assignmentId: input.assignmentId,
         technical: input.technical,
         tactical: input.tactical,
         summary: input.summary,
+        firstTouch: input.firstTouch,
+        passing: input.passing,
+        dribbling: input.dribbling,
+        finishing: input.finishing,
+        tacticalUnderstanding: input.tacticalUnderstanding,
+        physical: input.physical,
+        mental: input.mental,
+        positionalSuitability: input.positionalSuitability,
+        potential: input.potential,
+        strengths: input.strengths,
+        weaknesses: input.weaknesses,
+        matchEvidence: input.matchEvidence,
+        recommendation: input.recommendation,
+        confidence: input.confidence,
       });
 
       await outbox.append(
@@ -116,30 +220,24 @@ export class ScoutingReportsService {
     scouting_reportsId: string,
     fields: UpdateScoutingReportsInput,
     correlationId?: string,
+    caller?: ScoutingCaller,
   ) {
     const existing = await this.repo.findById(clubId, scouting_reportsId);
-    if (!existing) {
+    if (!existing || !visibleToCaller(existing, caller)) {
       throw scoutingReportsNotFound(scouting_reportsId);
     }
+    assertEditable(existing, caller);
 
-    if (fields.status !== undefined) {
-      if (!SCOUTING_REPORTS_STATUSES.includes(fields.status as never)) {
-        throw invalidInput(`Unknown scouting-reports status: ${fields.status}`);
-      }
-      if (
-        !isValidTransition(
-          SCOUTING_REPORTS_STATUS_TRANSITIONS,
-          existing.status,
-          fields.status,
-        )
-      ) {
-        throw scoutingReportsInvalidTransition({
-          from: existing.status,
-          to: fields.status,
-        });
+    if (fields.assignmentId) {
+      const check = await this.db.query<{ id: string }>(
+        `SELECT * FROM recruit_scouting_assignments
+         WHERE club_id = $1 AND id = $2`,
+        [clubId, fields.assignmentId],
+      );
+      if (!check.rows[0]) {
+        throw invalidInput("The assignment does not belong to this club");
       }
     }
-
 
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new ScoutingReportsRepository(tx);
@@ -148,11 +246,102 @@ export class ScoutingReportsService {
       const row = await repo.update(clubId, scouting_reportsId, {
         title: fields.title,
         targetId: fields.targetId,
-        authorId: fields.authorId,
+        assignmentId: fields.assignmentId,
         technical: fields.technical,
         tactical: fields.tactical,
         summary: fields.summary,
-        status: fields.status,
+        firstTouch: fields.firstTouch,
+        passing: fields.passing,
+        dribbling: fields.dribbling,
+        finishing: fields.finishing,
+        tacticalUnderstanding: fields.tacticalUnderstanding,
+        physical: fields.physical,
+        mental: fields.mental,
+        positionalSuitability: fields.positionalSuitability,
+        potential: fields.potential,
+        strengths: fields.strengths,
+        weaknesses: fields.weaknesses,
+        matchEvidence: fields.matchEvidence,
+        recommendation: fields.recommendation,
+        confidence: fields.confidence,
+      });
+      if (!row) {
+        throw scoutingReportsNotFound(scouting_reportsId);
+      }
+
+      await outbox.append(
+        createScoutingReportsEvent(
+          "updated",
+          { scouting_reportsId, changes: Object.keys(fields) },
+          domainEventMeta(
+            clubId,
+            actorId,
+            "scouting_reports",
+            scouting_reportsId,
+            correlationId,
+          ),
+        ),
+      );
+
+      return row;
+    });
+
+    return toScoutingReports(updated);
+  }
+
+  /**
+   * Submit a draft for review. Requires a player (target), a
+   * summary, a recommendation, a confidence level and at least one
+   * rating. The report locks on submit, and a linked assignment is
+   * completed inside the same transaction.
+   */
+  async submit(
+    clubId: string,
+    actorId: string | undefined,
+    scouting_reportsId: string,
+    correlationId?: string,
+    caller?: ScoutingCaller,
+  ) {
+    const existing = await this.repo.findById(clubId, scouting_reportsId);
+    if (!existing || !visibleToCaller(existing, caller)) {
+      throw scoutingReportsNotFound(scouting_reportsId);
+    }
+
+    const isAuthor =
+      caller?.userId != null && existing.author_id === caller.userId;
+    if (!isAuthor && caller && !canManageReports(caller)) {
+      throw accessDenied("Only the report author can submit this report");
+    }
+
+    if (existing.status !== "draft") {
+      throw invalidInput("Only a draft scouting report can be submitted");
+    }
+
+    const missing: string[] = [];
+    if (!existing.target_id) missing.push("player");
+    if (!existing.summary?.trim()) missing.push("summary");
+    if (!existing.recommendation?.trim()) missing.push("recommendation");
+    if (!existing.confidence) missing.push("confidence");
+    const hasRating = RATING_KEYS.some(
+      (key) =>
+        (existing as unknown as Record<string, unknown>)[
+          key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
+        ] != null,
+    );
+    if (!hasRating) missing.push("at least one rating");
+    if (missing.length > 0) {
+      throw invalidInput(
+        `Cannot submit the scouting report: missing ${missing.join(", ")}`,
+      );
+    }
+
+    const updated = await withTransaction(this.db, async (tx) => {
+      const repo = new ScoutingReportsRepository(tx);
+      const outbox = new EventOutboxWriter(tx);
+
+      const row = await repo.update(clubId, scouting_reportsId, {
+        status: "submitted",
+        submittedAt: new Date().toISOString(),
       });
       if (!row) {
         throw scoutingReportsNotFound(scouting_reportsId);
@@ -165,96 +354,28 @@ export class ScoutingReportsService {
         scouting_reportsId,
         correlationId,
       );
-      const mapped = toScoutingReports(row);
-
-      if (fields.status && fields.status !== existing.status) {
-        await outbox.append(
-          createScoutingReportsEvent(
-            fields.status as keyof typeof scoutingReportsEventNames,
-            mapped,
-            { ...meta, causationId: meta.correlationId },
-          ),
-        );
-        return row;
-      }
-
 
       await outbox.append(
         createScoutingReportsEvent(
-          "updated",
-          { scouting_reportsId, changes: Object.keys(fields) },
-          meta,
-        ),
-      );
-
-      return row;
-    });
-
-    return toScoutingReports(updated);
-  }
-  /** submit -> submitted */
-  async submit(
-    clubId: string,
-    actorId: string | undefined,
-    scouting_reportsId: string,
-    correlationId?: string,
-  ) {
-    return this.transitionTo(
-      clubId,
-      actorId,
-      scouting_reportsId,
-      "submitted",
-      correlationId,
-    );
-  }
-  private async transitionTo(
-    clubId: string,
-    actorId: string | undefined,
-    scouting_reportsId: string,
-    targetStatus: string,
-    correlationId?: string,
-  ) {
-    const existing = await this.repo.findById(clubId, scouting_reportsId);
-    if (!existing) {
-      throw scoutingReportsNotFound(scouting_reportsId);
-    }
-    if (
-      !isValidTransition(
-        SCOUTING_REPORTS_STATUS_TRANSITIONS,
-        existing.status,
-        targetStatus,
-      )
-    ) {
-      throw scoutingReportsInvalidTransition({
-        from: existing.status,
-        to: targetStatus,
-      });
-    }
-
-    const updated = await withTransaction(this.db, async (tx) => {
-      const repo = new ScoutingReportsRepository(tx);
-      const outbox = new EventOutboxWriter(tx);
-
-      const row = await repo.update(clubId, scouting_reportsId, {
-        status: targetStatus,
-      });
-      if (!row) {
-        throw scoutingReportsNotFound(scouting_reportsId);
-      }
-
-      await outbox.append(
-        createScoutingReportsEvent(
-          targetStatus as keyof typeof scoutingReportsEventNames,
+          "submitted",
           toScoutingReports(row),
-          domainEventMeta(
-            clubId,
-            actorId,
-            "scouting_reports",
-            scouting_reportsId,
-            correlationId,
-          ),
+          { ...meta, causationId: meta.correlationId },
         ),
       );
+
+      // A report filed against an assignment closes that
+      // assignment in the same transaction.
+      if (row.assignment_id) {
+        const assignments = new ScoutingAssignmentsService(tx);
+        await assignments.completeInTransaction(
+          tx,
+          clubId,
+          row.assignment_id,
+          actorId,
+          correlationId,
+        );
+      }
+
       return row;
     });
 

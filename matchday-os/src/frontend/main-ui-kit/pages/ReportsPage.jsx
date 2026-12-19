@@ -1,19 +1,11 @@
 import React from "react";
 
-import DepartmentPage from "../components/domain/DepartmentPage";
+import ReportsWorkspace from "../components/recruitment/ReportsWorkspace";
 
 /**
- * SCOUT DESK Reports destination. Renders the existing recruitment
- * resource section(s) declared for page id "reports" in
- * workflows/workflow-catalog.js; no separate data system.
+ * SCOUT DESK Reports destination: structured scouting evaluations
+ * the caller may see, with draft editing and submission.
  */
-export default function ReportsPage(props) {
-  return (
-    <DepartmentPage
-      pageId="reports"
-      title="Reports"
-      description="Player evaluations and scouting reports."
-      {...props}
-    />
-  );
+export default function ReportsPage() {
+  return <ReportsWorkspace />;
 }

@@ -49,6 +49,16 @@ export type {
 } from "./reports.repository.ts";
 
 export {
+  ScoutAccountsRepository,
+  toScoutAccount,
+} from "./scout-accounts.repository.ts";
+export type {
+  ScoutAccountRow,
+  ScoutAccount,
+  ScoutAccountListOptions,
+} from "./scout-accounts.repository.ts";
+
+export {
   ScoutingAssignmentsRepository,
   toScoutingAssignments,
 } from "./scouting-assignments.repository.ts";

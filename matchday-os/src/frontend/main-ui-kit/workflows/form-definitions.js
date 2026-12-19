@@ -159,6 +159,12 @@ const RECRUITMENT_TARGET = {
   labelKey: "title",
   idKey: "targetId",
 };
+const RECRUITMENT_ASSIGNMENT = {
+  module: "recruitment-scouting-talent-identification",
+  resource: "scouting-assignments",
+  labelKey: "title",
+  idKey: "assignmentId",
+};
 const SEASON = {
   module: "season-planning-long-term-strategy",
   resource: "seasons",
@@ -1587,6 +1593,7 @@ export const FORM_DEFINITIONS = {
       entityField("targetId", "Target", RECRUITMENT_TARGET),
       entityField("fixtureId", "Fixture", FIXTURE),
       day("dueOn", "Due on"),
+      area("observationNote", "Observation notes"),
     ],
     build(values) {
       return {
@@ -1595,6 +1602,70 @@ export const FORM_DEFINITIONS = {
         ...(values.targetId ? { targetId: values.targetId } : {}),
         ...(values.fixtureId ? { fixtureId: values.fixtureId } : {}),
         ...(opt(values, "dueOn") ? { dueOn: values.dueOn } : {}),
+        ...(opt(values, "observationNote") ? { observationNote: values.observationNote.trim() } : {}),
+      };
+    },
+  },
+  // Structured scouting evaluation (recruit_scouting_reports). The
+  // nine 1-10 ratings mirror the backend rating columns; submission
+  // is a separate POST /:id/submit so drafts can stay incomplete.
+  "scouting-report-evaluation": {
+    title: "Scouting report",
+    endpoint: { module: "recruitment-scouting-talent-identification", resource: "scouting-reports" },
+    fields: [
+      text("title", "Report title", { required: true }),
+      entityField("targetId", "Player", RECRUITMENT_TARGET),
+      entityField("assignmentId", "Assignment", RECRUITMENT_ASSIGNMENT),
+      num("firstTouch", "First touch (1-10)"),
+      num("passing", "Passing (1-10)"),
+      num("dribbling", "Dribbling (1-10)"),
+      num("finishing", "Finishing (1-10)"),
+      num("tacticalUnderstanding", "Tactical understanding (1-10)"),
+      num("physical", "Physical (1-10)"),
+      num("mental", "Mental (1-10)"),
+      num("positionalSuitability", "Positional suitability (1-10)"),
+      num("potential", "Potential (1-10)"),
+      area("strengths", "Strengths"),
+      area("weaknesses", "Weaknesses"),
+      area("matchEvidence", "Match evidence"),
+      area("recommendation", "Recommendation"),
+      selectField("confidence", "Confidence", [
+        { label: "Low", value: "low" },
+        { label: "Medium", value: "medium" },
+        { label: "High", value: "high" },
+      ]),
+      area("summary", "Summary"),
+    ],
+    build(values) {
+      const rating = (key) => {
+        const raw = values[key];
+        if (raw === "" || raw === undefined || raw === null) return undefined;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : undefined;
+      };
+      const text = (key) => {
+        const raw = values[key];
+        return raw && String(raw).trim() ? String(raw).trim() : undefined;
+      };
+      return {
+        title: values.title.trim(),
+        ...(values.targetId ? { targetId: values.targetId } : {}),
+        ...(values.assignmentId ? { assignmentId: values.assignmentId } : {}),
+        firstTouch: rating("firstTouch"),
+        passing: rating("passing"),
+        dribbling: rating("dribbling"),
+        finishing: rating("finishing"),
+        tacticalUnderstanding: rating("tacticalUnderstanding"),
+        physical: rating("physical"),
+        mental: rating("mental"),
+        positionalSuitability: rating("positionalSuitability"),
+        potential: rating("potential"),
+        strengths: text("strengths"),
+        weaknesses: text("weaknesses"),
+        matchEvidence: text("matchEvidence"),
+        recommendation: text("recommendation"),
+        confidence: opt(values, "confidence"),
+        summary: text("summary"),
       };
     },
   },

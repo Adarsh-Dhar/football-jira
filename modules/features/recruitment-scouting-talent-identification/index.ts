@@ -34,6 +34,7 @@ export {
   ReportsService,
   ScoutingAssignmentsService,
   ScoutingReportsService,
+  ScoutsService,
   ShortlistsService,
   TargetsService,
   TrialsService,

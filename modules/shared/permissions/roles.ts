@@ -74,6 +74,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "performance.*",
     "ctr.*",
     "recruit.*",
+    // Recruitment confidential classes: staff run scouting, so they
+    // work targets and scouting reports. The restricted.* segment is
+    // never implied by "recruit.*" - each grant must be explicit.
+    // Approvals, due diligence and medical stay admin-only.
+    "recruit.restricted.targets.read",
+    "recruit.restricted.targets.manage",
+    "recruit.restricted.scouting-reports.read",
+    "recruit.restricted.scouting-reports.manage",
     "fin.*",
     // Shared club operations: staff run cross-department tasks,
     // calendar and notifications for the whole club.

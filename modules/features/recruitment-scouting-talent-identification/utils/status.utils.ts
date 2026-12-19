@@ -89,6 +89,7 @@ export const REPORTS_STATUS_TRANSITIONS: Record<
 // ScoutingAssignments
 export const SCOUTING_ASSIGNMENTS_STATUSES = [
   "assigned",
+  "in_progress",
   "completed",
   "cancelled",
 ] as const;
@@ -98,7 +99,8 @@ export const SCOUTING_ASSIGNMENTS_STATUS_TRANSITIONS: Record<
   ScoutingAssignmentsStatus,
   readonly string[]
 > = {
-  "assigned": ["completed", "cancelled"],
+  "assigned": ["in_progress", "completed", "cancelled"],
+  "in_progress": ["completed", "cancelled"],
   "completed": [],
   "cancelled": [],
 };
@@ -115,7 +117,8 @@ export const SCOUTING_REPORTS_STATUS_TRANSITIONS: Record<
   readonly string[]
 > = {
   "draft": ["submitted"],
-  "submitted": ["draft"],
+  // A submitted report is locked: reviewers read it, nobody edits it.
+  "submitted": [],
 };
 
 // Shortlists

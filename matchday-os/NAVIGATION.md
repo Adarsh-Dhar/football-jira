@@ -13,8 +13,8 @@ Dashboard · Players · Assignments · Reports · Shortlists · Configuration
 |---|---|---|---|
 | Dashboard | `scout-dashboard` | `ScoutDashboard` (read-only overview) | targets, scouting-assignments, scouting-reports, shortlists |
 | Players | `recruitment` | `RecruitmentPage` -> pipeline + profile | targets (+ trials, due-diligence, approvals) |
-| Assignments | `assignments` | `DepartmentPage` | scouting-assignments (create form included) |
-| Reports | `reports` | `DepartmentPage` | scouting-reports |
+| Assignments | `assignments` | `AssignmentsWorkspace` | scouting-assignments (My/All tabs, start/complete, notes) |
+| Reports | `reports` | `ReportsWorkspace` | scouting-reports (structured evaluations, draft submit) |
 | Shortlists | `shortlists` | `DepartmentPage` | shortlists (create form included) |
 | Configuration | n/a (`ADMIN_AREA`) | club & Jira setup panel | n/a, admin only |
 
@@ -24,10 +24,49 @@ map temporarily to admin + staff until the Head Scout / Scout roles in
 Phase 11. The backend remains authoritative for every request.
 
 Pages receive `onNavigate` from `AreaShell`, which the Dashboard uses for
-its "Open" links. The dedicated Assignments workspace (My Assignments,
-scout-scoped lists), structured reports and shortlist membership are
-Phases 5-7; these destinations currently expose the existing record
-lists and forms.
+its "Open" links. Shortlist membership is Phase 7; Assignments and
+Reports now render their dedicated workspaces (see Phase 5-6 below).
+
+## Phase 5-6: assignments and structured reports
+
+**Backend** (`modules/features/recruitment-scouting-talent-identification`):
+
+- Migration `016` adds `recruit_scout_accounts` (links an `hr_staff`
+  record to the authenticated user), an `in_progress` assignment status
+  with `observation_note`/`completed_at`, and the structured report
+  fields: nine 1-10 ratings, strengths, weaknesses, match evidence,
+  recommendation, confidence, `assignment_id` and `submitted_at`.
+- `GET /scouting-assignments` accepts `mine=true` and `targetId`;
+  callers without the manage permission only ever see their own
+  assignments, resolved server-side through their scout account.
+  `POST /:id/start` lets the assigned scout (or a manager) move a task
+  to `in_progress`; referenced scout/target/fixture must exist in the
+  club.
+- `GET /scouting-reports` accepts `targetId`/`assignmentId`; scouts see
+  only their own reports, reviewers see all submitted reports plus
+  their own drafts. The author is stamped from the token (clients can
+  no longer send `authorId`), only the author edits a draft, a
+  submitted report is locked, and `POST /:id/submit` requires a player,
+  summary, recommendation, confidence and at least one rating — then
+  completes the linked assignment in the same transaction. Submit now
+  requires the manage permission.
+- `GET/POST /scouts` (+ `/me`, `/me/link`) let a manager link a staff
+  record to a user, or a scout link their own account.
+- The `staff` role bundle gains the `recruit.restricted.targets.*` and
+  `recruit.restricted.scouting-reports.*` grants it needs (the
+  `recruit.*` wildcard never covers `restricted.*`).
+
+**Frontend**:
+
+- `AssignmentsWorkspace`: "My assignments" (`?mine=true`) and "All
+  assignments" tabs, Start/Complete actions, inline observation notes
+  and the existing create form.
+- `ReportsWorkspace` + the `scouting-report-evaluation` form: the nine
+  ratings, strengths/weaknesses, match evidence, recommendation,
+  confidence and assignment link; drafts are editable, submit locks.
+- `ScoutReportDetail` renders the structured fields; the candidate
+  profile loads reports and assignments per player (`?targetId=`)
+  instead of fetching every record in the club.
 
 ## Phase 4: Players
 

@@ -9,6 +9,7 @@ import trialsRoutes from "./trials.routes.ts";
 import dueDiligenceRoutes from "./due-diligence.routes.ts";
 import medicalRequestsRoutes from "./medical-requests.routes.ts";
 import reportsRoutes from "./reports.routes.ts";
+import scoutsRoutes from "./scouts.routes.ts";
 
 const router = Router();
 router.use("/scouting-assignments", scoutingAssignmentsRoutes);
@@ -21,5 +22,6 @@ router.use("/trials", trialsRoutes);
 router.use("/due-diligence", dueDiligenceRoutes);
 router.use("/medical-requests", medicalRequestsRoutes);
 router.use("/reports", reportsRoutes);
+router.use("/scouts", scoutsRoutes);
 
 export default router;

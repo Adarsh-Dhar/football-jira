@@ -15,6 +15,9 @@ type Row = Record<string, unknown>;
 
 interface Tables {
   squad_players: Row[];
+  hr_staff: Row[];
+  fixt_fixtures: Row[];
+  recruit_scout_accounts: Row[];
   recruit_approvals: Row[];
   recruit_due_diligence: Row[];
   recruit_medical_requests: Row[];
@@ -41,6 +44,9 @@ function now(): string {
 
 const TABLE_NAMES = [
   "squad_players",
+  "hr_staff",
+  "fixt_fixtures",
+  "recruit_scout_accounts",
   "recruit_approvals",
   "recruit_due_diligence",
   "recruit_medical_requests",
@@ -60,6 +66,9 @@ type TableName = (typeof TABLE_NAMES)[number];
 /** Column defaults applied on INSERT when the statement omits them. */
 const INSERT_DEFAULTS: Record<TableName, Row> = {
   squad_players: { status: "active" },
+  hr_staff: {},
+  fixt_fixtures: {},
+  recruit_scout_accounts: {},
   recruit_approvals: {
     status: "pending",
   },
@@ -115,6 +124,9 @@ function tableFor(sql: string): TableName | null {
 export class FakeSqlClient implements SqlClient {
   readonly tables: Tables = {
     squad_players: [],
+    hr_staff: [],
+    fixt_fixtures: [],
+    recruit_scout_accounts: [],
     recruit_approvals: [],
     recruit_due_diligence: [],
     recruit_medical_requests: [],
@@ -360,6 +372,15 @@ export class FakeSqlClient implements SqlClient {
     cond: string,
     params: unknown[],
   ): boolean {
+    // Parenthesised OR group, e.g. the report-visibility clause
+    // `(r.status = 'submitted' OR r.author_id = $2)`.
+    const grouped = cond.match(/^\((.+)\)$/);
+    if (grouped) {
+      return grouped[1]!
+        .split(/\s+OR\s+/i)
+        .some((part) => this.evalCondition(row, part.trim(), params));
+    }
+
     // col ILIKE $n
     let m = cond.match(/^(?:\w+\.)?(\w+) ILIKE \$(\d+)$/i);
     if (m) {

@@ -9,14 +9,19 @@ export interface ScoutingAssignmentsRow {
   target_id: string | null;
   fixture_id: string | null;
   due_on: string | null;
+  observation_note: string | null;
   status: string;
+  completed_at: string | Date | null;
   created_at: string | Date;
   updated_at: string | Date;
   scout_name?: string | null;
+  target_name?: string | null;
 }
 
 export interface ScoutingAssignmentsListOptions {
   status?: string;
+  scoutId?: string;
+  targetId?: string;
   page: number;
   limit: number;
 }
@@ -39,14 +44,24 @@ export function toScoutingAssignments(row: ScoutingAssignmentsRow) {
     targetId: row.target_id ?? undefined,
     fixtureId: row.fixture_id ?? undefined,
     dueOn: row.due_on ?? undefined,
+    observationNote: row.observation_note ?? undefined,
     scoutName: row.scout_name ?? undefined,
+    targetName: row.target_name ?? undefined,
     status: row.status,
+    completedAt: iso(row.completed_at),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
 }
 
 export type ScoutingAssignments = ReturnType<typeof toScoutingAssignments>;
+
+const SELECT_JOIN = `SELECT r.*, s.full_name AS scout_name, t.title AS target_name
+       FROM recruit_scouting_assignments r
+       LEFT JOIN hr_staff s
+             ON s.club_id = r.club_id AND s.id = r.scout_id
+       LEFT JOIN recruit_targets t
+             ON t.club_id = r.club_id AND t.id = r.target_id`;
 
 export class ScoutingAssignmentsRepository {
   constructor(private readonly db: SqlClient) {}
@@ -58,11 +73,12 @@ export class ScoutingAssignmentsRepository {
     targetId?: string;
     fixtureId?: string;
     dueOn?: string;
+    observationNote?: string;
   }): Promise<ScoutingAssignmentsRow> {
     const result = await this.db.query<ScoutingAssignmentsRow>(
       `INSERT INTO recruit_scouting_assignments
-         (club_id, title, scout_id, target_id, fixture_id, due_on)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (club_id, title, scout_id, target_id, fixture_id, due_on, observation_note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [
         input.clubId,
@@ -71,6 +87,7 @@ export class ScoutingAssignmentsRepository {
         input.targetId,
         input.fixtureId,
         input.dueOn,
+        input.observationNote,
       ],
     );
 
@@ -86,10 +103,7 @@ export class ScoutingAssignmentsRepository {
     scouting_assignmentsId: string,
   ): Promise<ScoutingAssignmentsRow | null> {
     const result = await this.db.query<ScoutingAssignmentsRow>(
-      `SELECT r.*, s.full_name AS scout_name
-       FROM recruit_scouting_assignments r
-       LEFT JOIN hr_staff s
-             ON s.club_id = r.club_id AND s.id = r.scout_id
+      `${SELECT_JOIN}
        WHERE r.club_id = $1 AND r.id = $2`,
       [clubId, scouting_assignmentsId],
     );
@@ -109,14 +123,19 @@ export class ScoutingAssignmentsRepository {
       conditions.push(`r.status = $${params.length + 1}`);
       params.push(options.status);
     }
+    if (options.scoutId !== undefined) {
+      conditions.push(`r.scout_id = $${params.length + 1}`);
+      params.push(options.scoutId);
+    }
+    if (options.targetId !== undefined) {
+      conditions.push(`r.target_id = $${params.length + 1}`);
+      params.push(options.targetId);
+    }
     const where = conditions.join(" AND ");
 
     const [rowsResult, countResult] = await Promise.all([
       this.db.query<ScoutingAssignmentsRow>(
-        `SELECT r.*, s.full_name AS scout_name
-         FROM recruit_scouting_assignments r
-         LEFT JOIN hr_staff s
-               ON s.club_id = r.club_id AND s.id = r.scout_id
+        `${SELECT_JOIN}
          WHERE ${where}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -144,7 +163,9 @@ export class ScoutingAssignmentsRepository {
       targetId?: string;
       fixtureId?: string;
       dueOn?: string;
+      observationNote?: string;
       status?: string;
+      completedAt?: string | null;
     },
   ): Promise<ScoutingAssignmentsRow | null> {
     const sets: string[] = [];
@@ -170,8 +191,14 @@ export class ScoutingAssignmentsRepository {
     if (fields.dueOn !== undefined) {
       push("due_on", fields.dueOn);
     }
+    if (fields.observationNote !== undefined) {
+      push("observation_note", fields.observationNote);
+    }
     if (fields.status !== undefined) {
       push("status", fields.status);
+    }
+    if (fields.completedAt !== undefined) {
+      push("completed_at", fields.completedAt);
     }
 
     if (sets.length === 0) {

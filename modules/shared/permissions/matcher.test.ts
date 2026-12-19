@@ -297,10 +297,27 @@ describe("role permission bundles", () => {
     );
   });
 
-  it("staff bundle contains no restricted reads at all", () => {
+  it("staff bundle contains no restricted reads beyond recruitment", () => {
+    // Staff run scouting, so the recruitment confidential classes
+    // (targets, scouting reports) are the deliberate exception to the
+    // "no restricted reads" rule. Every other restricted grant must
+    // still stay out of the staff bundle.
+    const RECRUITMENT_EXCEPTION = new Set([
+      "recruit.restricted.targets.read",
+      "recruit.restricted.targets.manage",
+      "recruit.restricted.scouting-reports.read",
+      "recruit.restricted.scouting-reports.manage",
+    ]);
     for (const p of DEFAULT_ROLE_PERMISSIONS.staff) {
+      if (RECRUITMENT_EXCEPTION.has(p)) continue;
       assert.ok(!p.includes("restricted"), p);
     }
+    // And the exception is exactly the recruitment set - nothing
+    // broader slipped in.
+    const restricted = DEFAULT_ROLE_PERMISSIONS.staff.filter((p) =>
+      p.includes("restricted"),
+    );
+    assert.deepEqual([...restricted].sort(), [...RECRUITMENT_EXCEPTION].sort());
   });
 
   it("staff can work the Changes approval flow; coach can only view", () => {

@@ -37,6 +37,7 @@ export const RECRUIT_EVENT_NAMES = {
     created: "recruit.scouting_assignments.created",
     updated: "recruit.scouting_assignments.updated",
     assigned: "recruit.scouting_assignments.assigned",
+    in_progress: "recruit.scouting_assignments.in_progress",
     completed: "recruit.scouting_assignments.completed",
     cancelled: "recruit.scouting_assignments.cancelled",
   },

@@ -1,0 +1,3646 @@
+diff --git a/matchday-os/NAVIGATION.md b/matchday-os/NAVIGATION.md
+index 3717350..458d883 100644
+--- a/matchday-os/NAVIGATION.md
++++ b/matchday-os/NAVIGATION.md
+@@ -13,8 +13,8 @@ Dashboard · Players · Assignments · Reports · Shortlists · Configuration
+ |---|---|---|---|
+ | Dashboard | `scout-dashboard` | `ScoutDashboard` (read-only overview) | targets, scouting-assignments, scouting-reports, shortlists |
+ | Players | `recruitment` | `RecruitmentPage` -> pipeline + profile | targets (+ trials, due-diligence, approvals) |
+-| Assignments | `assignments` | `DepartmentPage` | scouting-assignments (create form included) |
+-| Reports | `reports` | `DepartmentPage` | scouting-reports |
++| Assignments | `assignments` | `AssignmentsWorkspace` | scouting-assignments (My/All tabs, start/complete, notes) |
++| Reports | `reports` | `ReportsWorkspace` | scouting-reports (structured evaluations, draft submit) |
+ | Shortlists | `shortlists` | `DepartmentPage` | shortlists (create form included) |
+ | Configuration | n/a (`ADMIN_AREA`) | club & Jira setup panel | n/a, admin only |
+ 
+@@ -24,10 +24,49 @@ map temporarily to admin + staff until the Head Scout / Scout roles in
+ Phase 11. The backend remains authoritative for every request.
+ 
+ Pages receive `onNavigate` from `AreaShell`, which the Dashboard uses for
+-its "Open" links. The dedicated Assignments workspace (My Assignments,
+-scout-scoped lists), structured reports and shortlist membership are
+-Phases 5-7; these destinations currently expose the existing record
+-lists and forms.
++its "Open" links. Shortlist membership is Phase 7; Assignments and
++Reports now render their dedicated workspaces (see Phase 5-6 below).
++
++## Phase 5-6: assignments and structured reports
++
++**Backend** (`modules/features/recruitment-scouting-talent-identification`):
++
++- Migration `016` adds `recruit_scout_accounts` (links an `hr_staff`
++  record to the authenticated user), an `in_progress` assignment status
++  with `observation_note`/`completed_at`, and the structured report
++  fields: nine 1-10 ratings, strengths, weaknesses, match evidence,
++  recommendation, confidence, `assignment_id` and `submitted_at`.
++- `GET /scouting-assignments` accepts `mine=true` and `targetId`;
++  callers without the manage permission only ever see their own
++  assignments, resolved server-side through their scout account.
++  `POST /:id/start` lets the assigned scout (or a manager) move a task
++  to `in_progress`; referenced scout/target/fixture must exist in the
++  club.
++- `GET /scouting-reports` accepts `targetId`/`assignmentId`; scouts see
++  only their own reports, reviewers see all submitted reports plus
++  their own drafts. The author is stamped from the token (clients can
++  no longer send `authorId`), only the author edits a draft, a
++  submitted report is locked, and `POST /:id/submit` requires a player,
++  summary, recommendation, confidence and at least one rating — then
++  completes the linked assignment in the same transaction. Submit now
++  requires the manage permission.
++- `GET/POST /scouts` (+ `/me`, `/me/link`) let a manager link a staff
++  record to a user, or a scout link their own account.
++- The `staff` role bundle gains the `recruit.restricted.targets.*` and
++  `recruit.restricted.scouting-reports.*` grants it needs (the
++  `recruit.*` wildcard never covers `restricted.*`).
++
++**Frontend**:
++
++- `AssignmentsWorkspace`: "My assignments" (`?mine=true`) and "All
++  assignments" tabs, Start/Complete actions, inline observation notes
++  and the existing create form.
++- `ReportsWorkspace` + the `scouting-report-evaluation` form: the nine
++  ratings, strengths/weaknesses, match evidence, recommendation,
++  confidence and assignment link; drafts are editable, submit locks.
++- `ScoutReportDetail` renders the structured fields; the candidate
++  profile loads reports and assignments per player (`?targetId=`)
++  instead of fetching every record in the club.
+ 
+ ## Phase 4: Players
+ 
+diff --git a/matchday-os/src/frontend/main-ui-kit/components/recruitment/AssignmentsWorkspace.jsx b/matchday-os/src/frontend/main-ui-kit/components/recruitment/AssignmentsWorkspace.jsx
+new file mode 100644
+index 0000000..3dee2fd
+--- /dev/null
++++ b/matchday-os/src/frontend/main-ui-kit/components/recruitment/AssignmentsWorkspace.jsx
+@@ -0,0 +1,218 @@
++import React, { useState } from "react";
++import { Box, Button, Inline, SectionMessage, Stack, Text, TextArea } from "@forge/react";
++
++import { apiRequest } from "../../api";
++import StatusBadge from "../shared/StatusBadge";
++import FormRenderer from "../shared/FormRenderer";
++import { Field, LoadingOrError, Panel, formatDate, normaliseError, safeText, softPanelStyles, useApiList } from "../shared/ui";
++
++const BASE = "/modules/recruitment-scouting-talent-identification";
++const ASSIGNMENTS_PATH = `${BASE}/scouting-assignments`;
++const CREATE_FORM = "scouting-assignment-create";
++
++/**
++ * AssignmentsWorkspace is the SCOUT DESK Assignments screen. The
++ * "My assignments" tab asks the backend for only the records booked
++ * to the caller's linked scout account (?mine=true); "All
++ * assignments" shows whatever the caller's permissions allow (the
++ * server scopes non-managers to their own records regardless).
++ */
++export default function AssignmentsWorkspace() {
++  const [tab, setTab] = useState("mine");
++  const mine = useApiList(`${ASSIGNMENTS_PATH}?mine=true`, { pageSize: 200 });
++  const all = useApiList(ASSIGNMENTS_PATH, {
++    pageSize: 200,
++    enabled: tab === "all",
++  });
++  const current = tab === "mine" ? mine : all;
++
++  const [adding, setAdding] = useState(false);
++  const [editingNote, setEditingNote] = useState(null);
++  const [noteText, setNoteText] = useState("");
++  const [busy, setBusy] = useState("");
++  const [error, setError] = useState("");
++
++  async function run(key, fn) {
++    setBusy(key);
++    setError("");
++    try {
++      await fn();
++      mine.reload();
++      all.reload();
++    } catch (err) {
++      setError(normaliseError(err));
++    } finally {
++      setBusy("");
++    }
++  }
++
++  function act(assignment, action) {
++    return run(`${assignment.id}-${action}`, () =>
++      apiRequest(
++        action === "start"
++          ? `${ASSIGNMENTS_PATH}/${encodeURIComponent(assignment.id)}/start`
++          : `${ASSIGNMENTS_PATH}/${encodeURIComponent(assignment.id)}/complete`,
++        { method: "POST" },
++      ),
++    );
++  }
++
++  function saveNote(assignment) {
++    return run(`note-${assignment.id}`, () =>
++      apiRequest(`${ASSIGNMENTS_PATH}/${encodeURIComponent(assignment.id)}`, {
++        method: "PATCH",
++        body: { observationNote: noteText.trim() },
++      }),
++    ).then(() => setEditingNote(null));
++  }
++
++  return (
++    <Stack space="space.200">
++      <Panel
++        title="Assignments"
++        subtitle="Scouting tasks allocated to staff. Start a task when you begin observing; submitting the linked report completes it."
++        action={
++          <Button appearance="primary" isDisabled={adding} onClick={() => setAdding(true)}>
++            New assignment
++          </Button>
++        }
++      >
++        {adding ? (
++          <FormRenderer
++            formId={CREATE_FORM}
++            onClose={() => setAdding(false)}
++            onCreated={() => {
++              setAdding(false);
++              mine.reload();
++              all.reload();
++            }}
++          />
++        ) : null}
++
++        <Inline space="space.100">
++          <Button
++            appearance={tab === "mine" ? "primary" : "subtle"}
++            onClick={() => setTab("mine")}
++          >
++            My assignments
++          </Button>
++          <Button
++            appearance={tab === "all" ? "primary" : "subtle"}
++            onClick={() => setTab("all")}
++          >
++            All assignments
++          </Button>
++        </Inline>
++
++        {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
++        <LoadingOrError loading={current.loading} error={current.error} />
++
++        {current.items.length === 0 && !current.loading ? (
++          <Text size="small" color="color.text.subtle">
++            {tab === "mine"
++              ? "No assignments booked to you. Ask a manager to assign you a task, or check All assignments."
++              : "No assignments yet."}
++          </Text>
++        ) : (
++          <Stack space="space.100">
++            {current.items.map((a) => (
++              <Box key={a.id} xcss={softPanelStyles}>
++                <Stack space="space.100">
++                  <Inline spread="space-between" alignBlock="center" shouldWrap>
++                    <Stack space="space.025">
++                      <Text size="small" weight="semibold">
++                        {safeText(a.title || a.targetName || "Assignment", 80)}
++                      </Text>
++                      <Text size="small" color="color.text.subtle">
++                        {[
++                          a.targetName ? `Player: ${safeText(a.targetName, 50)}` : "",
++                          a.scoutName ? `Scout: ${safeText(a.scoutName, 50)}` : "",
++                          a.dueOn ? `Due ${formatDate(a.dueOn)}` : "",
++                        ]
++                          .filter(Boolean)
++                          .join(" · ")}
++                      </Text>
++                    </Stack>
++                    <StatusBadge status={a.status} />
++                  </Inline>
++
++                  {a.observationNote ? (
++                    <Text size="small" color="color.text.subtle">
++                      Notes: {safeText(a.observationNote, 200)}
++                    </Text>
++                  ) : null}
++
++                  <Inline shouldWrap space="space.100" alignBlock="center">
++                    {a.status === "assigned" ? (
++                      <Button
++                        appearance="primary"
++                        isDisabled={busy !== ""}
++                        onClick={() => void act(a, "start")}
++                      >
++                        {busy === `${a.id}-start` ? "Starting…" : "Start"}
++                      </Button>
++                    ) : null}
++                    {a.status === "assigned" || a.status === "in_progress" ? (
++                      <Button
++                        key="completed"
++                        appearance="subtle"
++                        isDisabled={busy !== ""}
++                        onClick={() => void act(a, "complete")}
++                      >
++                        {busy === `${a.id}-complete` ? "Completing…" : "Complete"}
++                      </Button>
++                    ) : null}
++                    <Button
++                      appearance="subtle"
++                      isDisabled={busy !== ""}
++                      onClick={() => {
++                        setEditingNote(a.id);
++                        setNoteText(a.observationNote || "");
++                      }}
++                    >
++                      {a.observationNote ? "Edit notes" : "Add notes"}
++                    </Button>
++                  </Inline>
++
++                  {editingNote === a.id ? (
++                    <ObservationNoteInput
++                      value={noteText}
++                      onChange={setNoteText}
++                      onSave={() => void saveNote(a)}
++                      onCancel={() => setEditingNote(null)}
++                      saving={busy === `note-${a.id}`}
++                    />
++                  ) : null}
++                </Stack>
++              </Box>
++            ))}
++          </Stack>
++        )}
++      </Panel>
++    </Stack>
++  );
++}
++
++// Small inline editor for the observation note kept separate so the
++// list row stays readable.
++function ObservationNoteInput({ value, onChange, onSave, onCancel, saving }) {
++  return (
++    <Stack space="space.100">
++      <Field label="Observation notes">
++        <TextArea
++          value={value}
++          onChange={(e) => onChange(e.target.value)}
++          placeholder="What did you observe?"
++        />
++      </Field>
++      <Inline space="space.100">
++        <Button appearance="primary" isDisabled={saving} onClick={onSave}>
++          {saving ? "Saving…" : "Save notes"}
++        </Button>
++        <Button appearance="subtle" onClick={onCancel}>
++          Cancel
++        </Button>
++      </Inline>
++    </Stack>
++  );
++}
+diff --git a/matchday-os/src/frontend/main-ui-kit/components/recruitment/CandidateProfile.jsx b/matchday-os/src/frontend/main-ui-kit/components/recruitment/CandidateProfile.jsx
+index 1018919..2e84c95 100644
+--- a/matchday-os/src/frontend/main-ui-kit/components/recruitment/CandidateProfile.jsx
++++ b/matchday-os/src/frontend/main-ui-kit/components/recruitment/CandidateProfile.jsx
+@@ -58,12 +58,15 @@ export default function CandidateProfile({
+   onChanged,
+   onTargetChange,
+ }) {
+-  const reports = useResource(REPORTS_PATH);
++  // Reports and assignments are fetched per player (?targetId=) so the
++  // profile never pulls the whole club's scouting workload; the other
++  // resources stay club-wide because they are already small.
++  const reports = useApiList(`${REPORTS_PATH}?targetId=${encodeURIComponent(target.id)}`, { pageSize: 300 });
+   const trials = useResource(TRIALS_PATH);
+   const dueDiligence = useResource(DUE_DILIGENCE_PATH);
+   const medical = useResource(MEDICAL_PATH);
+   const players = useResource(PLAYERS_PATH);
+-  const assignments = useResource(ASSIGNMENTS_PATH);
++  const assignments = useApiList(`${ASSIGNMENTS_PATH}?targetId=${encodeURIComponent(target.id)}`, { pageSize: 300 });
+   const approvals = useResource(APPROVALS_PATH);
+   const [editing, setEditing] = useState(false);
+ 
+@@ -72,8 +75,10 @@ export default function CandidateProfile({
+   const [error, setError] = useState("");
+   const [notice, setNotice] = useState("");
+ 
+-  // Small create forms kept local to each resource block.
+-  const [reportForm, setReportForm] = useState({ title: "", summary: "" });
++  // Report form state: "new" opens a blank evaluation, a report
++  // object opens it in edit mode (drafts only - submitted reports
++  // are locked server-side).
++  const [reportForm, setReportForm] = useState(null);
+   const [trialForm, setTrialForm] = useState({ title: "", startsOn: "" });
+   const [ddForm, setDdForm] = useState({ title: "", findings: "" });
+   const [medForm, setMedForm] = useState({ title: "", scheduledAt: "" });
+@@ -319,8 +324,30 @@ export default function CandidateProfile({
+ 
+       <Panel
+         title="Scouting reports"
+-        subtitle="Technical, tactical and summary reports for this target."
++        subtitle="Structured evaluations for this player. Drafts can be edited until submitted."
++        action={
++          reportForm ? null : (
++            <Button appearance="primary" onClick={() => setReportForm("new")}>
++              New evaluation
++            </Button>
++          )
++        }
+       >
++        {reportForm ? (
++          <FormRenderer
++            formId="scouting-report-evaluation"
++            record={reportForm === "new" ? undefined : reportForm}
++            onClose={() => setReportForm(null)}
++            onCreated={() => {
++              setReportForm(null);
++              reports.reload();
++            }}
++            onUpdated={() => {
++              setReportForm(null);
++              reports.reload();
++            }}
++          />
++        ) : null}
+         <LoadingOrError loading={reports.loading} error={reports.error} />
+         {targetReports.length === 0 && !reports.loading ? (
+           <Text size="small" color="color.text.subtle">
+@@ -332,74 +359,34 @@ export default function CandidateProfile({
+               <Box key={r.id} xcss={softPanelStyles}>
+                 <ScoutReportDetail report={r} />
+                 {r.status === "draft" ? (
+-                  <Button
+-                    appearance="subtle"
+-                    isDisabled={busy !== ""}
+-                    onClick={() =>
+-                      void run(`report-${r.id}`, () =>
+-                        apiRequest(
+-                          `${REPORTS_PATH}/${encodeURIComponent(r.id)}/submit`,
+-                          { method: "POST" },
+-                        ),
+-                      )
+-                    }
+-                  >
+-                    Submit report
+-                  </Button>
++                  <Inline space="space.100">
++                    <Button
++                      appearance="subtle"
++                      isDisabled={busy !== ""}
++                      onClick={() => setReportForm(r)}
++                    >
++                      Edit draft
++                    </Button>
++                    <Button
++                      appearance="primary"
++                      isDisabled={busy !== ""}
++                      onClick={() =>
++                        void run(`report-${r.id}`, () =>
++                          apiRequest(
++                            `${REPORTS_PATH}/${encodeURIComponent(r.id)}/submit`,
++                            { method: "POST" },
++                          ),
++                        )
++                      }
++                    >
++                      Submit report
++                    </Button>
++                  </Inline>
+                 ) : null}
+               </Box>
+             ))}
+           </Stack>
+         )}
+-        <Box xcss={softPanelStyles}>
+-          <Stack space="space.100">
+-            <Inline shouldWrap space="space.200" alignBlock="end">
+-              <Box xcss={{ minWidth: "200px" }}>
+-                <Field label="Report title">
+-                  <Textfield
+-                    value={reportForm.title}
+-                    onChange={(e) =>
+-                      setReportForm((f) => ({ ...f, title: e.target.value }))
+-                    }
+-                  />
+-                </Field>
+-              </Box>
+-              <Box xcss={{ minWidth: "260px" }}>
+-                <Field label="Summary">
+-                  <Textfield
+-                    value={reportForm.summary}
+-                    onChange={(e) =>
+-                      setReportForm((f) => ({ ...f, summary: e.target.value }))
+-                    }
+-                  />
+-                </Field>
+-              </Box>
+-              <Button
+-                appearance="primary"
+-                isDisabled={busy !== "" || !reportForm.title.trim()}
+-                onClick={() =>
+-                  void run(
+-                    "report-create",
+-                    () =>
+-                      apiRequest(REPORTS_PATH, {
+-                        method: "POST",
+-                        body: {
+-                          title: reportForm.title.trim(),
+-                          targetId: target.id,
+-                          ...(reportForm.summary.trim()
+-                            ? { summary: reportForm.summary.trim() }
+-                            : {}),
+-                        },
+-                      }),
+-                    () => setReportForm({ title: "", summary: "" }),
+-                  )
+-                }
+-              >
+-                Add report
+-              </Button>
+-            </Inline>
+-          </Stack>
+-        </Box>
+       </Panel>
+ 
+       <Panel title="Trials" subtitle="Trial scheduling and outcomes.">
+diff --git a/matchday-os/src/frontend/main-ui-kit/components/recruitment/ReportsWorkspace.jsx b/matchday-os/src/frontend/main-ui-kit/components/recruitment/ReportsWorkspace.jsx
+new file mode 100644
+index 0000000..1943212
+--- /dev/null
++++ b/matchday-os/src/frontend/main-ui-kit/components/recruitment/ReportsWorkspace.jsx
+@@ -0,0 +1,109 @@
++import React, { useState } from "react";
++import { Box, Button, Inline, SectionMessage, Stack, Text } from "@forge/react";
++
++import { apiRequest } from "../../api";
++import StatusBadge from "../shared/StatusBadge";
++import FormRenderer from "../shared/FormRenderer";
++import ScoutReportDetail from "./ScoutReportDetail";
++import { LoadingOrError, Panel, normaliseError, softPanelStyles, useApiList } from "../shared/ui";
++
++const BASE = "/modules/recruitment-scouting-talent-identification";
++const REPORTS_PATH = `${BASE}/scouting-reports`;
++const EVALUATION_FORM = "scouting-report-evaluation";
++
++/**
++ * ReportsWorkspace is the SCOUT DESK Reports screen: every scouting
++ * report the caller may see (the backend scopes scouts to their own
++ * reports and reviewers to all submitted reports plus their own
++ * drafts). Drafts can be edited and submitted; submitted reports
++ * are locked.
++ */
++export default function ReportsWorkspace() {
++  const reports = useApiList(REPORTS_PATH, { pageSize: 200 });
++  const [editing, setEditing] = useState(null); // null | "new" | report
++  const [busy, setBusy] = useState("");
++  const [error, setError] = useState("");
++
++  async function submit(report) {
++    setBusy(report.id);
++    setError("");
++    try {
++      await apiRequest(
++        `${REPORTS_PATH}/${encodeURIComponent(report.id)}/submit`,
++        { method: "POST" },
++      );
++      reports.reload();
++    } catch (err) {
++      setError(normaliseError(err));
++    } finally {
++      setBusy("");
++    }
++  }
++
++  return (
++    <Panel
++      title="Reports"
++      subtitle="Player evaluations and scouting reports. Drafts can be edited until submitted; submitted reports are locked for reviewers."
++      action={
++        editing ? null : (
++          <Button appearance="primary" onClick={() => setEditing("new")}>
++            New report
++          </Button>
++        )
++      }
++    >
++      {editing ? (
++        <FormRenderer
++          formId={EVALUATION_FORM}
++          record={editing === "new" ? undefined : editing}
++          onClose={() => setEditing(null)}
++          onCreated={() => {
++            setEditing(null);
++            reports.reload();
++          }}
++          onUpdated={() => {
++            setEditing(null);
++            reports.reload();
++          }}
++        />
++      ) : null}
++
++      {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
++      <LoadingOrError loading={reports.loading} error={reports.error} />
++
++      {reports.items.length === 0 && !reports.loading ? (
++        <Text size="small" color="color.text.subtle">
++          No scouting reports yet. Create one to record an evaluation.
++        </Text>
++      ) : (
++        <Stack space="space.150">
++          {reports.items.map((r) => (
++            <Box key={r.id} xcss={softPanelStyles}>
++              <Stack space="space.100">
++                <ScoutReportDetail report={r} />
++                {r.status === "draft" ? (
++                  <Inline space="space.100">
++                    <Button
++                      appearance="subtle"
++                      isDisabled={busy !== ""}
++                      onClick={() => setEditing(r)}
++                    >
++                      Edit draft
++                    </Button>
++                    <Button
++                      appearance="primary"
++                      isDisabled={busy !== ""}
++                      onClick={() => void submit(r)}
++                    >
++                      {busy === r.id ? "Submitting…" : "Submit report"}
++                    </Button>
++                  </Inline>
++                ) : null}
++              </Stack>
++            </Box>
++          ))}
++        </Stack>
++      )}
++    </Panel>
++  );
++}
+diff --git a/matchday-os/src/frontend/main-ui-kit/components/recruitment/ScoutReportDetail.jsx b/matchday-os/src/frontend/main-ui-kit/components/recruitment/ScoutReportDetail.jsx
+index ac89dd6..384460d 100644
+--- a/matchday-os/src/frontend/main-ui-kit/components/recruitment/ScoutReportDetail.jsx
++++ b/matchday-os/src/frontend/main-ui-kit/components/recruitment/ScoutReportDetail.jsx
+@@ -4,12 +4,32 @@ import { Box, Inline, Stack, Text } from "@forge/react";
+ import StatusBadge from "../shared/StatusBadge";
+ import { formatDate, safeText } from "../shared/text";
+ 
++const RATING_LABELS = [
++  ["firstTouch", "First touch"],
++  ["passing", "Passing"],
++  ["dribbling", "Dribbling"],
++  ["finishing", "Finishing"],
++  ["tacticalUnderstanding", "Tactical"],
++  ["physical", "Physical"],
++  ["mental", "Mental"],
++  ["positionalSuitability", "Positional fit"],
++  ["potential", "Potential"],
++];
++
++const CONFIDENCE_LABEL = { low: "Low", medium: "Medium", high: "High" };
++
++function ratingEntries(report) {
++  return RATING_LABELS.filter(([key]) => report[key] !== undefined && report[key] !== null);
++}
++
+ /**
+- * ScoutReportDetail renders one scouting report: the technical,
+- * tactical and summary write-ups captured by the scout, plus its
+- * lifecycle status. Used inside the candidate profile.
++ * ScoutReportDetail renders one scouting report: the structured
++ * 1-10 ratings, strengths/weaknesses, match evidence, recommendation
++ * and confidence, plus the legacy technical/tactical/summary
++ * write-ups and lifecycle status.
+  */
+ export default function ScoutReportDetail({ report }) {
++  const ratings = ratingEntries(report);
+   return (
+     <Box>
+       <Stack space="space.100">
+@@ -19,6 +39,35 @@ export default function ScoutReportDetail({ report }) {
+           </Text>
+           <StatusBadge status={report.status} />
+         </Inline>
++
++        {ratings.length ? (
++          <Inline shouldWrap space="space.200">
++            {ratings.map(([key, label]) => (
++              <Text key={key} size="small">
++                {label} {report[key]}/10
++              </Text>
++            ))}
++          </Inline>
++        ) : null}
++
++        {report.strengths ? (
++          <Text size="small">Strengths: {safeText(report.strengths, 300)}</Text>
++        ) : null}
++        {report.weaknesses ? (
++          <Text size="small">Weaknesses: {safeText(report.weaknesses, 300)}</Text>
++        ) : null}
++        {report.matchEvidence ? (
++          <Text size="small">Match evidence: {safeText(report.matchEvidence, 300)}</Text>
++        ) : null}
++        {report.recommendation ? (
++          <Text size="small">Recommendation: {safeText(report.recommendation, 300)}</Text>
++        ) : null}
++        {report.confidence ? (
++          <Text size="small" color="color.text.subtle">
++            Confidence: {CONFIDENCE_LABEL[report.confidence] || safeText(report.confidence, 20)}
++          </Text>
++        ) : null}
++
+         {report.technical ? (
+           <Text size="small">Technical: {safeText(report.technical, 300)}</Text>
+         ) : null}
+@@ -30,6 +79,7 @@ export default function ScoutReportDetail({ report }) {
+         ) : null}
+         <Text size="small" color="color.text.subtle">
+           Created {formatDate(report.createdAt)}
++          {report.submittedAt ? ` · Submitted ${formatDate(report.submittedAt)}` : ""}
+         </Text>
+       </Stack>
+     </Box>
+diff --git a/matchday-os/src/frontend/main-ui-kit/pages/AssignmentsPage.jsx b/matchday-os/src/frontend/main-ui-kit/pages/AssignmentsPage.jsx
+index f9968ef..6339644 100644
+--- a/matchday-os/src/frontend/main-ui-kit/pages/AssignmentsPage.jsx
++++ b/matchday-os/src/frontend/main-ui-kit/pages/AssignmentsPage.jsx
+@@ -1,19 +1,12 @@
+ import React from "react";
+ 
+-import DepartmentPage from "../components/domain/DepartmentPage";
++import AssignmentsWorkspace from "../components/recruitment/AssignmentsWorkspace";
+ 
+ /**
+- * SCOUT DESK Assignments destination. Renders the existing recruitment
+- * resource section(s) declared for page id "assignments" in
+- * workflows/workflow-catalog.js; no separate data system.
++ * SCOUT DESK Assignments destination: the scout task workspace with
++ * "My assignments" (records booked to the caller's linked staff
++ * account) and "All assignments" views.
+  */
+-export default function AssignmentsPage(props) {
+-  return (
+-    <DepartmentPage
+-      pageId="assignments"
+-      title="Assignments"
+-      description="Scout allocation and observation tasks."
+-      {...props}
+-    />
+-  );
++export default function AssignmentsPage() {
++  return <AssignmentsWorkspace />;
+ }
+diff --git a/matchday-os/src/frontend/main-ui-kit/pages/ReportsPage.jsx b/matchday-os/src/frontend/main-ui-kit/pages/ReportsPage.jsx
+index f944f08..0c84a69 100644
+--- a/matchday-os/src/frontend/main-ui-kit/pages/ReportsPage.jsx
++++ b/matchday-os/src/frontend/main-ui-kit/pages/ReportsPage.jsx
+@@ -1,19 +1,11 @@
+ import React from "react";
+ 
+-import DepartmentPage from "../components/domain/DepartmentPage";
++import ReportsWorkspace from "../components/recruitment/ReportsWorkspace";
+ 
+ /**
+- * SCOUT DESK Reports destination. Renders the existing recruitment
+- * resource section(s) declared for page id "reports" in
+- * workflows/workflow-catalog.js; no separate data system.
++ * SCOUT DESK Reports destination: structured scouting evaluations
++ * the caller may see, with draft editing and submission.
+  */
+-export default function ReportsPage(props) {
+-  return (
+-    <DepartmentPage
+-      pageId="reports"
+-      title="Reports"
+-      description="Player evaluations and scouting reports."
+-      {...props}
+-    />
+-  );
++export default function ReportsPage() {
++  return <ReportsWorkspace />;
+ }
+diff --git a/matchday-os/src/frontend/main-ui-kit/workflows/form-definitions.js b/matchday-os/src/frontend/main-ui-kit/workflows/form-definitions.js
+index a537250..b9f4ea7 100644
+--- a/matchday-os/src/frontend/main-ui-kit/workflows/form-definitions.js
++++ b/matchday-os/src/frontend/main-ui-kit/workflows/form-definitions.js
+@@ -159,6 +159,12 @@ const RECRUITMENT_TARGET = {
+   labelKey: "title",
+   idKey: "targetId",
+ };
++const RECRUITMENT_ASSIGNMENT = {
++  module: "recruitment-scouting-talent-identification",
++  resource: "scouting-assignments",
++  labelKey: "title",
++  idKey: "assignmentId",
++};
+ const SEASON = {
+   module: "season-planning-long-term-strategy",
+   resource: "seasons",
+@@ -1587,6 +1593,7 @@ export const FORM_DEFINITIONS = {
+       entityField("targetId", "Target", RECRUITMENT_TARGET),
+       entityField("fixtureId", "Fixture", FIXTURE),
+       day("dueOn", "Due on"),
++      area("observationNote", "Observation notes"),
+     ],
+     build(values) {
+       return {
+@@ -1595,6 +1602,70 @@ export const FORM_DEFINITIONS = {
+         ...(values.targetId ? { targetId: values.targetId } : {}),
+         ...(values.fixtureId ? { fixtureId: values.fixtureId } : {}),
+         ...(opt(values, "dueOn") ? { dueOn: values.dueOn } : {}),
++        ...(opt(values, "observationNote") ? { observationNote: values.observationNote.trim() } : {}),
++      };
++    },
++  },
++  // Structured scouting evaluation (recruit_scouting_reports). The
++  // nine 1-10 ratings mirror the backend rating columns; submission
++  // is a separate POST /:id/submit so drafts can stay incomplete.
++  "scouting-report-evaluation": {
++    title: "Scouting report",
++    endpoint: { module: "recruitment-scouting-talent-identification", resource: "scouting-reports" },
++    fields: [
++      text("title", "Report title", { required: true }),
++      entityField("targetId", "Player", RECRUITMENT_TARGET),
++      entityField("assignmentId", "Assignment", RECRUITMENT_ASSIGNMENT),
++      num("firstTouch", "First touch (1-10)"),
++      num("passing", "Passing (1-10)"),
++      num("dribbling", "Dribbling (1-10)"),
++      num("finishing", "Finishing (1-10)"),
++      num("tacticalUnderstanding", "Tactical understanding (1-10)"),
++      num("physical", "Physical (1-10)"),
++      num("mental", "Mental (1-10)"),
++      num("positionalSuitability", "Positional suitability (1-10)"),
++      num("potential", "Potential (1-10)"),
++      area("strengths", "Strengths"),
++      area("weaknesses", "Weaknesses"),
++      area("matchEvidence", "Match evidence"),
++      area("recommendation", "Recommendation"),
++      selectField("confidence", "Confidence", [
++        { label: "Low", value: "low" },
++        { label: "Medium", value: "medium" },
++        { label: "High", value: "high" },
++      ]),
++      area("summary", "Summary"),
++    ],
++    build(values) {
++      const rating = (key) => {
++        const raw = values[key];
++        if (raw === "" || raw === undefined || raw === null) return undefined;
++        const n = Number(raw);
++        return Number.isFinite(n) ? n : undefined;
++      };
++      const text = (key) => {
++        const raw = values[key];
++        return raw && String(raw).trim() ? String(raw).trim() : undefined;
++      };
++      return {
++        title: values.title.trim(),
++        ...(values.targetId ? { targetId: values.targetId } : {}),
++        ...(values.assignmentId ? { assignmentId: values.assignmentId } : {}),
++        firstTouch: rating("firstTouch"),
++        passing: rating("passing"),
++        dribbling: rating("dribbling"),
++        finishing: rating("finishing"),
++        tacticalUnderstanding: rating("tacticalUnderstanding"),
++        physical: rating("physical"),
++        mental: rating("mental"),
++        positionalSuitability: rating("positionalSuitability"),
++        potential: rating("potential"),
++        strengths: text("strengths"),
++        weaknesses: text("weaknesses"),
++        matchEvidence: text("matchEvidence"),
++        recommendation: text("recommendation"),
++        confidence: opt(values, "confidence"),
++        summary: text("summary"),
+       };
+     },
+   },
+diff --git a/modules/features/recruitment-scouting-talent-identification/controllers/scouting-assignments.controller.ts b/modules/features/recruitment-scouting-talent-identification/controllers/scouting-assignments.controller.ts
+index 2a52cd6..57c64ce 100644
+--- a/modules/features/recruitment-scouting-talent-identification/controllers/scouting-assignments.controller.ts
++++ b/modules/features/recruitment-scouting-talent-identification/controllers/scouting-assignments.controller.ts
+@@ -5,27 +5,37 @@ import { getScoutingAssignmentsService } from "../services/index.ts";
+ import type {
+   CreateScoutingAssignmentsInput,
+   ScoutingAssignmentsListQuery,
++  ScoutingCaller,
+   UpdateScoutingAssignmentsInput,
+ } from "../services/index.ts";
+ 
+ function context(req: Request): {
+   clubId: string;
+   actorId?: string;
++  caller: ScoutingCaller;
+ } {
+   if (!req.clubId) {
+     throw new HttpError(500, "Club context missing");
+   }
+-  return { clubId: req.clubId, actorId: req.auth?.userId };
++  return {
++    clubId: req.clubId,
++    actorId: req.auth?.userId,
++    caller: {
++      userId: req.auth?.userId,
++      permissions: req.auth?.permissions,
++    },
++  };
+ }
+ 
+ export const controller = {
+ 
+   async list(req: Request, res: Response) {
+-    const { clubId } = context(req);
++    const { clubId, caller } = context(req);
+         const service = await getScoutingAssignmentsService();
+         const result = await service.list(
+           clubId,
+           req.query as unknown as ScoutingAssignmentsListQuery,
++          caller,
+         );
+         res.json(result);
+   },
+@@ -43,17 +53,18 @@ export const controller = {
+   },
+ 
+   async get(req: Request, res: Response) {
+-    const { clubId } = context(req);
++    const { clubId, caller } = context(req);
+         const service = await getScoutingAssignmentsService();
+         const record = await service.get(
+           clubId,
+           req.params.id as string,
++          caller,
+         );
+         res.json({ data: record });
+   },
+ 
+   async update(req: Request, res: Response) {
+-    const { clubId, actorId } = context(req);
++    const { clubId, actorId, caller } = context(req);
+         const service = await getScoutingAssignmentsService();
+         const record = await service.update(
+           clubId,
+@@ -61,6 +72,20 @@ export const controller = {
+           req.params.id as string,
+           req.body as UpdateScoutingAssignmentsInput,
+           req.requestId,
++          caller,
++        );
++        res.json({ data: record });
++  },
++
++  async start(req: Request, res: Response) {
++    const { clubId, actorId, caller } = context(req);
++        const service = await getScoutingAssignmentsService();
++        const record = await service.start(
++          clubId,
++          actorId,
++          req.params.id as string,
++          req.requestId,
++          caller,
+         );
+         res.json({ data: record });
+   },
+diff --git a/modules/features/recruitment-scouting-talent-identification/controllers/scouting-reports.controller.ts b/modules/features/recruitment-scouting-talent-identification/controllers/scouting-reports.controller.ts
+index 8d87892..ad9a7f8 100644
+--- a/modules/features/recruitment-scouting-talent-identification/controllers/scouting-reports.controller.ts
++++ b/modules/features/recruitment-scouting-talent-identification/controllers/scouting-reports.controller.ts
+@@ -4,6 +4,7 @@ import { HttpError } from "../errors/app-error.ts";
+ import { getScoutingReportsService } from "../services/index.ts";
+ import type {
+   CreateScoutingReportsInput,
++  ScoutingCaller,
+   ScoutingReportsListQuery,
+   UpdateScoutingReportsInput,
+ } from "../services/index.ts";
+@@ -11,21 +12,30 @@ import type {
+ function context(req: Request): {
+   clubId: string;
+   actorId?: string;
++  caller: ScoutingCaller;
+ } {
+   if (!req.clubId) {
+     throw new HttpError(500, "Club context missing");
+   }
+-  return { clubId: req.clubId, actorId: req.auth?.userId };
++  return {
++    clubId: req.clubId,
++    actorId: req.auth?.userId,
++    caller: {
++      userId: req.auth?.userId,
++      permissions: req.auth?.permissions,
++    },
++  };
+ }
+ 
+ export const controller = {
+ 
+   async list(req: Request, res: Response) {
+-    const { clubId } = context(req);
++    const { clubId, caller } = context(req);
+         const service = await getScoutingReportsService();
+         const result = await service.list(
+           clubId,
+           req.query as unknown as ScoutingReportsListQuery,
++          caller,
+         );
+         res.json(result);
+   },
+@@ -43,17 +53,18 @@ export const controller = {
+   },
+ 
+   async get(req: Request, res: Response) {
+-    const { clubId } = context(req);
++    const { clubId, caller } = context(req);
+         const service = await getScoutingReportsService();
+         const record = await service.get(
+           clubId,
+           req.params.id as string,
++          caller,
+         );
+         res.json({ data: record });
+   },
+ 
+   async update(req: Request, res: Response) {
+-    const { clubId, actorId } = context(req);
++    const { clubId, actorId, caller } = context(req);
+         const service = await getScoutingReportsService();
+         const record = await service.update(
+           clubId,
+@@ -61,18 +72,20 @@ export const controller = {
+           req.params.id as string,
+           req.body as UpdateScoutingReportsInput,
+           req.requestId,
++          caller,
+         );
+         res.json({ data: record });
+   },
+ 
+   async submit(req: Request, res: Response) {
+-    const { clubId, actorId } = context(req);
++    const { clubId, actorId, caller } = context(req);
+         const service = await getScoutingReportsService();
+         const record = await service.submit(
+           clubId,
+           actorId,
+           req.params.id as string,
+           req.requestId,
++          caller,
+         );
+         res.json({ data: record });
+   },
+diff --git a/modules/features/recruitment-scouting-talent-identification/controllers/scouts.controller.ts b/modules/features/recruitment-scouting-talent-identification/controllers/scouts.controller.ts
+new file mode 100644
+index 0000000..29dc427
+--- /dev/null
++++ b/modules/features/recruitment-scouting-talent-identification/controllers/scouts.controller.ts
+@@ -0,0 +1,54 @@
++import type { Request, Response } from "express";
++
++import { HttpError } from "../errors/app-error.ts";
++import { getScoutsService } from "../services/index.ts";
++import type { ScoutsListQuery } from "../services/index.ts";
++
++function context(req: Request): {
++  clubId: string;
++  actorId?: string;
++} {
++  if (!req.clubId) {
++    throw new HttpError(500, "Club context missing");
++  }
++  return { clubId: req.clubId, actorId: req.auth?.userId };
++}
++
++export const controller = {
++
++  async list(req: Request, res: Response) {
++    const { clubId } = context(req);
++    const service = await getScoutsService();
++    const result = await service.list(
++      clubId,
++      req.query as unknown as ScoutsListQuery,
++    );
++    res.json(result);
++  },
++
++  async me(req: Request, res: Response) {
++    const { clubId, actorId } = context(req);
++    const service = await getScoutsService();
++    const record = await service.me(clubId, actorId);
++    res.json({ data: record });
++  },
++
++  async link(req: Request, res: Response) {
++    const { clubId } = context(req);
++    const { staffId, userId } = req.body as {
++      staffId: string;
++      userId: string;
++    };
++    const service = await getScoutsService();
++    const record = await service.link(clubId, staffId, userId);
++    res.status(201).json({ data: record });
++  },
++
++  async linkSelf(req: Request, res: Response) {
++    const { clubId, actorId } = context(req);
++    const { staffId } = req.body as { staffId: string };
++    const service = await getScoutsService();
++    const record = await service.linkSelf(clubId, actorId, staffId);
++    res.status(201).json({ data: record });
++  },
++};
+diff --git a/modules/features/recruitment-scouting-talent-identification/database/migrations/016_scout_accounts_and_evaluations.ts b/modules/features/recruitment-scouting-talent-identification/database/migrations/016_scout_accounts_and_evaluations.ts
+new file mode 100644
+index 0000000..39f9000
+--- /dev/null
++++ b/modules/features/recruitment-scouting-talent-identification/database/migrations/016_scout_accounts_and_evaluations.ts
+@@ -0,0 +1,109 @@
++export const migration = {
++  id: "016_scout_accounts_and_evaluations",
++  name: "Scout accounts, assignment progress and structured report evaluations",
++  up: [
++    // Links a staff record (hr_staff) to the authenticated user
++    // (platform_forge_user_access.internal_user_id) so the server can
++    // resolve which scouting assignments and reports belong to the
++    // caller without trusting client-supplied ids.
++    `CREATE TABLE recruit_scout_accounts (
++      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
++      club_id uuid NOT NULL,
++      staff_id uuid NOT NULL,
++      user_id uuid NOT NULL,
++      created_at timestamptz NOT NULL DEFAULT now(),
++      updated_at timestamptz NOT NULL DEFAULT now(),
++      CONSTRAINT recruit_scout_accounts_staff_key UNIQUE (club_id, staff_id),
++      CONSTRAINT recruit_scout_accounts_user_key UNIQUE (club_id, user_id)
++    )`,
++    `CREATE INDEX recruit_scout_accounts_user_idx
++      ON recruit_scout_accounts (club_id, user_id)`,
++
++    // Assignments gain an in-progress state plus the scout's
++    // observation note and the completion timestamp.
++    `ALTER TABLE recruit_scouting_assignments
++       DROP CONSTRAINT recruit_scouting_assignments_status_check`,
++    `ALTER TABLE recruit_scouting_assignments
++       ADD CONSTRAINT recruit_scouting_assignments_status_check
++       CHECK (status IN ('assigned', 'in_progress', 'completed', 'cancelled'))`,
++    `ALTER TABLE recruit_scouting_assignments
++       ADD COLUMN IF NOT EXISTS observation_note text,
++       ADD COLUMN IF NOT EXISTS completed_at timestamptz`,
++
++    // Structured evaluation: nine 1-10 ratings, free-text strengths /
++    // weaknesses / match evidence, recommendation and confidence.
++    // The legacy technical / tactical / summary columns stay so old
++    // reports keep rendering.
++    `ALTER TABLE recruit_scouting_reports
++       ADD COLUMN IF NOT EXISTS assignment_id uuid,
++       ADD COLUMN IF NOT EXISTS first_touch smallint,
++       ADD COLUMN IF NOT EXISTS passing smallint,
++       ADD COLUMN IF NOT EXISTS dribbling smallint,
++       ADD COLUMN IF NOT EXISTS finishing smallint,
++       ADD COLUMN IF NOT EXISTS tactical_understanding smallint,
++       ADD COLUMN IF NOT EXISTS physical smallint,
++       ADD COLUMN IF NOT EXISTS mental smallint,
++       ADD COLUMN IF NOT EXISTS positional_suitability smallint,
++       ADD COLUMN IF NOT EXISTS potential smallint,
++       ADD COLUMN IF NOT EXISTS strengths text,
++       ADD COLUMN IF NOT EXISTS weaknesses text,
++       ADD COLUMN IF NOT EXISTS match_evidence text,
++       ADD COLUMN IF NOT EXISTS recommendation text,
++       ADD COLUMN IF NOT EXISTS confidence text,
++       ADD COLUMN IF NOT EXISTS submitted_at timestamptz`,
++    `ALTER TABLE recruit_scouting_reports
++       ADD CONSTRAINT recruit_scouting_reports_rating_check
++       CHECK (
++         (first_touch IS NULL OR first_touch BETWEEN 1 AND 10) AND
++         (passing IS NULL OR passing BETWEEN 1 AND 10) AND
++         (dribbling IS NULL OR dribbling BETWEEN 1 AND 10) AND
++         (finishing IS NULL OR finishing BETWEEN 1 AND 10) AND
++         (tactical_understanding IS NULL OR tactical_understanding BETWEEN 1 AND 10) AND
++         (physical IS NULL OR physical BETWEEN 1 AND 10) AND
++         (mental IS NULL OR mental BETWEEN 1 AND 10) AND
++         (positional_suitability IS NULL OR positional_suitability BETWEEN 1 AND 10) AND
++         (potential IS NULL OR potential BETWEEN 1 AND 10)
++       )`,
++    `ALTER TABLE recruit_scouting_reports
++       ADD CONSTRAINT recruit_scouting_reports_confidence_check
++       CHECK (confidence IS NULL OR confidence IN ('low', 'medium', 'high'))`,
++    `CREATE INDEX IF NOT EXISTS recruit_scouting_reports_target_idx
++      ON recruit_scouting_reports (club_id, target_id)`,
++    `CREATE INDEX IF NOT EXISTS recruit_scouting_reports_assignment_idx
++      ON recruit_scouting_reports (club_id, assignment_id)`,
++  ],
++  down: [
++    `DROP INDEX IF EXISTS recruit_scouting_reports_assignment_idx`,
++    `DROP INDEX IF EXISTS recruit_scouting_reports_target_idx`,
++    `ALTER TABLE recruit_scouting_reports
++       DROP CONSTRAINT IF EXISTS recruit_scouting_reports_confidence_check`,
++    `ALTER TABLE recruit_scouting_reports
++       DROP CONSTRAINT IF EXISTS recruit_scouting_reports_rating_check`,
++    `ALTER TABLE recruit_scouting_reports
++       DROP COLUMN IF EXISTS submitted_at,
++       DROP COLUMN IF EXISTS confidence,
++       DROP COLUMN IF EXISTS recommendation,
++       DROP COLUMN IF EXISTS match_evidence,
++       DROP COLUMN IF EXISTS weaknesses,
++       DROP COLUMN IF EXISTS strengths,
++       DROP COLUMN IF EXISTS potential,
++       DROP COLUMN IF EXISTS positional_suitability,
++       DROP COLUMN IF EXISTS mental,
++       DROP COLUMN IF EXISTS physical,
++       DROP COLUMN IF EXISTS tactical_understanding,
++       DROP COLUMN IF EXISTS finishing,
++       DROP COLUMN IF EXISTS dribbling,
++       DROP COLUMN IF EXISTS passing,
++       DROP COLUMN IF EXISTS first_touch,
++       DROP COLUMN IF EXISTS assignment_id`,
++    `ALTER TABLE recruit_scouting_assignments
++       DROP COLUMN IF EXISTS completed_at,
++       DROP COLUMN IF EXISTS observation_note`,
++    `ALTER TABLE recruit_scouting_assignments
++       DROP CONSTRAINT recruit_scouting_assignments_status_check`,
++    `ALTER TABLE recruit_scouting_assignments
++       ADD CONSTRAINT recruit_scouting_assignments_status_check
++       CHECK (status IN ('assigned', 'completed', 'cancelled'))`,
++    `DROP TABLE IF EXISTS recruit_scout_accounts`,
++  ],
++} as const;
+diff --git a/modules/features/recruitment-scouting-talent-identification/database/migrations/index.ts b/modules/features/recruitment-scouting-talent-identification/database/migrations/index.ts
+index a908729..dd53149 100644
+--- a/modules/features/recruitment-scouting-talent-identification/database/migrations/index.ts
++++ b/modules/features/recruitment-scouting-talent-identification/database/migrations/index.ts
+@@ -14,5 +14,6 @@ import { migration as m11 } from "./012_create_recruit_event_outbox.ts";
+ import { migration as m13 } from "./013_extend_recruit_event_outbox.ts";
+ import { migration as m14 } from "./014_link_recruit_targets_to_squad_players.ts";
+ import { migration as m15 } from "./015_extend_recruit_targets_profile.ts";
++import { migration as m16 } from "./016_scout_accounts_and_evaluations.ts";
+ 
+-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m13, m14, m15];
++export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m13, m14, m15, m16];
+diff --git a/modules/features/recruitment-scouting-talent-identification/events/event-names.ts b/modules/features/recruitment-scouting-talent-identification/events/event-names.ts
+index 64d9a95..340adf6 100644
+--- a/modules/features/recruitment-scouting-talent-identification/events/event-names.ts
++++ b/modules/features/recruitment-scouting-talent-identification/events/event-names.ts
+@@ -37,6 +37,7 @@ export const RECRUIT_EVENT_NAMES = {
+     created: "recruit.scouting_assignments.created",
+     updated: "recruit.scouting_assignments.updated",
+     assigned: "recruit.scouting_assignments.assigned",
++    in_progress: "recruit.scouting_assignments.in_progress",
+     completed: "recruit.scouting_assignments.completed",
+     cancelled: "recruit.scouting_assignments.cancelled",
+   },
+diff --git a/modules/features/recruitment-scouting-talent-identification/index.ts b/modules/features/recruitment-scouting-talent-identification/index.ts
+index ef8cbc7..776da6a 100644
+--- a/modules/features/recruitment-scouting-talent-identification/index.ts
++++ b/modules/features/recruitment-scouting-talent-identification/index.ts
+@@ -34,6 +34,7 @@ export {
+   ReportsService,
+   ScoutingAssignmentsService,
+   ScoutingReportsService,
++  ScoutsService,
+   ShortlistsService,
+   TargetsService,
+   TrialsService,
+diff --git a/modules/features/recruitment-scouting-talent-identification/policies/permissions.ts b/modules/features/recruitment-scouting-talent-identification/policies/permissions.ts
+index 399094b..3dc0989 100644
+--- a/modules/features/recruitment-scouting-talent-identification/policies/permissions.ts
++++ b/modules/features/recruitment-scouting-talent-identification/policies/permissions.ts
+@@ -22,4 +22,6 @@ export const Permission = {
+   MedicalRequestsManage: "recruit.restricted.medical-requests.manage",
+   ReportsRead: "recruit.reports.read",
+   ReportsManage: "recruit.reports.manage",
++  ScoutsRead: "recruit.scouts.read",
++  ScoutsManage: "recruit.scouts.manage",
+ } as const;
+diff --git a/modules/features/recruitment-scouting-talent-identification/repositories/index.ts b/modules/features/recruitment-scouting-talent-identification/repositories/index.ts
+index 7641259..124ffb4 100644
+--- a/modules/features/recruitment-scouting-talent-identification/repositories/index.ts
++++ b/modules/features/recruitment-scouting-talent-identification/repositories/index.ts
+@@ -48,6 +48,16 @@ export type {
+   ReportsListOptions,
+ } from "./reports.repository.ts";
+ 
++export {
++  ScoutAccountsRepository,
++  toScoutAccount,
++} from "./scout-accounts.repository.ts";
++export type {
++  ScoutAccountRow,
++  ScoutAccount,
++  ScoutAccountListOptions,
++} from "./scout-accounts.repository.ts";
++
+ export {
+   ScoutingAssignmentsRepository,
+   toScoutingAssignments,
+diff --git a/modules/features/recruitment-scouting-talent-identification/repositories/scout-accounts.repository.ts b/modules/features/recruitment-scouting-talent-identification/repositories/scout-accounts.repository.ts
+new file mode 100644
+index 0000000..912902b
+--- /dev/null
++++ b/modules/features/recruitment-scouting-talent-identification/repositories/scout-accounts.repository.ts
+@@ -0,0 +1,120 @@
++import type { SqlClient } from "../../academy-youth-development/database/index.ts";
++import { databaseError } from "../errors/index.ts";
++
++export interface ScoutAccountRow {
++  id: string;
++  club_id: string;
++  staff_id: string;
++  user_id: string;
++  created_at: string | Date;
++  updated_at: string | Date;
++  staff_name?: string | null;
++}
++
++export interface ScoutAccountListOptions {
++  page: number;
++  limit: number;
++}
++
++function iso(value: string | Date | null | undefined): string | null {
++  if (value === null || value === undefined) {
++    return null;
++  }
++  return value instanceof Date ? value.toISOString() : String(value);
++}
++
++export function toScoutAccount(row: ScoutAccountRow) {
++  return {
++    id: row.id,
++    clubId: row.club_id,
++    staffId: row.staff_id,
++    userId: row.user_id,
++    staffName: row.staff_name ?? undefined,
++    createdAt: iso(row.created_at),
++    updatedAt: iso(row.updated_at),
++  };
++}
++
++export type ScoutAccount = ReturnType<typeof toScoutAccount>;
++
++export class ScoutAccountsRepository {
++  constructor(private readonly db: SqlClient) {}
++
++  async create(input: {
++    clubId: string;
++    staffId: string;
++    userId: string;
++  }): Promise<ScoutAccountRow> {
++    const result = await this.db.query<ScoutAccountRow>(
++      `INSERT INTO recruit_scout_accounts
++         (club_id, staff_id, user_id)
++       VALUES ($1, $2, $3)
++       RETURNING *`,
++      [input.clubId, input.staffId, input.userId],
++    );
++
++    const row = result.rows[0];
++    if (!row) {
++      throw databaseError("Failed to create scout account link");
++    }
++    return row;
++  }
++
++  async findByUser(
++    clubId: string,
++    userId: string,
++  ): Promise<ScoutAccountRow | null> {
++    const result = await this.db.query<ScoutAccountRow>(
++      `SELECT a.*, s.full_name AS staff_name
++       FROM recruit_scout_accounts a
++       LEFT JOIN hr_staff s
++             ON s.club_id = a.club_id AND s.id = a.staff_id
++       WHERE a.club_id = $1 AND a.user_id = $2`,
++      [clubId, userId],
++    );
++    return result.rows[0] ?? null;
++  }
++
++  async findByStaff(
++    clubId: string,
++    staffId: string,
++  ): Promise<ScoutAccountRow | null> {
++    const result = await this.db.query<ScoutAccountRow>(
++      `SELECT * FROM recruit_scout_accounts
++       WHERE club_id = $1 AND staff_id = $2`,
++      [clubId, staffId],
++    );
++    return result.rows[0] ?? null;
++  }
++
++  async list(
++    clubId: string,
++    options: ScoutAccountListOptions,
++  ): Promise<{ rows: ScoutAccountRow[]; total: number }> {
++    const limit = options.limit;
++    const offset = (options.page - 1) * options.limit;
++
++    const [rowsResult, countResult] = await Promise.all([
++      this.db.query<ScoutAccountRow>(
++        `SELECT a.*, s.full_name AS staff_name
++         FROM recruit_scout_accounts a
++         LEFT JOIN hr_staff s
++               ON s.club_id = a.club_id AND s.id = a.staff_id
++         WHERE a.club_id = $1
++         ORDER BY a.created_at DESC
++         LIMIT $2 OFFSET $3`,
++        [clubId, limit, offset],
++      ),
++      this.db.query<{ count: string }>(
++        `SELECT COUNT(*)::text AS count FROM recruit_scout_accounts a
++         WHERE a.club_id = $1`,
++        [clubId],
++      ),
++    ]);
++
++    return {
++      rows: rowsResult.rows,
++      total: Number(countResult.rows[0]?.count ?? 0),
++    };
++  }
++}
+diff --git a/modules/features/recruitment-scouting-talent-identification/repositories/scouting-assignments.repository.ts b/modules/features/recruitment-scouting-talent-identification/repositories/scouting-assignments.repository.ts
+index 11b436a..46fb397 100644
+--- a/modules/features/recruitment-scouting-talent-identification/repositories/scouting-assignments.repository.ts
++++ b/modules/features/recruitment-scouting-talent-identification/repositories/scouting-assignments.repository.ts
+@@ -9,14 +9,19 @@ export interface ScoutingAssignmentsRow {
+   target_id: string | null;
+   fixture_id: string | null;
+   due_on: string | null;
++  observation_note: string | null;
+   status: string;
++  completed_at: string | Date | null;
+   created_at: string | Date;
+   updated_at: string | Date;
+   scout_name?: string | null;
++  target_name?: string | null;
+ }
+ 
+ export interface ScoutingAssignmentsListOptions {
+   status?: string;
++  scoutId?: string;
++  targetId?: string;
+   page: number;
+   limit: number;
+ }
+@@ -39,8 +44,11 @@ export function toScoutingAssignments(row: ScoutingAssignmentsRow) {
+     targetId: row.target_id ?? undefined,
+     fixtureId: row.fixture_id ?? undefined,
+     dueOn: row.due_on ?? undefined,
++    observationNote: row.observation_note ?? undefined,
+     scoutName: row.scout_name ?? undefined,
++    targetName: row.target_name ?? undefined,
+     status: row.status,
++    completedAt: iso(row.completed_at),
+     createdAt: iso(row.created_at),
+     updatedAt: iso(row.updated_at),
+   };
+@@ -48,6 +56,13 @@ export function toScoutingAssignments(row: ScoutingAssignmentsRow) {
+ 
+ export type ScoutingAssignments = ReturnType<typeof toScoutingAssignments>;
+ 
++const SELECT_JOIN = `SELECT r.*, s.full_name AS scout_name, t.title AS target_name
++       FROM recruit_scouting_assignments r
++       LEFT JOIN hr_staff s
++             ON s.club_id = r.club_id AND s.id = r.scout_id
++       LEFT JOIN recruit_targets t
++             ON t.club_id = r.club_id AND t.id = r.target_id`;
++
+ export class ScoutingAssignmentsRepository {
+   constructor(private readonly db: SqlClient) {}
+ 
+@@ -58,11 +73,12 @@ export class ScoutingAssignmentsRepository {
+     targetId?: string;
+     fixtureId?: string;
+     dueOn?: string;
++    observationNote?: string;
+   }): Promise<ScoutingAssignmentsRow> {
+     const result = await this.db.query<ScoutingAssignmentsRow>(
+       `INSERT INTO recruit_scouting_assignments
+-         (club_id, title, scout_id, target_id, fixture_id, due_on)
+-       VALUES ($1, $2, $3, $4, $5, $6)
++         (club_id, title, scout_id, target_id, fixture_id, due_on, observation_note)
++       VALUES ($1, $2, $3, $4, $5, $6, $7)
+        RETURNING *`,
+       [
+         input.clubId,
+@@ -71,6 +87,7 @@ export class ScoutingAssignmentsRepository {
+         input.targetId,
+         input.fixtureId,
+         input.dueOn,
++        input.observationNote,
+       ],
+     );
+ 
+@@ -86,10 +103,7 @@ export class ScoutingAssignmentsRepository {
+     scouting_assignmentsId: string,
+   ): Promise<ScoutingAssignmentsRow | null> {
+     const result = await this.db.query<ScoutingAssignmentsRow>(
+-      `SELECT r.*, s.full_name AS scout_name
+-       FROM recruit_scouting_assignments r
+-       LEFT JOIN hr_staff s
+-             ON s.club_id = r.club_id AND s.id = r.scout_id
++      `${SELECT_JOIN}
+        WHERE r.club_id = $1 AND r.id = $2`,
+       [clubId, scouting_assignmentsId],
+     );
+@@ -109,14 +123,19 @@ export class ScoutingAssignmentsRepository {
+       conditions.push(`r.status = $${params.length + 1}`);
+       params.push(options.status);
+     }
++    if (options.scoutId !== undefined) {
++      conditions.push(`r.scout_id = $${params.length + 1}`);
++      params.push(options.scoutId);
++    }
++    if (options.targetId !== undefined) {
++      conditions.push(`r.target_id = $${params.length + 1}`);
++      params.push(options.targetId);
++    }
+     const where = conditions.join(" AND ");
+ 
+     const [rowsResult, countResult] = await Promise.all([
+       this.db.query<ScoutingAssignmentsRow>(
+-        `SELECT r.*, s.full_name AS scout_name
+-         FROM recruit_scouting_assignments r
+-         LEFT JOIN hr_staff s
+-               ON s.club_id = r.club_id AND s.id = r.scout_id
++        `${SELECT_JOIN}
+          WHERE ${where}
+          ORDER BY r.created_at DESC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+@@ -144,7 +163,9 @@ export class ScoutingAssignmentsRepository {
+       targetId?: string;
+       fixtureId?: string;
+       dueOn?: string;
++      observationNote?: string;
+       status?: string;
++      completedAt?: string | null;
+     },
+   ): Promise<ScoutingAssignmentsRow | null> {
+     const sets: string[] = [];
+@@ -170,9 +191,15 @@ export class ScoutingAssignmentsRepository {
+     if (fields.dueOn !== undefined) {
+       push("due_on", fields.dueOn);
+     }
++    if (fields.observationNote !== undefined) {
++      push("observation_note", fields.observationNote);
++    }
+     if (fields.status !== undefined) {
+       push("status", fields.status);
+     }
++    if (fields.completedAt !== undefined) {
++      push("completed_at", fields.completedAt);
++    }
+ 
+     if (sets.length === 0) {
+       return this.findById(clubId, scouting_assignmentsId);
+diff --git a/modules/features/recruitment-scouting-talent-identification/repositories/scouting-reports.repository.ts b/modules/features/recruitment-scouting-talent-identification/repositories/scouting-reports.repository.ts
+index 2f118e2..95a8788 100644
+--- a/modules/features/recruitment-scouting-talent-identification/repositories/scouting-reports.repository.ts
++++ b/modules/features/recruitment-scouting-talent-identification/repositories/scouting-reports.repository.ts
+@@ -7,10 +7,26 @@ export interface ScoutingReportsRow {
+   title: string;
+   target_id: string | null;
+   author_id: string | null;
++  assignment_id: string | null;
+   technical: string | null;
+   tactical: string | null;
+   summary: string | null;
++  first_touch: number | null;
++  passing: number | null;
++  dribbling: number | null;
++  finishing: number | null;
++  tactical_understanding: number | null;
++  physical: number | null;
++  mental: number | null;
++  positional_suitability: number | null;
++  potential: number | null;
++  strengths: string | null;
++  weaknesses: string | null;
++  match_evidence: string | null;
++  recommendation: string | null;
++  confidence: string | null;
+   status: string;
++  submitted_at: string | Date | null;
+   created_at: string | Date;
+   updated_at: string | Date;
+   target_name?: string | null;
+@@ -19,10 +35,32 @@ export interface ScoutingReportsRow {
+ 
+ export interface ScoutingReportsListOptions {
+   status?: string;
++  targetId?: string;
++  assignmentId?: string;
++  /**
++   * Row-level visibility decided by the service:
++   * - undefined: every report in the club (internal callers/tests)
++   * - { userId, canManage: false }: only the caller's own reports
++   * - { userId, canManage: true }: all submitted reports plus the
++   *   caller's own drafts
++   */
++  viewer?: { userId?: string | null; canManage: boolean };
+   page: number;
+   limit: number;
+ }
+ 
++const RATING_FIELDS = [
++  "first_touch",
++  "passing",
++  "dribbling",
++  "finishing",
++  "tactical_understanding",
++  "physical",
++  "mental",
++  "positional_suitability",
++  "potential",
++] as const;
++
+ function iso(value: string | Date | null | undefined): string | null {
+   if (value === null || value === undefined) {
+     return null;
+@@ -32,19 +70,37 @@ function iso(value: string | Date | null | undefined): string | null {
+     : String(value);
+ }
+ 
++function rating(row: ScoutingReportsRow, key: string): number | undefined {
++  const value = (row as unknown as Record<string, unknown>)[key];
++  return value === null || value === undefined ? undefined : Number(value);
++}
++
+ export function toScoutingReports(row: ScoutingReportsRow) {
++  const ratings: Record<string, number | undefined> = {};
++  for (const key of RATING_FIELDS) {
++    const camel = key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
++    ratings[camel] = rating(row, key);
++  }
+   return {
+     id: row.id,
+     clubId: row.club_id,
+     title: row.title ?? undefined,
+     targetId: row.target_id ?? undefined,
+     authorId: row.author_id ?? undefined,
++    assignmentId: row.assignment_id ?? undefined,
+     technical: row.technical ?? undefined,
+     tactical: row.tactical ?? undefined,
+     summary: row.summary ?? undefined,
++    ...ratings,
++    strengths: row.strengths ?? undefined,
++    weaknesses: row.weaknesses ?? undefined,
++    matchEvidence: row.match_evidence ?? undefined,
++    recommendation: row.recommendation ?? undefined,
++    confidence: row.confidence ?? undefined,
+     targetName: row.target_name ?? undefined,
+     playerName: row.player_name ?? row.target_name ?? undefined,
+     status: row.status,
++    submittedAt: iso(row.submitted_at),
+     createdAt: iso(row.created_at),
+     updatedAt: iso(row.updated_at),
+   };
+@@ -52,6 +108,13 @@ export function toScoutingReports(row: ScoutingReportsRow) {
+ 
+ export type ScoutingReports = ReturnType<typeof toScoutingReports>;
+ 
++const SELECT_JOIN = `SELECT r.*, t.title AS target_name, p.full_name AS player_name
++       FROM recruit_scouting_reports r
++       LEFT JOIN recruit_targets t
++             ON t.club_id = r.club_id AND t.id = r.target_id
++       LEFT JOIN squad_players p
++             ON p.club_id = t.club_id AND p.id = t.squad_player_id`;
++
+ export class ScoutingReportsRepository {
+   constructor(private readonly db: SqlClient) {}
+ 
+@@ -60,23 +123,57 @@ export class ScoutingReportsRepository {
+     title: string;
+     targetId?: string;
+     authorId?: string;
++    assignmentId?: string;
+     technical?: string;
+     tactical?: string;
+     summary?: string;
++    firstTouch?: number;
++    passing?: number;
++    dribbling?: number;
++    finishing?: number;
++    tacticalUnderstanding?: number;
++    physical?: number;
++    mental?: number;
++    positionalSuitability?: number;
++    potential?: number;
++    strengths?: string;
++    weaknesses?: string;
++    matchEvidence?: string;
++    recommendation?: string;
++    confidence?: string;
+   }): Promise<ScoutingReportsRow> {
+     const result = await this.db.query<ScoutingReportsRow>(
+       `INSERT INTO recruit_scouting_reports
+-         (club_id, title, target_id, author_id, technical, tactical, summary)
+-       VALUES ($1, $2, $3, $4, $5, $6, $7)
++         (club_id, title, target_id, author_id, assignment_id,
++          technical, tactical, summary,
++          first_touch, passing, dribbling, finishing, tactical_understanding,
++          physical, mental, positional_suitability, potential,
++          strengths, weaknesses, match_evidence, recommendation, confidence)
++       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+        RETURNING *`,
+       [
+         input.clubId,
+         input.title,
+         input.targetId,
+         input.authorId,
++        input.assignmentId,
+         input.technical,
+         input.tactical,
+         input.summary,
++        input.firstTouch,
++        input.passing,
++        input.dribbling,
++        input.finishing,
++        input.tacticalUnderstanding,
++        input.physical,
++        input.mental,
++        input.positionalSuitability,
++        input.potential,
++        input.strengths,
++        input.weaknesses,
++        input.matchEvidence,
++        input.recommendation,
++        input.confidence,
+       ],
+     );
+ 
+@@ -92,12 +189,7 @@ export class ScoutingReportsRepository {
+     scouting_reportsId: string,
+   ): Promise<ScoutingReportsRow | null> {
+     const result = await this.db.query<ScoutingReportsRow>(
+-      `SELECT r.*, t.title AS target_name, p.full_name AS player_name
+-       FROM recruit_scouting_reports r
+-       LEFT JOIN recruit_targets t
+-             ON t.club_id = r.club_id AND t.id = r.target_id
+-       LEFT JOIN squad_players p
+-             ON p.club_id = t.club_id AND p.id = t.squad_player_id
++      `${SELECT_JOIN}
+        WHERE r.club_id = $1 AND r.id = $2`,
+       [clubId, scouting_reportsId],
+     );
+@@ -117,16 +209,32 @@ export class ScoutingReportsRepository {
+       conditions.push(`r.status = $${params.length + 1}`);
+       params.push(options.status);
+     }
++    if (options.targetId !== undefined) {
++      conditions.push(`r.target_id = $${params.length + 1}`);
++      params.push(options.targetId);
++    }
++    if (options.assignmentId !== undefined) {
++      conditions.push(`r.assignment_id = $${params.length + 1}`);
++      params.push(options.assignmentId);
++    }
++    if (options.viewer !== undefined) {
++      const userId = options.viewer.userId ?? "";
++      if (options.viewer.canManage) {
++        // Reviewers see every submitted report plus their own drafts.
++        conditions.push(
++          `(r.status = 'submitted' OR r.author_id = $${params.length + 1})`,
++        );
++        params.push(userId);
++      } else {
++        conditions.push(`r.author_id = $${params.length + 1}`);
++        params.push(userId);
++      }
++    }
+     const where = conditions.join(" AND ");
+ 
+     const [rowsResult, countResult] = await Promise.all([
+       this.db.query<ScoutingReportsRow>(
+-        `SELECT r.*, t.title AS target_name, p.full_name AS player_name
+-         FROM recruit_scouting_reports r
+-         LEFT JOIN recruit_targets t
+-               ON t.club_id = r.club_id AND t.id = r.target_id
+-         LEFT JOIN squad_players p
+-               ON p.club_id = t.club_id AND p.id = t.squad_player_id
++        `${SELECT_JOIN}
+          WHERE ${where}
+          ORDER BY r.created_at DESC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+@@ -152,10 +260,26 @@ export class ScoutingReportsRepository {
+       title?: string;
+       targetId?: string;
+       authorId?: string;
++      assignmentId?: string;
+       technical?: string;
+       tactical?: string;
+       summary?: string;
++      firstTouch?: number;
++      passing?: number;
++      dribbling?: number;
++      finishing?: number;
++      tacticalUnderstanding?: number;
++      physical?: number;
++      mental?: number;
++      positionalSuitability?: number;
++      potential?: number;
++      strengths?: string;
++      weaknesses?: string;
++      matchEvidence?: string;
++      recommendation?: string;
++      confidence?: string;
+       status?: string;
++      submittedAt?: string | null;
+     },
+   ): Promise<ScoutingReportsRow | null> {
+     const sets: string[] = [];
+@@ -166,26 +290,36 @@ export class ScoutingReportsRepository {
+       sets.push(`${column} = $${params.length}`);
+     };
+ 
+-    if (fields.title !== undefined) {
+-      push("title", fields.title);
+-    }
+-    if (fields.targetId !== undefined) {
+-      push("target_id", fields.targetId);
+-    }
+-    if (fields.authorId !== undefined) {
+-      push("author_id", fields.authorId);
+-    }
+-    if (fields.technical !== undefined) {
+-      push("technical", fields.technical);
+-    }
+-    if (fields.tactical !== undefined) {
+-      push("tactical", fields.tactical);
+-    }
+-    if (fields.summary !== undefined) {
+-      push("summary", fields.summary);
+-    }
+-    if (fields.status !== undefined) {
+-      push("status", fields.status);
++    const columns: [keyof typeof fields, string][] = [
++      ["title", "title"],
++      ["targetId", "target_id"],
++      ["authorId", "author_id"],
++      ["assignmentId", "assignment_id"],
++      ["technical", "technical"],
++      ["tactical", "tactical"],
++      ["summary", "summary"],
++      ["firstTouch", "first_touch"],
++      ["passing", "passing"],
++      ["dribbling", "dribbling"],
++      ["finishing", "finishing"],
++      ["tacticalUnderstanding", "tactical_understanding"],
++      ["physical", "physical"],
++      ["mental", "mental"],
++      ["positionalSuitability", "positional_suitability"],
++      ["potential", "potential"],
++      ["strengths", "strengths"],
++      ["weaknesses", "weaknesses"],
++      ["matchEvidence", "match_evidence"],
++      ["recommendation", "recommendation"],
++      ["confidence", "confidence"],
++      ["status", "status"],
++      ["submittedAt", "submitted_at"],
++    ];
++
++    for (const [field, column] of columns) {
++      if (fields[field] !== undefined) {
++        push(column, fields[field]);
++      }
+     }
+ 
+     if (sets.length === 0) {
+diff --git a/modules/features/recruitment-scouting-talent-identification/routes/index.ts b/modules/features/recruitment-scouting-talent-identification/routes/index.ts
+index b29e343..b012db1 100644
+--- a/modules/features/recruitment-scouting-talent-identification/routes/index.ts
++++ b/modules/features/recruitment-scouting-talent-identification/routes/index.ts
+@@ -9,6 +9,7 @@ import trialsRoutes from "./trials.routes.ts";
+ import dueDiligenceRoutes from "./due-diligence.routes.ts";
+ import medicalRequestsRoutes from "./medical-requests.routes.ts";
+ import reportsRoutes from "./reports.routes.ts";
++import scoutsRoutes from "./scouts.routes.ts";
+ 
+ const router = Router();
+ router.use("/scouting-assignments", scoutingAssignmentsRoutes);
+@@ -21,5 +22,6 @@ router.use("/trials", trialsRoutes);
+ router.use("/due-diligence", dueDiligenceRoutes);
+ router.use("/medical-requests", medicalRequestsRoutes);
+ router.use("/reports", reportsRoutes);
++router.use("/scouts", scoutsRoutes);
+ 
+ export default router;
+diff --git a/modules/features/recruitment-scouting-talent-identification/routes/scouting-assignments.routes.ts b/modules/features/recruitment-scouting-talent-identification/routes/scouting-assignments.routes.ts
+index 7c77530..37cb69e 100644
+--- a/modules/features/recruitment-scouting-talent-identification/routes/scouting-assignments.routes.ts
++++ b/modules/features/recruitment-scouting-talent-identification/routes/scouting-assignments.routes.ts
+@@ -14,6 +14,7 @@ router.get("/", requirePermission(Permission.ScoutingAssignmentsRead), validateQ
+ router.post("/", requirePermission(Permission.ScoutingAssignmentsManage), idempotency(), validateBody(createSchema), auditMutation({ action: "scouting-assignments.create", resourceType: "scouting-assignments" }), controller.create);
+ router.get("/:id", requirePermission(Permission.ScoutingAssignmentsRead), validateParams(idParamsSchema), auditAccess({ action: "scouting-assignments.get", resourceType: "scouting-assignments" }), controller.get);
+ router.patch("/:id", requirePermission(Permission.ScoutingAssignmentsManage), validateParams(idParamsSchema), validateBody(updateSchema), auditMutation({ action: "scouting-assignments.update", resourceType: "scouting-assignments" }), controller.update);
++router.post("/:id/start", strictRateLimit, requirePermission(Permission.ScoutingAssignmentsRead), validateParams(idParamsSchema), idempotency(), auditMutation({ action: "scouting-assignments.start", resourceType: "scouting-assignments" }), controller.start);
+ router.post("/:id/complete", strictRateLimit, requirePermission(Permission.ScoutingAssignmentsApprove), validateParams(idParamsSchema), idempotency(), auditMutation({ action: "scouting-assignments.complete", resourceType: "scouting-assignments" }), controller.complete);
+ 
+ export default router;
+diff --git a/modules/features/recruitment-scouting-talent-identification/routes/scouting-reports.routes.ts b/modules/features/recruitment-scouting-talent-identification/routes/scouting-reports.routes.ts
+index c0e1d02..49f1e7c 100644
+--- a/modules/features/recruitment-scouting-talent-identification/routes/scouting-reports.routes.ts
++++ b/modules/features/recruitment-scouting-talent-identification/routes/scouting-reports.routes.ts
+@@ -14,6 +14,8 @@ router.get("/", requirePermission(Permission.ScoutingReportsRead), validateQuery
+ router.post("/", requirePermission(Permission.ScoutingReportsManage), idempotency(), validateBody(createSchema), auditMutation({ action: "scouting-reports.create", resourceType: "scouting-reports" }), controller.create);
+ router.get("/:id", requirePermission(Permission.ScoutingReportsRead), validateParams(idParamsSchema), auditAccess({ action: "scouting-reports.get", resourceType: "scouting-reports" }), controller.get);
+ router.patch("/:id", requirePermission(Permission.ScoutingReportsManage), validateParams(idParamsSchema), validateBody(updateSchema), auditMutation({ action: "scouting-reports.update", resourceType: "scouting-reports" }), controller.update);
+-router.post("/:id/submit", strictRateLimit, requirePermission(Permission.ScoutingReportsApprove), validateParams(idParamsSchema), idempotency(), auditMutation({ action: "scouting-reports.submit", resourceType: "scouting-reports" }), controller.submit);
++// The author submits their own report, so submission is a manage-level
++// write (the service still enforces draft-only + ownership rules).
++router.post("/:id/submit", strictRateLimit, requirePermission(Permission.ScoutingReportsManage), validateParams(idParamsSchema), idempotency(), auditMutation({ action: "scouting-reports.submit", resourceType: "scouting-reports" }), controller.submit);
+ 
+ export default router;
+diff --git a/modules/features/recruitment-scouting-talent-identification/routes/scouts.routes.ts b/modules/features/recruitment-scouting-talent-identification/routes/scouts.routes.ts
+new file mode 100644
+index 0000000..d0603b9
+--- /dev/null
++++ b/modules/features/recruitment-scouting-talent-identification/routes/scouts.routes.ts
+@@ -0,0 +1,18 @@
++import { Router } from "express";
++import { Permission } from "../policies/permissions.ts";
++import {
++  auditAccess, auditMutation, authenticate, idempotency, requireClubContext,
++  requirePermission, validateBody, validateQuery,
++} from "../middleware/index.ts";
++import { linkSchema, listQuerySchema, meLinkSchema } from "../schemas/scouts.schemas.ts";
++import { controller } from "../controllers/scouts.controller.ts";
++
++const router = Router();
++router.use(authenticate(), requireClubContext());
++
++router.get("/", requirePermission(Permission.ScoutsRead), validateQuery(listQuerySchema), auditAccess({ action: "scouts.list", resourceType: "scouts" }), controller.list);
++router.get("/me", requirePermission(Permission.ScoutsRead), auditAccess({ action: "scouts.me", resourceType: "scouts" }), controller.me);
++router.post("/link", requirePermission(Permission.ScoutsManage), idempotency(), validateBody(linkSchema), auditMutation({ action: "scouts.link", resourceType: "scouts" }), controller.link);
++router.post("/me/link", requirePermission(Permission.ScoutsRead), idempotency(), validateBody(meLinkSchema), auditMutation({ action: "scouts.me.link", resourceType: "scouts" }), controller.linkSelf);
++
++export default router;
+diff --git a/modules/features/recruitment-scouting-talent-identification/schemas/scouting-assignments.schemas.ts b/modules/features/recruitment-scouting-talent-identification/schemas/scouting-assignments.schemas.ts
+index 243df6d..b967451 100644
+--- a/modules/features/recruitment-scouting-talent-identification/schemas/scouting-assignments.schemas.ts
++++ b/modules/features/recruitment-scouting-talent-identification/schemas/scouting-assignments.schemas.ts
+@@ -6,12 +6,18 @@ export const createSchema = z.strictObject({
+   targetId: z.uuid().optional(),
+   fixtureId: z.uuid().optional(),
+   dueOn: z.iso.date().optional(),
++  observationNote: z.string().max(10000).optional(),
+ });
+ export const updateSchema = createSchema.partial().extend({
+-  status: z.enum(["assigned", "completed", "cancelled"]).optional(),
++  status: z.enum(["assigned", "in_progress", "completed", "cancelled"]).optional(),
+ });
+ export const listQuerySchema = z.object({
+-  status: z.enum(["assigned", "completed", "cancelled"]).optional(),
++  status: z.enum(["assigned", "in_progress", "completed", "cancelled"]).optional(),
++  targetId: z.uuid().optional(),
++  mine: z
++    .enum(["true", "false"])
++    .optional()
++    .transform((v) => v === "true"),
+   page: z.coerce.number().int().positive().default(1),
+   pageSize: z.coerce.number().int().min(1).max(100).default(25),
+ });
+diff --git a/modules/features/recruitment-scouting-talent-identification/schemas/scouting-reports.schemas.ts b/modules/features/recruitment-scouting-talent-identification/schemas/scouting-reports.schemas.ts
+index ecf1304..d68dd4a 100644
+--- a/modules/features/recruitment-scouting-talent-identification/schemas/scouting-reports.schemas.ts
++++ b/modules/features/recruitment-scouting-talent-identification/schemas/scouting-reports.schemas.ts
+@@ -1,18 +1,38 @@
+ import { z } from "zod";
+ 
++const rating = z.number().int().min(1).max(10);
++
++// authorId is deliberately absent: the server stamps the author
++// from the verified token, clients can never choose it.
+ export const createSchema = z.strictObject({
+   title: z.string().trim().min(1).max(200),
+   targetId: z.uuid().optional(),
+-  authorId: z.uuid().optional(),
++  assignmentId: z.uuid().optional(),
+   technical: z.string().max(10000).optional(),
+   tactical: z.string().max(10000).optional(),
+   summary: z.string().max(10000).optional(),
++  firstTouch: rating.optional(),
++  passing: rating.optional(),
++  dribbling: rating.optional(),
++  finishing: rating.optional(),
++  tacticalUnderstanding: rating.optional(),
++  physical: rating.optional(),
++  mental: rating.optional(),
++  positionalSuitability: rating.optional(),
++  potential: rating.optional(),
++  strengths: z.string().max(10000).optional(),
++  weaknesses: z.string().max(10000).optional(),
++  matchEvidence: z.string().max(10000).optional(),
++  recommendation: z.string().max(10000).optional(),
++  confidence: z.enum(["low", "medium", "high"]).optional(),
+ });
+-export const updateSchema = createSchema.partial().extend({
+-  status: z.enum(["draft", "submitted"]).optional(),
+-});
++// No status field: submission only happens through POST /:id/submit
++// so the server can enforce the required fields and lock the report.
++export const updateSchema = createSchema.partial();
+ export const listQuerySchema = z.object({
+   status: z.enum(["draft", "submitted"]).optional(),
++  targetId: z.uuid().optional(),
++  assignmentId: z.uuid().optional(),
+   page: z.coerce.number().int().positive().default(1),
+   pageSize: z.coerce.number().int().min(1).max(100).default(25),
+ });
+diff --git a/modules/features/recruitment-scouting-talent-identification/schemas/scouts.schemas.ts b/modules/features/recruitment-scouting-talent-identification/schemas/scouts.schemas.ts
+new file mode 100644
+index 0000000..73148eb
+--- /dev/null
++++ b/modules/features/recruitment-scouting-talent-identification/schemas/scouts.schemas.ts
+@@ -0,0 +1,17 @@
++import { z } from "zod";
++
++// Manager links an existing staff record to a user account.
++export const linkSchema = z.strictObject({
++  staffId: z.uuid(),
++  userId: z.uuid(),
++});
++
++// A scout links their own login to their staff record.
++export const meLinkSchema = z.strictObject({
++  staffId: z.uuid(),
++});
++
++export const listQuerySchema = z.object({
++  page: z.coerce.number().int().positive().default(1),
++  pageSize: z.coerce.number().int().min(1).max(100).default(25),
++});
+diff --git a/modules/features/recruitment-scouting-talent-identification/services/index.ts b/modules/features/recruitment-scouting-talent-identification/services/index.ts
+index ebdf04e..9385eef 100644
+--- a/modules/features/recruitment-scouting-talent-identification/services/index.ts
++++ b/modules/features/recruitment-scouting-talent-identification/services/index.ts
+@@ -53,6 +53,7 @@ export {
+   getScoutingAssignmentsService,
+ } from "./scouting-assignments.service.ts";
+ export type {
++  ScoutingCaller,
+   ScoutingAssignmentsListQuery,
+   CreateScoutingAssignmentsInput,
+   UpdateScoutingAssignmentsInput,
+@@ -66,8 +67,15 @@ export type {
+   ScoutingReportsListQuery,
+   CreateScoutingReportsInput,
+   UpdateScoutingReportsInput,
++  ScoutingReportRatingsInput,
+ } from "./scouting-reports.service.ts";
+ 
++export {
++  ScoutsService,
++  getScoutsService,
++} from "./scouts.service.ts";
++export type { ScoutsListQuery } from "./scouts.service.ts";
++
+ export {
+   ShortlistsService,
+   getShortlistsService,
+diff --git a/modules/features/recruitment-scouting-talent-identification/services/scouting-assignments.service.ts b/modules/features/recruitment-scouting-talent-identification/services/scouting-assignments.service.ts
+index b7b3213..7107cc2 100644
+--- a/modules/features/recruitment-scouting-talent-identification/services/scouting-assignments.service.ts
++++ b/modules/features/recruitment-scouting-talent-identification/services/scouting-assignments.service.ts
+@@ -1,16 +1,20 @@
+ import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
+ import type { SqlClient } from "../../academy-youth-development/database/index.ts";
++import { hasPermission } from "../../../shared/permissions/index.ts";
+ import {
+   ScoutingAssignmentsRepository,
+   toScoutingAssignments,
+ } from "../repositories/scouting-assignments.repository.ts";
++import { ScoutAccountsRepository } from "../repositories/scout-accounts.repository.ts";
+ import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
+ import {
++  accessDenied,
++  invalidInput,
+   scoutingAssignmentsNotFound,
+   scoutingAssignmentsInvalidTransition,
+ } from "../errors/index.ts";
+-import { invalidInput } from "../errors/index.ts";
+ import { createScoutingAssignmentsEvent, scoutingAssignmentsEventNames } from "../events/index.ts";
++import { Permission } from "../policies/permissions.ts";
+ import {
+   SCOUTING_ASSIGNMENTS_STATUSES,
+   SCOUTING_ASSIGNMENTS_STATUS_TRANSITIONS,
+@@ -19,8 +23,21 @@ import {
+   paginatedResult,
+ } from "../utils/index.ts";
+ 
++/**
++ * Who is calling. `permissions` are the verified token grants; the
++ * service - never the client - decides row visibility from them.
++ * When `caller` is omitted the service behaves as an unrestricted
++ * internal caller (used by jobs and legacy unit tests).
++ */
++export interface ScoutingCaller {
++  userId?: string | null;
++  permissions?: string[];
++}
++
+ export interface ScoutingAssignmentsListQuery {
+   status?: string;
++  targetId?: string;
++  mine?: boolean;
+   page?: number;
+   pageSize?: number;
+   [key: string]: unknown;
+@@ -32,6 +49,7 @@ export interface CreateScoutingAssignmentsInput {
+   targetId?: string;
+   fixtureId?: string;
+   dueOn?: string;
++  observationNote?: string;
+ }
+ 
+ export interface UpdateScoutingAssignmentsInput {
+@@ -40,9 +58,31 @@ export interface UpdateScoutingAssignmentsInput {
+   targetId?: string;
+   fixtureId?: string;
+   dueOn?: string;
++  observationNote?: string;
+   status?: string;
+ }
+ 
++function canManageAssignments(caller?: ScoutingCaller): boolean {
++  if (!caller) return true;
++  return hasPermission(
++    caller.permissions ?? [],
++    Permission.ScoutingAssignmentsManage,
++  );
++}
++
++/** staff_id of the caller's linked scout account, or null. */
++async function callerStaffId(
++  db: SqlClient,
++  clubId: string,
++  caller?: ScoutingCaller,
++): Promise<string | null> {
++  if (!caller?.userId) return null;
++  const account = await new ScoutAccountsRepository(db).findByUser(
++    clubId,
++    caller.userId,
++  );
++  return account?.staff_id ?? null;
++}
+ 
+ export class ScoutingAssignmentsService {
+   private readonly repo: ScoutingAssignmentsRepository;
+@@ -51,7 +91,11 @@ export class ScoutingAssignmentsService {
+     this.repo = new ScoutingAssignmentsRepository(db);
+   }
+ 
+-  async list(clubId: string, query: ScoutingAssignmentsListQuery) {
++  async list(
++    clubId: string,
++    query: ScoutingAssignmentsListQuery,
++    caller?: ScoutingCaller,
++  ) {
+     const page = query.page ?? 1;
+     const limit = query.pageSize ?? 25;
+ 
+@@ -59,8 +103,25 @@ export class ScoutingAssignmentsService {
+       throw invalidInput(`Unknown scouting-assignments status: ${query.status}`);
+     }
+ 
++    // Row scoping: callers without the manage permission only ever
++    // see assignments booked to their own linked staff record. The
++    // `mine` filter applies the same rule for managers who want
++    // their personal list.
++    let scoutId = query.scoutId as string | undefined;
++    const scopedToSelf =
++      query.mine === true || !canManageAssignments(caller);
++    if (scopedToSelf) {
++      const staffId = await callerStaffId(this.db, clubId, caller);
++      if (!staffId) {
++        return paginatedResult([], 0, page, limit);
++      }
++      scoutId = staffId;
++    }
++
+     const { rows, total } = await this.repo.list(clubId, {
+       status: query.status,
++      scoutId,
++      targetId: query.targetId,
+       page,
+       limit,
+     });
+@@ -68,20 +129,60 @@ export class ScoutingAssignmentsService {
+     return paginatedResult(rows.map(toScoutingAssignments), total, page, limit);
+   }
+ 
+-  async get(clubId: string, scouting_assignmentsId: string) {
++  async get(
++    clubId: string,
++    scouting_assignmentsId: string,
++    caller?: ScoutingCaller,
++  ) {
+     const row = await this.repo.findById(clubId, scouting_assignmentsId);
+     if (!row) {
+       throw scoutingAssignmentsNotFound(scouting_assignmentsId);
+     }
++    if (!canManageAssignments(caller)) {
++      const staffId = await callerStaffId(this.db, clubId, caller);
++      if (!staffId || row.scout_id !== staffId) {
++        throw scoutingAssignmentsNotFound(scouting_assignmentsId);
++      }
++    }
+     return toScoutingAssignments(row);
+   }
+ 
++  /**
++   * Referenced records must exist inside the same club: the scout
++   * is an hr_staff row, the target a recruit_targets row and the
++   * fixture a fixt_fixtures row. Prevents assignments pointing at
++   * other clubs' or nonexistent records.
++   */
++  private async assertReferencesExist(input: {
++    scoutId?: string;
++    targetId?: string;
++    fixtureId?: string;
++  }, clubId: string) {
++    const checks: [string | undefined, string, string][] = [
++      [input.scoutId, "hr_staff", "scout"],
++      [input.targetId, "recruit_targets", "target"],
++      [input.fixtureId, "fixt_fixtures", "fixture"],
++    ];
++    for (const [id, table, label] of checks) {
++      if (!id) continue;
++      const result = await this.db.query<{ id: string }>(
++        `SELECT * FROM ${table} WHERE club_id = $1 AND id = $2`,
++        [clubId, id],
++      );
++      if (!result.rows[0]) {
++        throw invalidInput(`The ${label} does not belong to this club`);
++      }
++    }
++  }
++
+   async create(
+     clubId: string,
+     actorId: string | undefined,
+     input: CreateScoutingAssignmentsInput,
+     correlationId?: string,
+   ) {
++    await this.assertReferencesExist(input, clubId);
++
+     const record = await withTransaction(this.db, async (tx) => {
+       const repo = new ScoutingAssignmentsRepository(tx);
+       const outbox = new EventOutboxWriter(tx);
+@@ -92,6 +193,7 @@ export class ScoutingAssignmentsService {
+         targetId: input.targetId,
+         fixtureId: input.fixtureId,
+         dueOn: input.dueOn,
++        observationNote: input.observationNote,
+       });
+ 
+       await outbox.append(
+@@ -113,6 +215,7 @@ export class ScoutingAssignmentsService {
+     scouting_assignmentsId: string,
+     fields: UpdateScoutingAssignmentsInput,
+     correlationId?: string,
++    caller?: ScoutingCaller,
+   ) {
+     const existing = await this.repo.findById(clubId, scouting_assignmentsId);
+     if (!existing) {
+@@ -137,6 +240,20 @@ export class ScoutingAssignmentsService {
+       }
+     }
+ 
++    if (
++      (fields.scoutId !== undefined ||
++        fields.targetId !== undefined ||
++        fields.fixtureId !== undefined)
++    ) {
++      await this.assertReferencesExist(
++        {
++          scoutId: fields.scoutId ?? existing.scout_id ?? undefined,
++          targetId: fields.targetId ?? existing.target_id ?? undefined,
++          fixtureId: fields.fixtureId ?? existing.fixture_id ?? undefined,
++        },
++        clubId,
++      );
++    }
+ 
+     const updated = await withTransaction(this.db, async (tx) => {
+       const repo = new ScoutingAssignmentsRepository(tx);
+@@ -148,7 +265,10 @@ export class ScoutingAssignmentsService {
+         targetId: fields.targetId,
+         fixtureId: fields.fixtureId,
+         dueOn: fields.dueOn,
++        observationNote: fields.observationNote,
+         status: fields.status,
++        completedAt:
++          fields.status === "completed" ? new Date().toISOString() : undefined,
+       });
+       if (!row) {
+         throw scoutingAssignmentsNotFound(scouting_assignmentsId);
+@@ -188,6 +308,76 @@ export class ScoutingAssignmentsService {
+ 
+     return toScoutingAssignments(updated);
+   }
++
++  /**
++   * The assigned scout (or a manager) moves an assignment from
++   * `assigned` to `in_progress`. Ownership is resolved server-side
++   * through the caller's scout account link.
++   */
++  async start(
++    clubId: string,
++    actorId: string | undefined,
++    scouting_assignmentsId: string,
++    correlationId?: string,
++    caller?: ScoutingCaller,
++  ) {
++    const existing = await this.repo.findById(clubId, scouting_assignmentsId);
++    if (!existing) {
++      throw scoutingAssignmentsNotFound(scouting_assignmentsId);
++    }
++
++    if (!canManageAssignments(caller)) {
++      const staffId = await callerStaffId(this.db, clubId, caller);
++      if (!staffId || existing.scout_id !== staffId) {
++        throw accessDenied(
++          "Only the assigned scout can start this assignment",
++        );
++      }
++    }
++
++    if (
++      !isValidTransition(
++        SCOUTING_ASSIGNMENTS_STATUS_TRANSITIONS,
++        existing.status,
++        "in_progress",
++      )
++    ) {
++      throw scoutingAssignmentsInvalidTransition({
++        from: existing.status,
++        to: "in_progress",
++      });
++    }
++
++    const updated = await withTransaction(this.db, async (tx) => {
++      const repo = new ScoutingAssignmentsRepository(tx);
++      const outbox = new EventOutboxWriter(tx);
++
++      const row = await repo.update(clubId, scouting_assignmentsId, {
++        status: "in_progress",
++      });
++      if (!row) {
++        throw scoutingAssignmentsNotFound(scouting_assignmentsId);
++      }
++
++      await outbox.append(
++        createScoutingAssignmentsEvent(
++          "in_progress",
++          toScoutingAssignments(row),
++          domainEventMeta(
++            clubId,
++            actorId,
++            "scouting_assignments",
++            scouting_assignmentsId,
++            correlationId,
++          ),
++        ),
++      );
++      return row;
++    });
++
++    return toScoutingAssignments(updated);
++  }
++
+   /** complete -> completed */
+   async complete(
+     clubId: string,
+@@ -203,6 +393,55 @@ export class ScoutingAssignmentsService {
+       correlationId,
+     );
+   }
++
++  /**
++   * Marks an assignment completed and stamps completed_at. Called
++   * by the report-submission flow inside the same transaction so a
++   * submitted evaluation always closes its assignment.
++   */
++  async completeInTransaction(
++    tx: SqlClient,
++    clubId: string,
++    assignmentId: string,
++    actorId: string | undefined,
++    correlationId?: string,
++  ) {
++    const repo = new ScoutingAssignmentsRepository(tx);
++    const existing = await repo.findById(clubId, assignmentId);
++    if (!existing) return null;
++    if (
++      !isValidTransition(
++        SCOUTING_ASSIGNMENTS_STATUS_TRANSITIONS,
++        existing.status,
++        "completed",
++      )
++    ) {
++      return null;
++    }
++
++    const row = await repo.update(clubId, assignmentId, {
++      status: "completed",
++      completedAt: new Date().toISOString(),
++    });
++    if (!row) return null;
++
++    const outbox = new EventOutboxWriter(tx);
++    await outbox.append(
++      createScoutingAssignmentsEvent(
++        "completed",
++        toScoutingAssignments(row),
++        domainEventMeta(
++          clubId,
++          actorId,
++          "scouting_assignments",
++          assignmentId,
++          correlationId,
++        ),
++      ),
++    );
++    return row;
++  }
++
+   private async transitionTo(
+     clubId: string,
+     actorId: string | undefined,
+@@ -233,6 +472,8 @@ export class ScoutingAssignmentsService {
+ 
+       const row = await repo.update(clubId, scouting_assignmentsId, {
+         status: targetStatus,
++        completedAt:
++          targetStatus === "completed" ? new Date().toISOString() : undefined,
+       });
+       if (!row) {
+         throw scoutingAssignmentsNotFound(scouting_assignmentsId);
+diff --git a/modules/features/recruitment-scouting-talent-identification/services/scouting-reports.service.ts b/modules/features/recruitment-scouting-talent-identification/services/scouting-reports.service.ts
+index 2c9b129..f3622c5 100644
+--- a/modules/features/recruitment-scouting-talent-identification/services/scouting-reports.service.ts
++++ b/modules/features/recruitment-scouting-talent-identification/services/scouting-reports.service.ts
+@@ -1,16 +1,19 @@
+ import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
+ import type { SqlClient } from "../../academy-youth-development/database/index.ts";
++import { hasPermission } from "../../../shared/permissions/index.ts";
+ import {
+   ScoutingReportsRepository,
+   toScoutingReports,
+ } from "../repositories/scouting-reports.repository.ts";
+ import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
+ import {
++  accessDenied,
++  invalidInput,
+   scoutingReportsNotFound,
+   scoutingReportsInvalidTransition,
+ } from "../errors/index.ts";
+-import { invalidInput } from "../errors/index.ts";
+ import { createScoutingReportsEvent, scoutingReportsEventNames } from "../events/index.ts";
++import { Permission } from "../policies/permissions.ts";
+ import {
+   SCOUTING_REPORTS_STATUSES,
+   SCOUTING_REPORTS_STATUS_TRANSITIONS,
+@@ -18,33 +21,102 @@ import {
+   isValidTransition,
+   paginatedResult,
+ } from "../utils/index.ts";
++import type { ScoutingCaller } from "./scouting-assignments.service.ts";
++import { ScoutingAssignmentsService } from "./scouting-assignments.service.ts";
+ 
+ export interface ScoutingReportsListQuery {
+   status?: string;
++  targetId?: string;
++  assignmentId?: string;
+   page?: number;
+   pageSize?: number;
+   [key: string]: unknown;
+ }
+ 
+-export interface CreateScoutingReportsInput {
++export interface ScoutingReportRatingsInput {
++  firstTouch?: number;
++  passing?: number;
++  dribbling?: number;
++  finishing?: number;
++  tacticalUnderstanding?: number;
++  physical?: number;
++  mental?: number;
++  positionalSuitability?: number;
++  potential?: number;
++}
++
++export interface CreateScoutingReportsInput extends ScoutingReportRatingsInput {
+   title: string;
+   targetId?: string;
+-  authorId?: string;
++  assignmentId?: string;
+   technical?: string;
+   tactical?: string;
+   summary?: string;
++  strengths?: string;
++  weaknesses?: string;
++  matchEvidence?: string;
++  recommendation?: string;
++  confidence?: string;
+ }
+ 
+-export interface UpdateScoutingReportsInput {
+-  title?: string;
+-  targetId?: string;
+-  authorId?: string;
+-  technical?: string;
+-  tactical?: string;
+-  summary?: string;
+-  status?: string;
++export type UpdateScoutingReportsInput = CreateScoutingReportsInput;
++
++const RATING_KEYS = [
++  "firstTouch",
++  "passing",
++  "dribbling",
++  "finishing",
++  "tacticalUnderstanding",
++  "physical",
++  "mental",
++  "positionalSuitability",
++  "potential",
++] as const;
++
++function canManageReports(caller?: ScoutingCaller): boolean {
++  if (!caller) return true;
++  return hasPermission(
++    caller.permissions ?? [],
++    Permission.ScoutingReportsManage,
++  );
+ }
+ 
++/**
++ * Row visibility for one report:
++ * - unrestricted internal callers see everything
++ * - reviewers (manage permission) see submitted reports plus their
++ *   own drafts
++ * - everyone else sees only reports they authored
++ */
++function visibleToCaller(
++  row: { status: string; author_id: string | null },
++  caller?: ScoutingCaller,
++): boolean {
++  if (!caller) return true;
++  if (canManageReports(caller)) {
++    return (
++      row.status === "submitted" ||
++      (caller.userId != null && row.author_id === caller.userId)
++    );
++  }
++  return caller.userId != null && row.author_id === caller.userId;
++}
++
++/** Only the author may edit a draft; a submitted report is locked. */
++function assertEditable(
++  row: { status: string; author_id: string | null },
++  caller?: ScoutingCaller,
++) {
++  if (row.status !== "draft") {
++    throw invalidInput("A submitted scouting report is locked");
++  }
++  if (!caller) return;
++  const isAuthor =
++    caller.userId != null && row.author_id === caller.userId;
++  if (!isAuthor && !canManageReports(caller)) {
++    throw accessDenied("Only the report author can edit this draft");
++  }
++}
+ 
+ export class ScoutingReportsService {
+   private readonly repo: ScoutingReportsRepository;
+@@ -53,7 +125,11 @@ export class ScoutingReportsService {
+     this.repo = new ScoutingReportsRepository(db);
+   }
+ 
+-  async list(clubId: string, query: ScoutingReportsListQuery) {
++  async list(
++    clubId: string,
++    query: ScoutingReportsListQuery,
++    caller?: ScoutingCaller,
++  ) {
+     const page = query.page ?? 1;
+     const limit = query.pageSize ?? 25;
+ 
+@@ -61,8 +137,15 @@ export class ScoutingReportsService {
+       throw invalidInput(`Unknown scouting-reports status: ${query.status}`);
+     }
+ 
++    const viewer = caller
++      ? { userId: caller.userId, canManage: canManageReports(caller) }
++      : undefined;
++
+     const { rows, total } = await this.repo.list(clubId, {
+       status: query.status,
++      targetId: query.targetId,
++      assignmentId: query.assignmentId,
++      viewer,
+       page,
+       limit,
+     });
+@@ -70,9 +153,13 @@ export class ScoutingReportsService {
+     return paginatedResult(rows.map(toScoutingReports), total, page, limit);
+   }
+ 
+-  async get(clubId: string, scouting_reportsId: string) {
++  async get(
++    clubId: string,
++    scouting_reportsId: string,
++    caller?: ScoutingCaller,
++  ) {
+     const row = await this.repo.findById(clubId, scouting_reportsId);
+-    if (!row) {
++    if (!row || !visibleToCaller(row, caller)) {
+       throw scoutingReportsNotFound(scouting_reportsId);
+     }
+     return toScoutingReports(row);
+@@ -91,10 +178,27 @@ export class ScoutingReportsService {
+         clubId,
+         title: input.title,
+         targetId: input.targetId,
+-        authorId: input.authorId,
++        // The author is always the verified caller, never a
++        // client-supplied value.
++        authorId: actorId,
++        assignmentId: input.assignmentId,
+         technical: input.technical,
+         tactical: input.tactical,
+         summary: input.summary,
++        firstTouch: input.firstTouch,
++        passing: input.passing,
++        dribbling: input.dribbling,
++        finishing: input.finishing,
++        tacticalUnderstanding: input.tacticalUnderstanding,
++        physical: input.physical,
++        mental: input.mental,
++        positionalSuitability: input.positionalSuitability,
++        potential: input.potential,
++        strengths: input.strengths,
++        weaknesses: input.weaknesses,
++        matchEvidence: input.matchEvidence,
++        recommendation: input.recommendation,
++        confidence: input.confidence,
+       });
+ 
+       await outbox.append(
+@@ -116,31 +220,25 @@ export class ScoutingReportsService {
+     scouting_reportsId: string,
+     fields: UpdateScoutingReportsInput,
+     correlationId?: string,
++    caller?: ScoutingCaller,
+   ) {
+     const existing = await this.repo.findById(clubId, scouting_reportsId);
+-    if (!existing) {
++    if (!existing || !visibleToCaller(existing, caller)) {
+       throw scoutingReportsNotFound(scouting_reportsId);
+     }
++    assertEditable(existing, caller);
+ 
+-    if (fields.status !== undefined) {
+-      if (!SCOUTING_REPORTS_STATUSES.includes(fields.status as never)) {
+-        throw invalidInput(`Unknown scouting-reports status: ${fields.status}`);
+-      }
+-      if (
+-        !isValidTransition(
+-          SCOUTING_REPORTS_STATUS_TRANSITIONS,
+-          existing.status,
+-          fields.status,
+-        )
+-      ) {
+-        throw scoutingReportsInvalidTransition({
+-          from: existing.status,
+-          to: fields.status,
+-        });
++    if (fields.assignmentId) {
++      const check = await this.db.query<{ id: string }>(
++        `SELECT * FROM recruit_scouting_assignments
++         WHERE club_id = $1 AND id = $2`,
++        [clubId, fields.assignmentId],
++      );
++      if (!check.rows[0]) {
++        throw invalidInput("The assignment does not belong to this club");
+       }
+     }
+ 
+-
+     const updated = await withTransaction(this.db, async (tx) => {
+       const repo = new ScoutingReportsRepository(tx);
+       const outbox = new EventOutboxWriter(tx);
+@@ -148,42 +246,40 @@ export class ScoutingReportsService {
+       const row = await repo.update(clubId, scouting_reportsId, {
+         title: fields.title,
+         targetId: fields.targetId,
+-        authorId: fields.authorId,
++        assignmentId: fields.assignmentId,
+         technical: fields.technical,
+         tactical: fields.tactical,
+         summary: fields.summary,
+-        status: fields.status,
++        firstTouch: fields.firstTouch,
++        passing: fields.passing,
++        dribbling: fields.dribbling,
++        finishing: fields.finishing,
++        tacticalUnderstanding: fields.tacticalUnderstanding,
++        physical: fields.physical,
++        mental: fields.mental,
++        positionalSuitability: fields.positionalSuitability,
++        potential: fields.potential,
++        strengths: fields.strengths,
++        weaknesses: fields.weaknesses,
++        matchEvidence: fields.matchEvidence,
++        recommendation: fields.recommendation,
++        confidence: fields.confidence,
+       });
+       if (!row) {
+         throw scoutingReportsNotFound(scouting_reportsId);
+       }
+ 
+-      const meta = domainEventMeta(
+-        clubId,
+-        actorId,
+-        "scouting_reports",
+-        scouting_reportsId,
+-        correlationId,
+-      );
+-      const mapped = toScoutingReports(row);
+-
+-      if (fields.status && fields.status !== existing.status) {
+-        await outbox.append(
+-          createScoutingReportsEvent(
+-            fields.status as keyof typeof scoutingReportsEventNames,
+-            mapped,
+-            { ...meta, causationId: meta.correlationId },
+-          ),
+-        );
+-        return row;
+-      }
+-
+-
+       await outbox.append(
+         createScoutingReportsEvent(
+           "updated",
+           { scouting_reportsId, changes: Object.keys(fields) },
+-          meta,
++          domainEventMeta(
++            clubId,
++            actorId,
++            "scouting_reports",
++            scouting_reportsId,
++            correlationId,
++          ),
+         ),
+       );
+ 
+@@ -192,43 +288,51 @@ export class ScoutingReportsService {
+ 
+     return toScoutingReports(updated);
+   }
+-  /** submit -> submitted */
++
++  /**
++   * Submit a draft for review. Requires a player (target), a
++   * summary, a recommendation, a confidence level and at least one
++   * rating. The report locks on submit, and a linked assignment is
++   * completed inside the same transaction.
++   */
+   async submit(
+     clubId: string,
+     actorId: string | undefined,
+     scouting_reportsId: string,
+     correlationId?: string,
+-  ) {
+-    return this.transitionTo(
+-      clubId,
+-      actorId,
+-      scouting_reportsId,
+-      "submitted",
+-      correlationId,
+-    );
+-  }
+-  private async transitionTo(
+-    clubId: string,
+-    actorId: string | undefined,
+-    scouting_reportsId: string,
+-    targetStatus: string,
+-    correlationId?: string,
++    caller?: ScoutingCaller,
+   ) {
+     const existing = await this.repo.findById(clubId, scouting_reportsId);
+-    if (!existing) {
++    if (!existing || !visibleToCaller(existing, caller)) {
+       throw scoutingReportsNotFound(scouting_reportsId);
+     }
+-    if (
+-      !isValidTransition(
+-        SCOUTING_REPORTS_STATUS_TRANSITIONS,
+-        existing.status,
+-        targetStatus,
+-      )
+-    ) {
+-      throw scoutingReportsInvalidTransition({
+-        from: existing.status,
+-        to: targetStatus,
+-      });
++
++    const isAuthor =
++      caller?.userId != null && existing.author_id === caller.userId;
++    if (!isAuthor && caller && !canManageReports(caller)) {
++      throw accessDenied("Only the report author can submit this report");
++    }
++
++    if (existing.status !== "draft") {
++      throw invalidInput("Only a draft scouting report can be submitted");
++    }
++
++    const missing: string[] = [];
++    if (!existing.target_id) missing.push("player");
++    if (!existing.summary?.trim()) missing.push("summary");
++    if (!existing.recommendation?.trim()) missing.push("recommendation");
++    if (!existing.confidence) missing.push("confidence");
++    const hasRating = RATING_KEYS.some(
++      (key) =>
++        (existing as unknown as Record<string, unknown>)[
++          key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
++        ] != null,
++    );
++    if (!hasRating) missing.push("at least one rating");
++    if (missing.length > 0) {
++      throw invalidInput(
++        `Cannot submit the scouting report: missing ${missing.join(", ")}`,
++      );
+     }
+ 
+     const updated = await withTransaction(this.db, async (tx) => {
+@@ -236,25 +340,42 @@ export class ScoutingReportsService {
+       const outbox = new EventOutboxWriter(tx);
+ 
+       const row = await repo.update(clubId, scouting_reportsId, {
+-        status: targetStatus,
++        status: "submitted",
++        submittedAt: new Date().toISOString(),
+       });
+       if (!row) {
+         throw scoutingReportsNotFound(scouting_reportsId);
+       }
+ 
++      const meta = domainEventMeta(
++        clubId,
++        actorId,
++        "scouting_reports",
++        scouting_reportsId,
++        correlationId,
++      );
++
+       await outbox.append(
+         createScoutingReportsEvent(
+-          targetStatus as keyof typeof scoutingReportsEventNames,
++          "submitted",
+           toScoutingReports(row),
+-          domainEventMeta(
+-            clubId,
+-            actorId,
+-            "scouting_reports",
+-            scouting_reportsId,
+-            correlationId,
+-          ),
++          { ...meta, causationId: meta.correlationId },
+         ),
+       );
++
++      // A report filed against an assignment closes that
++      // assignment in the same transaction.
++      if (row.assignment_id) {
++        const assignments = new ScoutingAssignmentsService(tx);
++        await assignments.completeInTransaction(
++          tx,
++          clubId,
++          row.assignment_id,
++          actorId,
++          correlationId,
++        );
++      }
++
+       return row;
+     });
+ 
+diff --git a/modules/features/recruitment-scouting-talent-identification/services/scouts.service.ts b/modules/features/recruitment-scouting-talent-identification/services/scouts.service.ts
+new file mode 100644
+index 0000000..0820a8f
+--- /dev/null
++++ b/modules/features/recruitment-scouting-talent-identification/services/scouts.service.ts
+@@ -0,0 +1,115 @@
++import { getDatabaseClient, withTransaction } from "../../academy-youth-development/database/index.ts";
++import type { SqlClient } from "../../academy-youth-development/database/index.ts";
++import {
++  ScoutAccountsRepository,
++  toScoutAccount,
++} from "../repositories/scout-accounts.repository.ts";
++import { invalidInput } from "../errors/index.ts";
++import { paginatedResult } from "../utils/index.ts";
++
++export interface ScoutsListQuery {
++  page?: number;
++  pageSize?: number;
++  [key: string]: unknown;
++}
++
++/**
++ * Scout account links connect an hr_staff record to the authenticated
++ * user so assignment/report ownership can be resolved server-side.
++ * Linking is an administrative action; a scout may also link their
++ * own account (linkSelf) without manage permission.
++ */
++export class ScoutsService {
++  private readonly repo: ScoutAccountsRepository;
++
++  constructor(private readonly db: SqlClient) {
++    this.repo = new ScoutAccountsRepository(db);
++  }
++
++  async list(clubId: string, query: ScoutsListQuery) {
++    const page = query.page ?? 1;
++    const limit = query.pageSize ?? 25;
++
++    const { rows, total } = await this.repo.list(clubId, { page, limit });
++    return paginatedResult(rows.map(toScoutAccount), total, page, limit);
++  }
++
++  /** The caller's own scout account, or null when unlinked. */
++  async me(clubId: string, userId: string | undefined) {
++    if (!userId) return null;
++    const row = await this.repo.findByUser(clubId, userId);
++    return row ? toScoutAccount(row) : null;
++  }
++
++  private async assertStaffExists(clubId: string, staffId: string) {
++    const result = await this.db.query<{ id: string }>(
++      `SELECT * FROM hr_staff WHERE club_id = $1 AND id = $2`,
++      [clubId, staffId],
++    );
++    if (!result.rows[0]) {
++      throw invalidInput("The staff member does not belong to this club");
++    }
++  }
++
++  private async assertUserNotLinked(
++    clubId: string,
++    staffId: string,
++    userId: string,
++  ) {
++    const byUser = await this.repo.findByUser(clubId, userId);
++    if (byUser && byUser.staff_id !== staffId) {
++      throw invalidInput(
++        "This user account is already linked to another staff member",
++      );
++    }
++    const byStaff = await this.repo.findByStaff(clubId, staffId);
++    if (byStaff && byStaff.user_id !== userId) {
++      throw invalidInput(
++        "This staff member is already linked to another user account",
++      );
++    }
++  }
++
++  private async linkRecord(
++    clubId: string,
++    staffId: string,
++    userId: string,
++  ) {
++    await this.assertStaffExists(clubId, staffId);
++    await this.assertUserNotLinked(clubId, staffId, userId);
++
++    const existing = await this.repo.findByUser(clubId, userId);
++    if (existing?.staff_id === staffId) {
++      // Idempotent: linking the same pair again returns the record.
++      const staff = await this.repo.findByStaff(clubId, staffId);
++      return toScoutAccount(staff ?? existing);
++    }
++
++    return withTransaction(this.db, async (tx) => {
++      const repo = new ScoutAccountsRepository(tx);
++      const row = await repo.create({ clubId, staffId, userId });
++      return toScoutAccount(row);
++    });
++  }
++
++  /** Manager links a staff record to a user account. */
++  async link(
++    clubId: string,
++    staffId: string,
++    userId: string,
++  ) {
++    return this.linkRecord(clubId, staffId, userId);
++  }
++
++  /** A scout links their own login to their staff record. */
++  async linkSelf(clubId: string, userId: string | undefined, staffId: string) {
++    if (!userId) {
++      throw invalidInput("Authenticated user context is required");
++    }
++    return this.linkRecord(clubId, staffId, userId);
++  }
++}
++
++export async function getScoutsService(): Promise<ScoutsService> {
++  return new ScoutsService(await getDatabaseClient());
++}
+diff --git a/modules/features/recruitment-scouting-talent-identification/tests/unit/fake-sql-client.ts b/modules/features/recruitment-scouting-talent-identification/tests/unit/fake-sql-client.ts
+index 3df31a7..cc7d7ca 100644
+--- a/modules/features/recruitment-scouting-talent-identification/tests/unit/fake-sql-client.ts
++++ b/modules/features/recruitment-scouting-talent-identification/tests/unit/fake-sql-client.ts
+@@ -15,6 +15,9 @@ type Row = Record<string, unknown>;
+ 
+ interface Tables {
+   squad_players: Row[];
++  hr_staff: Row[];
++  fixt_fixtures: Row[];
++  recruit_scout_accounts: Row[];
+   recruit_approvals: Row[];
+   recruit_due_diligence: Row[];
+   recruit_medical_requests: Row[];
+@@ -41,6 +44,9 @@ function now(): string {
+ 
+ const TABLE_NAMES = [
+   "squad_players",
++  "hr_staff",
++  "fixt_fixtures",
++  "recruit_scout_accounts",
+   "recruit_approvals",
+   "recruit_due_diligence",
+   "recruit_medical_requests",
+@@ -60,6 +66,9 @@ type TableName = (typeof TABLE_NAMES)[number];
+ /** Column defaults applied on INSERT when the statement omits them. */
+ const INSERT_DEFAULTS: Record<TableName, Row> = {
+   squad_players: { status: "active" },
++  hr_staff: {},
++  fixt_fixtures: {},
++  recruit_scout_accounts: {},
+   recruit_approvals: {
+     status: "pending",
+   },
+@@ -115,6 +124,9 @@ function tableFor(sql: string): TableName | null {
+ export class FakeSqlClient implements SqlClient {
+   readonly tables: Tables = {
+     squad_players: [],
++    hr_staff: [],
++    fixt_fixtures: [],
++    recruit_scout_accounts: [],
+     recruit_approvals: [],
+     recruit_due_diligence: [],
+     recruit_medical_requests: [],
+@@ -360,6 +372,15 @@ export class FakeSqlClient implements SqlClient {
+     cond: string,
+     params: unknown[],
+   ): boolean {
++    // Parenthesised OR group, e.g. the report-visibility clause
++    // `(r.status = 'submitted' OR r.author_id = $2)`.
++    const grouped = cond.match(/^\((.+)\)$/);
++    if (grouped) {
++      return grouped[1]!
++        .split(/\s+OR\s+/i)
++        .some((part) => this.evalCondition(row, part.trim(), params));
++    }
++
+     // col ILIKE $n
+     let m = cond.match(/^(?:\w+\.)?(\w+) ILIKE \$(\d+)$/i);
+     if (m) {
+diff --git a/modules/features/recruitment-scouting-talent-identification/tests/unit/scouting-assignments.service.test.ts b/modules/features/recruitment-scouting-talent-identification/tests/unit/scouting-assignments.service.test.ts
+index 8a23cdf..8cc6f9c 100644
+--- a/modules/features/recruitment-scouting-talent-identification/tests/unit/scouting-assignments.service.test.ts
++++ b/modules/features/recruitment-scouting-talent-identification/tests/unit/scouting-assignments.service.test.ts
+@@ -20,7 +20,9 @@ function seedScoutingAssignments(
+     target_id: null,
+     fixture_id: null,
+     due_on: null,
++    observation_note: null,
+     status: "assigned",
++    completed_at: null,
+     created_at: "2026-02-01T00:00:00.000Z",
+     updated_at: "2026-02-01T00:00:00.000Z",
+     ...overrides,
+@@ -29,6 +31,32 @@ function seedScoutingAssignments(
+   return row;
+ }
+ 
++function seedScoutLink(
++  db: FakeSqlClient,
++  { staffId = "staff-1", userId = "user-1" } = {},
++) {
++  db.seed("hr_staff", [
++    { id: staffId, club_id: CLUB, full_name: "Scout One", status: "active" },
++  ]);
++  db.seed("recruit_scout_accounts", [
++    {
++      id: "scout-account-1",
++      club_id: CLUB,
++      staff_id: staffId,
++      user_id: userId,
++    },
++  ]);
++}
++
++const SCOUT_CALLER = {
++  userId: "user-1",
++  permissions: ["recruit.scouting-assignments.read"],
++};
++const MANAGER_CALLER = {
++  userId: "manager-1",
++  permissions: ["recruit.scouting-assignments.manage"],
++};
++
+ describe("ScoutingAssignmentsService", () => {
+   it("creates a record and emits a created event", async () => {
+     const db = new FakeSqlClient();
+@@ -46,6 +74,21 @@ describe("ScoutingAssignmentsService", () => {
+     assert.equal(events[0]!.event_type, "recruit.scouting_assignments.created");
+   });
+ 
++  it("rejects references that do not belong to the club", async () => {
++    const db = new FakeSqlClient();
++    const service = new ScoutingAssignmentsService(db);
++
++    await assert.rejects(
++      () =>
++        service.create(CLUB, "user-1", {
++          title: "bad-scout",
++          scoutId: "staff-missing",
++        }),
++      (error: unknown) =>
++        error instanceof HttpError && error.status === 400,
++    );
++  });
++
+   it("lists records scoped to the club", async () => {
+     const db = new FakeSqlClient();
+     seedScoutingAssignments(db);
+@@ -57,6 +100,55 @@ describe("ScoutingAssignmentsService", () => {
+     assert.equal(result.meta.total, 1);
+   });
+ 
++  it("scopes the list to the caller's own assignments without manage permission", async () => {
++    const db = new FakeSqlClient();
++    seedScoutLink(db);
++    seedScoutingAssignments(db, { id: "mine", scout_id: "staff-1" });
++    seedScoutingAssignments(db, { id: "theirs", scout_id: "staff-2" });
++    const service = new ScoutingAssignmentsService(db);
++
++    const result = await service.list(CLUB, {}, SCOUT_CALLER);
++
++    assert.equal(result.data.length, 1);
++    assert.equal(result.data[0]!.id, "mine");
++  });
++
++  it("returns an empty list when the caller has no scout account", async () => {
++    const db = new FakeSqlClient();
++    seedScoutingAssignments(db, { scout_id: "staff-1" });
++    const service = new ScoutingAssignmentsService(db);
++
++    const result = await service.list(CLUB, {}, SCOUT_CALLER);
++
++    assert.equal(result.data.length, 0);
++    assert.equal(result.meta.total, 0);
++  });
++
++  it("supports the mine filter for managers", async () => {
++    const db = new FakeSqlClient();
++    seedScoutLink(db, { userId: "manager-1" });
++    seedScoutingAssignments(db, { id: "mine", scout_id: "staff-1" });
++    seedScoutingAssignments(db, { id: "theirs", scout_id: "staff-2" });
++    const service = new ScoutingAssignmentsService(db);
++
++    const result = await service.list(CLUB, { mine: true }, MANAGER_CALLER);
++
++    assert.equal(result.data.length, 1);
++    assert.equal(result.data[0]!.id, "mine");
++  });
++
++  it("filters the list by target", async () => {
++    const db = new FakeSqlClient();
++    seedScoutingAssignments(db, { id: "a", target_id: "target-1" });
++    seedScoutingAssignments(db, { id: "b", target_id: "target-2" });
++    const service = new ScoutingAssignmentsService(db);
++
++    const result = await service.list(CLUB, { targetId: "target-1" });
++
++    assert.equal(result.data.length, 1);
++    assert.equal(result.data[0]!.id, "a");
++  });
++
+   it("returns not-found for unknown ids", async () => {
+     const db = new FakeSqlClient();
+     const service = new ScoutingAssignmentsService(db);
+@@ -68,7 +160,20 @@ describe("ScoutingAssignmentsService", () => {
+     );
+   });
+ 
+-  it("Complete emits a completed event", async () => {
++  it("hides other scouts' assignments from non-managers", async () => {
++    const db = new FakeSqlClient();
++    seedScoutLink(db);
++    seedScoutingAssignments(db, { scout_id: "staff-2" });
++    const service = new ScoutingAssignmentsService(db);
++
++    await assert.rejects(
++      () => service.get(CLUB, "scouting_assignments-1", SCOUT_CALLER),
++      (error: unknown) =>
++        error instanceof HttpError && error.status === 404,
++    );
++  });
++
++  it("Complete emits a completed event and stamps completed_at", async () => {
+     const db = new FakeSqlClient();
+     seedScoutingAssignments(db, { status: "assigned" });
+     const service = new ScoutingAssignmentsService(db);
+@@ -76,11 +181,52 @@ describe("ScoutingAssignmentsService", () => {
+     const record = await service.complete(CLUB, "user-1", "scouting_assignments-1");
+ 
+     assert.equal(record.status, "completed");
++    assert.ok(record.completedAt);
+     assert.ok(
+       db.outboxEvents().some((e) => e.event_type === "recruit.scouting_assignments.completed"),
+     );
+   });
+ 
++  it("start moves an assignment to in_progress for the assigned scout", async () => {
++    const db = new FakeSqlClient();
++    seedScoutLink(db);
++    seedScoutingAssignments(db, { scout_id: "staff-1", status: "assigned" });
++    const service = new ScoutingAssignmentsService(db);
++
++    const record = await service.start(
++      CLUB,
++      "user-1",
++      "scouting_assignments-1",
++      undefined,
++      SCOUT_CALLER,
++    );
++
++    assert.equal(record.status, "in_progress");
++    assert.ok(
++      db.outboxEvents().some((e) => e.event_type === "recruit.scouting_assignments.in_progress"),
++    );
++  });
++
++  it("start rejects a scout who is not assigned to the task", async () => {
++    const db = new FakeSqlClient();
++    seedScoutLink(db);
++    seedScoutingAssignments(db, { scout_id: "staff-2", status: "assigned" });
++    const service = new ScoutingAssignmentsService(db);
++
++    await assert.rejects(
++      () =>
++        service.start(
++          CLUB,
++          "user-1",
++          "scouting_assignments-1",
++          undefined,
++          SCOUT_CALLER,
++        ),
++      (error: unknown) =>
++        error instanceof HttpError && error.status === 403,
++    );
++  });
++
+   it("rejects invalid status transitions", async () => {
+     const db = new FakeSqlClient();
+     seedScoutingAssignments(db, { status: "completed" });
+diff --git a/modules/features/recruitment-scouting-talent-identification/tests/unit/scouting-reports.service.test.ts b/modules/features/recruitment-scouting-talent-identification/tests/unit/scouting-reports.service.test.ts
+index e967ceb..6db4476 100644
+--- a/modules/features/recruitment-scouting-talent-identification/tests/unit/scouting-reports.service.test.ts
++++ b/modules/features/recruitment-scouting-talent-identification/tests/unit/scouting-reports.service.test.ts
+@@ -17,11 +17,27 @@ function seedScoutingReports(
+     club_id: CLUB,
+     title: null,
+     target_id: null,
+-    author_id: null,
++    author_id: "user-1",
++    assignment_id: null,
+     technical: null,
+     tactical: null,
+     summary: null,
++    first_touch: null,
++    passing: null,
++    dribbling: null,
++    finishing: null,
++    tactical_understanding: null,
++    physical: null,
++    mental: null,
++    positional_suitability: null,
++    potential: null,
++    strengths: null,
++    weaknesses: null,
++    match_evidence: null,
++    recommendation: null,
++    confidence: null,
+     status: "draft",
++    submitted_at: null,
+     created_at: "2026-02-01T00:00:00.000Z",
+     updated_at: "2026-02-01T00:00:00.000Z",
+     ...overrides,
+@@ -30,17 +46,42 @@ function seedScoutingReports(
+   return row;
+ }
+ 
++const SCOUT_CALLER = {
++  userId: "user-1",
++  permissions: ["recruit.restricted.scouting-reports.read"],
++};
++const OTHER_SCOUT_CALLER = {
++  userId: "user-2",
++  permissions: ["recruit.restricted.scouting-reports.read"],
++};
++const REVIEWER_CALLER = {
++  userId: "reviewer-1",
++  permissions: ["recruit.restricted.scouting-reports.manage"],
++};
++
++const SUBMITTABLE = {
++  target_id: "target-1",
++  summary: "Strong athlete",
++  recommendation: "Recommend for trial",
++  confidence: "high",
++  first_touch: 8,
++};
++
+ describe("ScoutingReportsService", () => {
+-  it("creates a record and emits a created event", async () => {
++  it("creates a record, stamps the author and emits a created event", async () => {
+     const db = new FakeSqlClient();
+     const service = new ScoutingReportsService(db);
+ 
+     const record = await service.create(CLUB, "user-1", {
+       title: "test-title",
++      firstTouch: 7,
++      recommendation: "monitor",
+     });
+ 
+     assert.equal(record.clubId, CLUB);
+     assert.equal(record.status, "draft");
++    assert.equal(record.authorId, "user-1");
++    assert.equal(record.firstTouch, 7);
+ 
+     const events = db.outboxEvents();
+     assert.equal(events.length, 1);
+@@ -58,6 +99,43 @@ describe("ScoutingReportsService", () => {
+     assert.equal(result.meta.total, 1);
+   });
+ 
++  it("scouts only see their own reports", async () => {
++    const db = new FakeSqlClient();
++    seedScoutingReports(db, { id: "mine", author_id: "user-1", status: "submitted" });
++    seedScoutingReports(db, { id: "theirs", author_id: "user-2", status: "submitted" });
++    const service = new ScoutingReportsService(db);
++
++    const result = await service.list(CLUB, {}, SCOUT_CALLER);
++
++    assert.equal(result.data.length, 1);
++    assert.equal(result.data[0]!.id, "mine");
++  });
++
++  it("reviewers see all submitted reports plus their own drafts", async () => {
++    const db = new FakeSqlClient();
++    seedScoutingReports(db, { id: "submitted-other", author_id: "user-2", status: "submitted" });
++    seedScoutingReports(db, { id: "draft-other", author_id: "user-2", status: "draft" });
++    seedScoutingReports(db, { id: "draft-own", author_id: "reviewer-1", status: "draft" });
++    const service = new ScoutingReportsService(db);
++
++    const result = await service.list(CLUB, {}, REVIEWER_CALLER);
++    const ids = result.data.map((r) => r.id).sort();
++
++    assert.deepEqual(ids, ["draft-own", "submitted-other"]);
++  });
++
++  it("filters the list by target", async () => {
++    const db = new FakeSqlClient();
++    seedScoutingReports(db, { id: "a", target_id: "target-1" });
++    seedScoutingReports(db, { id: "b", target_id: "target-2" });
++    const service = new ScoutingReportsService(db);
++
++    const result = await service.list(CLUB, { targetId: "target-1" });
++
++    assert.equal(result.data.length, 1);
++    assert.equal(result.data[0]!.id, "a");
++  });
++
+   it("returns not-found for unknown ids", async () => {
+     const db = new FakeSqlClient();
+     const service = new ScoutingReportsService(db);
+@@ -69,47 +147,135 @@ describe("ScoutingReportsService", () => {
+     );
+   });
+ 
+-  it("Submit emits a submitted event", async () => {
++  it("hides other scouts' reports from non-reviewers", async () => {
+     const db = new FakeSqlClient();
+-    seedScoutingReports(db, { status: "draft" });
++    seedScoutingReports(db);
+     const service = new ScoutingReportsService(db);
+ 
+-    const record = await service.submit(CLUB, "user-1", "scouting_reports-1");
++    await assert.rejects(
++      () => service.get(CLUB, "scouting_reports-1", OTHER_SCOUT_CALLER),
++      (error: unknown) =>
++        error instanceof HttpError && error.status === 404,
++    );
++  });
+ 
+-    assert.equal(record.status, "submitted");
+-    assert.ok(
+-      db.outboxEvents().some((e) => e.event_type === "recruit.scouting_reports.submitted"),
++  it("only the author can edit a draft", async () => {
++    const db = new FakeSqlClient();
++    seedScoutingReports(db, { author_id: "user-1", status: "draft" });
++    const service = new ScoutingReportsService(db);
++
++    // Another scout cannot even see the draft, so the edit answers
++    // not-found rather than leaking the report's existence.
++    await assert.rejects(
++      () =>
++        service.update(
++          CLUB,
++          "user-2",
++          "scouting_reports-1",
++          { summary: "edited" },
++          undefined,
++          OTHER_SCOUT_CALLER,
++        ),
++      (error: unknown) =>
++        error instanceof HttpError && error.status === 404,
+     );
+   });
+ 
+-  it("rejects invalid status transitions", async () => {
++  it("a submitted report is locked", async () => {
+     const db = new FakeSqlClient();
+-    seedScoutingReports(db, { status: "submitted" });
++    seedScoutingReports(db, {
++      author_id: "user-1",
++      status: "submitted",
++      ...SUBMITTABLE,
++    });
+     const service = new ScoutingReportsService(db);
+ 
+     await assert.rejects(
+       () =>
+-        service.update(CLUB, "user-1", "scouting_reports-1", {
+-          status: "submitted",
+-        }),
++        service.update(
++          CLUB,
++          "user-1",
++          "scouting_reports-1",
++          { summary: "edited" },
++          undefined,
++          SCOUT_CALLER,
++        ),
+       (error: unknown) =>
+-        error instanceof HttpError &&
+-        error.code === RECRUIT_ERROR_CODES.SCOUTING_REPORTS_INVALID_TRANSITION,
++        error instanceof HttpError && error.status === 400,
+     );
+   });
+ 
+-  it("applies a valid status transition and emits the domain event", async () => {
++  it("submit requires player, summary, recommendation, confidence and a rating", async () => {
+     const db = new FakeSqlClient();
+     seedScoutingReports(db, { status: "draft" });
+     const service = new ScoutingReportsService(db);
+ 
+-    const record = await service.update(CLUB, "user-1", "scouting_reports-1", {
+-      status: "submitted",
+-    });
++    await assert.rejects(
++      () => service.submit(CLUB, "user-1", "scouting_reports-1"),
++      (error: unknown) =>
++        error instanceof HttpError &&
++        error.code === RECRUIT_ERROR_CODES.VALIDATION_ERROR,
++    );
++  });
++
++  it("submit locks the report, stamps submitted_at and emits the event", async () => {
++    const db = new FakeSqlClient();
++    seedScoutingReports(db, { status: "draft", ...SUBMITTABLE });
++    const service = new ScoutingReportsService(db);
++
++    const record = await service.submit(CLUB, "user-1", "scouting_reports-1");
+ 
+     assert.equal(record.status, "submitted");
++    assert.ok(record.submittedAt);
+     assert.ok(
+       db.outboxEvents().some((e) => e.event_type === "recruit.scouting_reports.submitted"),
+     );
+   });
++
++  it("submitting a report completes its linked assignment in the same transaction", async () => {
++    const db = new FakeSqlClient();
++    seedScoutingReports(db, {
++      status: "draft",
++      assignment_id: "assignment-1",
++      ...SUBMITTABLE,
++    });
++    db.seed("recruit_scouting_assignments", [
++      {
++        id: "assignment-1",
++        club_id: CLUB,
++        title: "Scout him",
++        scout_id: "staff-1",
++        target_id: "target-1",
++        fixture_id: null,
++        due_on: null,
++        observation_note: null,
++        status: "in_progress",
++        completed_at: null,
++        created_at: "2026-02-01T00:00:00.000Z",
++        updated_at: "2026-02-01T00:00:00.000Z",
++      },
++    ]);
++    const service = new ScoutingReportsService(db);
++
++    await service.submit(CLUB, "user-1", "scouting_reports-1");
++
++    const assignment = db.tables.recruit_scouting_assignments[0]!;
++    assert.equal(assignment.status, "completed");
++    assert.ok(assignment.completed_at);
++    assert.ok(
++      db.outboxEvents().some((e) => e.event_type === "recruit.scouting_assignments.completed"),
++    );
++  });
++
++  it("rejects invalid status transitions", async () => {
++    const db = new FakeSqlClient();
++    seedScoutingReports(db, { status: "submitted" });
++    const service = new ScoutingReportsService(db);
++
++    await assert.rejects(
++      () => service.submit(CLUB, "user-1", "scouting_reports-1"),
++      (error: unknown) =>
++        error instanceof HttpError && error.status === 400,
++    );
++  });
+ });
+diff --git a/modules/features/recruitment-scouting-talent-identification/tests/unit/scouts.service.test.ts b/modules/features/recruitment-scouting-talent-identification/tests/unit/scouts.service.test.ts
+new file mode 100644
+index 0000000..968480a
+--- /dev/null
++++ b/modules/features/recruitment-scouting-talent-identification/tests/unit/scouts.service.test.ts
+@@ -0,0 +1,75 @@
++import assert from "node:assert/strict";
++import { describe, it } from "node:test";
++
++import { FakeSqlClient } from "./fake-sql-client.ts";
++import { ScoutsService } from "../../services/scouts.service.ts";
++import { HttpError } from "../../errors/app-error.ts";
++
++const CLUB = "club-1";
++
++function seedStaff(db: FakeSqlClient, id = "staff-1") {
++  db.seed("hr_staff", [
++    { id, club_id: CLUB, full_name: "Ava Scout", status: "active" },
++  ]);
++}
++
++describe("ScoutsService", () => {
++  it("links a staff record to a user and resolves me", async () => {
++    const db = new FakeSqlClient();
++    seedStaff(db);
++    const service = new ScoutsService(db);
++
++    const linked = await service.link(CLUB, "staff-1", "user-9");
++    assert.equal(linked.staffId, "staff-1");
++    assert.equal(linked.userId, "user-9");
++
++    const me = await service.me(CLUB, "user-9");
++    assert.equal(me?.staffId, "staff-1");
++    assert.equal(me?.userId, "user-9");
++  });
++
++  it("linkSelf uses the authenticated user, not a client value", async () => {
++    const db = new FakeSqlClient();
++    seedStaff(db);
++    const service = new ScoutsService(db);
++
++    const linked = await service.linkSelf(CLUB, "user-9", "staff-1");
++    assert.equal(linked.userId, "user-9");
++  });
++
++  it("rejects linking a staff member from another club", async () => {
++    const db = new FakeSqlClient();
++    const service = new ScoutsService(db);
++
++    await assert.rejects(
++      () => service.link(CLUB, "staff-missing", "user-9"),
++      (error: unknown) =>
++        error instanceof HttpError && error.status === 400,
++    );
++  });
++
++  it("rejects double-linking a user to a different staff member", async () => {
++    const db = new FakeSqlClient();
++    seedStaff(db, "staff-1");
++    seedStaff(db, "staff-2");
++    const service = new ScoutsService(db);
++
++    await service.link(CLUB, "staff-1", "user-9");
++    await assert.rejects(
++      () => service.link(CLUB, "staff-2", "user-9"),
++      (error: unknown) =>
++        error instanceof HttpError && error.status === 400,
++    );
++  });
++
++  it("is idempotent when linking the same pair twice", async () => {
++    const db = new FakeSqlClient();
++    seedStaff(db);
++    const service = new ScoutsService(db);
++
++    await service.link(CLUB, "staff-1", "user-9");
++    const again = await service.link(CLUB, "staff-1", "user-9");
++    assert.equal(again.staffId, "staff-1");
++    assert.equal(db.tables.recruit_scout_accounts.length, 1);
++  });
++});
+diff --git a/modules/features/recruitment-scouting-talent-identification/utils/status.utils.ts b/modules/features/recruitment-scouting-talent-identification/utils/status.utils.ts
+index 5b3a76f..ff3b04d 100644
+--- a/modules/features/recruitment-scouting-talent-identification/utils/status.utils.ts
++++ b/modules/features/recruitment-scouting-talent-identification/utils/status.utils.ts
+@@ -89,6 +89,7 @@ export const REPORTS_STATUS_TRANSITIONS: Record<
+ // ScoutingAssignments
+ export const SCOUTING_ASSIGNMENTS_STATUSES = [
+   "assigned",
++  "in_progress",
+   "completed",
+   "cancelled",
+ ] as const;
+@@ -98,7 +99,8 @@ export const SCOUTING_ASSIGNMENTS_STATUS_TRANSITIONS: Record<
+   ScoutingAssignmentsStatus,
+   readonly string[]
+ > = {
+-  "assigned": ["completed", "cancelled"],
++  "assigned": ["in_progress", "completed", "cancelled"],
++  "in_progress": ["completed", "cancelled"],
+   "completed": [],
+   "cancelled": [],
+ };
+@@ -115,7 +117,8 @@ export const SCOUTING_REPORTS_STATUS_TRANSITIONS: Record<
+   readonly string[]
+ > = {
+   "draft": ["submitted"],
+-  "submitted": ["draft"],
++  // A submitted report is locked: reviewers read it, nobody edits it.
++  "submitted": [],
+ };
+ 
+ // Shortlists
+diff --git a/modules/shared/permissions/matcher.test.ts b/modules/shared/permissions/matcher.test.ts
+index 4c26c42..341c73e 100644
+--- a/modules/shared/permissions/matcher.test.ts
++++ b/modules/shared/permissions/matcher.test.ts
+@@ -297,10 +297,27 @@ describe("role permission bundles", () => {
+     );
+   });
+ 
+-  it("staff bundle contains no restricted reads at all", () => {
++  it("staff bundle contains no restricted reads beyond recruitment", () => {
++    // Staff run scouting, so the recruitment confidential classes
++    // (targets, scouting reports) are the deliberate exception to the
++    // "no restricted reads" rule. Every other restricted grant must
++    // still stay out of the staff bundle.
++    const RECRUITMENT_EXCEPTION = new Set([
++      "recruit.restricted.targets.read",
++      "recruit.restricted.targets.manage",
++      "recruit.restricted.scouting-reports.read",
++      "recruit.restricted.scouting-reports.manage",
++    ]);
+     for (const p of DEFAULT_ROLE_PERMISSIONS.staff) {
++      if (RECRUITMENT_EXCEPTION.has(p)) continue;
+       assert.ok(!p.includes("restricted"), p);
+     }
++    // And the exception is exactly the recruitment set - nothing
++    // broader slipped in.
++    const restricted = DEFAULT_ROLE_PERMISSIONS.staff.filter((p) =>
++      p.includes("restricted"),
++    );
++    assert.deepEqual([...restricted].sort(), [...RECRUITMENT_EXCEPTION].sort());
+   });
+ 
+   it("staff can work the Changes approval flow; coach can only view", () => {
+diff --git a/modules/shared/permissions/roles.ts b/modules/shared/permissions/roles.ts
+index 503a936..35b40bf 100644
+--- a/modules/shared/permissions/roles.ts
++++ b/modules/shared/permissions/roles.ts
+@@ -74,6 +74,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
+     "performance.*",
+     "ctr.*",
+     "recruit.*",
++    // Recruitment confidential classes: staff run scouting, so they
++    // work targets and scouting reports. The restricted.* segment is
++    // never implied by "recruit.*" - each grant must be explicit.
++    // Approvals, due diligence and medical stay admin-only.
++    "recruit.restricted.targets.read",
++    "recruit.restricted.targets.manage",
++    "recruit.restricted.scouting-reports.read",
++    "recruit.restricted.scouting-reports.manage",
+     "fin.*",
+     // Shared club operations: staff run cross-department tasks,
+     // calendar and notifications for the whole club.

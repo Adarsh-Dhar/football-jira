@@ -14,6 +14,8 @@ router.get("/", requirePermission(Permission.ScoutingReportsRead), validateQuery
 router.post("/", requirePermission(Permission.ScoutingReportsManage), idempotency(), validateBody(createSchema), auditMutation({ action: "scouting-reports.create", resourceType: "scouting-reports" }), controller.create);
 router.get("/:id", requirePermission(Permission.ScoutingReportsRead), validateParams(idParamsSchema), auditAccess({ action: "scouting-reports.get", resourceType: "scouting-reports" }), controller.get);
 router.patch("/:id", requirePermission(Permission.ScoutingReportsManage), validateParams(idParamsSchema), validateBody(updateSchema), auditMutation({ action: "scouting-reports.update", resourceType: "scouting-reports" }), controller.update);
-router.post("/:id/submit", strictRateLimit, requirePermission(Permission.ScoutingReportsApprove), validateParams(idParamsSchema), idempotency(), auditMutation({ action: "scouting-reports.submit", resourceType: "scouting-reports" }), controller.submit);
+// The author submits their own report, so submission is a manage-level
+// write (the service still enforces draft-only + ownership rules).
+router.post("/:id/submit", strictRateLimit, requirePermission(Permission.ScoutingReportsManage), validateParams(idParamsSchema), idempotency(), auditMutation({ action: "scouting-reports.submit", resourceType: "scouting-reports" }), controller.submit);
 
 export default router;

@@ -4,12 +4,32 @@ import { Box, Inline, Stack, Text } from "@forge/react";
 import StatusBadge from "../shared/StatusBadge";
 import { formatDate, safeText } from "../shared/text";
 
+const RATING_LABELS = [
+  ["firstTouch", "First touch"],
+  ["passing", "Passing"],
+  ["dribbling", "Dribbling"],
+  ["finishing", "Finishing"],
+  ["tacticalUnderstanding", "Tactical"],
+  ["physical", "Physical"],
+  ["mental", "Mental"],
+  ["positionalSuitability", "Positional fit"],
+  ["potential", "Potential"],
+];
+
+const CONFIDENCE_LABEL = { low: "Low", medium: "Medium", high: "High" };
+
+function ratingEntries(report) {
+  return RATING_LABELS.filter(([key]) => report[key] !== undefined && report[key] !== null);
+}
+
 /**
- * ScoutReportDetail renders one scouting report: the technical,
- * tactical and summary write-ups captured by the scout, plus its
- * lifecycle status. Used inside the candidate profile.
+ * ScoutReportDetail renders one scouting report: the structured
+ * 1-10 ratings, strengths/weaknesses, match evidence, recommendation
+ * and confidence, plus the legacy technical/tactical/summary
+ * write-ups and lifecycle status.
  */
 export default function ScoutReportDetail({ report }) {
+  const ratings = ratingEntries(report);
   return (
     <Box>
       <Stack space="space.100">
@@ -19,6 +39,35 @@ export default function ScoutReportDetail({ report }) {
           </Text>
           <StatusBadge status={report.status} />
         </Inline>
+
+        {ratings.length ? (
+          <Inline shouldWrap space="space.200">
+            {ratings.map(([key, label]) => (
+              <Text key={key} size="small">
+                {label} {report[key]}/10
+              </Text>
+            ))}
+          </Inline>
+        ) : null}
+
+        {report.strengths ? (
+          <Text size="small">Strengths: {safeText(report.strengths, 300)}</Text>
+        ) : null}
+        {report.weaknesses ? (
+          <Text size="small">Weaknesses: {safeText(report.weaknesses, 300)}</Text>
+        ) : null}
+        {report.matchEvidence ? (
+          <Text size="small">Match evidence: {safeText(report.matchEvidence, 300)}</Text>
+        ) : null}
+        {report.recommendation ? (
+          <Text size="small">Recommendation: {safeText(report.recommendation, 300)}</Text>
+        ) : null}
+        {report.confidence ? (
+          <Text size="small" color="color.text.subtle">
+            Confidence: {CONFIDENCE_LABEL[report.confidence] || safeText(report.confidence, 20)}
+          </Text>
+        ) : null}
+
         {report.technical ? (
           <Text size="small">Technical: {safeText(report.technical, 300)}</Text>
         ) : null}
@@ -30,6 +79,7 @@ export default function ScoutReportDetail({ report }) {
         ) : null}
         <Text size="small" color="color.text.subtle">
           Created {formatDate(report.createdAt)}
+          {report.submittedAt ? ` · Submitted ${formatDate(report.submittedAt)}` : ""}
         </Text>
       </Stack>
     </Box>
