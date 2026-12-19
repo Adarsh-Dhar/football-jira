@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  fixtureLabel,
   issueKeyFromContext,
-  kickoffLines,
   panelState,
 } from "../../issue-panel/issue-panel-utils";
 
@@ -11,9 +11,12 @@ describe("issue panel utils", () => {
     expect(issueKeyFromContext({ extension: { issue: { key: "x; drop" } } })).toBe("");
     expect(issueKeyFromContext(null)).toBe("");
   });
-  it("extracts kickoff lines when present", () => {
-    expect(kickoffLines({ previousKickoffAt: "a", newKickoffAt: "b" })).toHaveLength(2);
-    expect(kickoffLines(undefined)).toEqual([]);
+  it("builds a fixture label from opponent and kickoff", () => {
+    expect(
+      fixtureLabel({ opponent: "Rovers", kickoffAt: "2026-12-21T19:00:00Z" }),
+    ).toBe("Rovers · 2026-12-21T19:00:00Z");
+    expect(fixtureLabel({ opponent: "Rovers" })).toBe("Rovers");
+    expect(fixtureLabel(undefined)).toBe("");
   });
   it("maps errors to panel states", () => {
     expect(panelState(null)).toBe("ready");

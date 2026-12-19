@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Box, Button, Inline, SectionMessage, Stack, Text, TextArea } from "@forge/react";
+import { Box, Button, Inline, Lozenge, SectionMessage, Stack, Text, TextArea } from "@forge/react";
 
 import { apiRequest } from "../../api";
 import StatusBadge from "../shared/StatusBadge";
 import FormRenderer from "../shared/FormRenderer";
+import JiraTaskCreator from "./JiraTaskCreator";
 import { Field, LoadingOrError, Panel, formatDate, normaliseError, safeText, softPanelStyles, useApiList } from "../shared/ui";
 
 const BASE = "/modules/recruitment-scouting-talent-identification";
@@ -43,6 +44,7 @@ export default function AssignmentsWorkspace() {
   const [adding, setAdding] = useState(false);
   const [editingNote, setEditingNote] = useState(null);
   const [noteText, setNoteText] = useState("");
+  const [jiraFor, setJiraFor] = useState(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
@@ -153,8 +155,23 @@ export default function AssignmentsWorkspace() {
                           .join(" · ")}
                       </Text>
                     </Stack>
-                    <StatusBadge status={a.status} />
+                    <Inline space="space.100" alignBlock="center">
+                      <StatusBadge status={a.status} />
+                      {a.jiraIssueKey ? (
+                        <Lozenge appearance="inprogress">Jira {safeText(a.jiraIssueKey, 20)}</Lozenge>
+                      ) : null}
+                      {a.jiraNeedsReview ? (
+                        <Lozenge appearance="removed">Jira review</Lozenge>
+                      ) : null}
+                    </Inline>
                   </Inline>
+
+                  {a.jiraIssueKey ? (
+                    <Text size="small" color="color.text.subtle">
+                      Linked Jira task: {safeText(a.jiraIssueKey, 20)}
+                      {a.jiraStatus ? ` · ${safeText(a.jiraStatus, 40)}` : ""}
+                    </Text>
+                  ) : null}
 
                   {a.observationNote ? (
                     <Text size="small" color="color.text.subtle">
@@ -192,7 +209,28 @@ export default function AssignmentsWorkspace() {
                     >
                       {a.observationNote ? "Edit notes" : "Add notes"}
                     </Button>
+                    {!a.jiraIssueKey ? (
+                      <Button
+                        appearance="subtle"
+                        isDisabled={busy !== ""}
+                        onClick={() => setJiraFor(jiraFor === a.id ? null : a.id)}
+                      >
+                        {jiraFor === a.id ? "Close Jira task" : "Create Jira task"}
+                      </Button>
+                    ) : null}
                   </Inline>
+
+                  {jiraFor === a.id && !a.jiraIssueKey ? (
+                    <JiraTaskCreator
+                      assignment={a}
+                      onClose={() => setJiraFor(null)}
+                      onCreated={() => {
+                        setJiraFor(null);
+                        mine.reload();
+                        all.reload();
+                      }}
+                    />
+                  ) : null}
 
                   {editingNote === a.id ? (
                     <ObservationNoteInput

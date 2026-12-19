@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import ForgeReconciler, {
   Inline,
+  Link,
   Lozenge,
   SectionMessage,
   Spinner,
@@ -10,13 +11,27 @@ import ForgeReconciler, {
 } from "@forge/react";
 
 import { apiRequest, setActiveClubId } from "../main-ui-kit/api";
+import { formatDate } from "../main-ui-kit/components/shared/text";
 import {
+  fixtureLabel,
   issueKeyFromContext,
-  kickoffLines,
   panelState,
 } from "./issue-panel-utils";
 
-const JIRA_API = "/modules/change-impact-engine/jira";
+// SCOUT Context: the recruitment module resolves the scouting
+// assignment linked to this Jira issue and returns the player,
+// scout, fixture and report details.
+const JIRA_API =
+  "/modules/recruitment-scouting-talent-identification/scouting-assignments/jira-issues";
+
+function Row({ label, children }) {
+  return (
+    <Inline spread="space-between">
+      <Text color="color.text.subtle">{label}</Text>
+      {children}
+    </Inline>
+  );
+}
 
 function Panel() {
   const context = useProductContext();
@@ -35,7 +50,9 @@ function Panel() {
         const activeId = boot?.data?.activeClubId || boot?.activeClubId;
         const club = memberships.find((m) => m.clubId === activeId) || memberships[0];
         if (club) setActiveClubId(club.clubId);
-        const res = await apiRequest(`${JIRA_API}/issues/${encodeURIComponent(issueKey)}`);
+        const res = await apiRequest(
+          `${JIRA_API}/${encodeURIComponent(issueKey)}/context`,
+        );
         if (!cancelled) setData(res?.data || null);
       } catch (e) {
         if (!cancelled) setError(e);
@@ -69,43 +86,63 @@ function Panel() {
   }
   if (!data) return <Spinner />;
 
-  const kickoff = kickoffLines(data.details);
+  const fixture = fixtureLabel(data.fixture);
   return (
     <Stack space="space.100">
-      <Text weight="semibold">{data.changeTitle}</Text>
+      <Text weight="semibold">{data.title}</Text>
       {data.jiraNeedsReview ? (
         <SectionMessage appearance="warning">
-          <Text>A linked Jira issue was deleted. Review this assignment in SCOUT DESK.</Text>
+          <Text>
+            This Jira issue was closed or deleted in Jira. Review the
+            assignment in SCOUT DESK - completing it still requires a
+            submitted scouting report.
+          </Text>
         </SectionMessage>
       ) : null}
-      {kickoff.map((l) => (
-        <Inline key={l.label} spread="space-between">
-          <Text color="color.text.subtle">{l.label}</Text>
-          <Text>{l.value}</Text>
-        </Inline>
-      ))}
-      <Inline spread="space-between">
-        <Text color="color.text.subtle">Department</Text>
-        <Text>{data.departmentKey || "—"}</Text>
-      </Inline>
-      <Inline spread="space-between">
-        <Text color="color.text.subtle">Deadline</Text>
-        <Text>{data.dueOn || "—"}</Text>
-      </Inline>
-      <Inline spread="space-between">
-        <Text color="color.text.subtle">Action status</Text>
+      <Row label="Target player">
+        <Text>
+          {data.target?.name || "—"}
+          {data.target?.profileUrl ? (
+            <>
+              {" "}
+              <Link href={data.target.profileUrl}>profile</Link>
+            </>
+          ) : null}
+        </Text>
+      </Row>
+      <Row label="Position">
+        <Text>{data.target?.position || "—"}</Text>
+      </Row>
+      <Row label="Current club">
+        <Text>{data.target?.currentClub || "—"}</Text>
+      </Row>
+      <Row label="Scout responsible">
+        <Text>{data.scout?.name || "—"}</Text>
+      </Row>
+      <Row label="Assigned fixture">
+        <Text>{fixture || "—"}</Text>
+      </Row>
+      <Row label="Observation deadline">
+        <Text>{data.dueOn ? formatDate(data.dueOn) : "—"}</Text>
+      </Row>
+      <Row label="Assignment status">
         <Lozenge>{data.status}</Lozenge>
-      </Inline>
-      {data.siblings?.length ? (
-        <Stack space="space.050">
-          <Text weight="semibold">Related tasks</Text>
-          {data.siblings.map((s) => (
-            <Inline key={s.jiraIssueKey} spread="space-between">
-              <Text>{s.jiraIssueKey} · {s.departmentKey || s.title}</Text>
-              <Lozenge>{s.jiraStatus || s.status}</Lozenge>
-            </Inline>
-          ))}
-        </Stack>
+      </Row>
+      <Row label="Jira status">
+        <Text>{data.jiraStatus || "—"}</Text>
+      </Row>
+      {data.report ? (
+        <Row label="Scouting report">
+          <Text>
+            {data.report.title || "Submitted report"}
+            {data.report.recommendation
+              ? ` · ${data.report.recommendation}`
+              : ""}
+            {data.report.submittedAt
+              ? ` · ${formatDate(String(data.report.submittedAt).slice(0, 10))}`
+              : ""}
+          </Text>
+        </Row>
       ) : null}
     </Stack>
   );

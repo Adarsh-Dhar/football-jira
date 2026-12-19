@@ -22,3 +22,10 @@ export const listQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export const idParamsSchema = z.object({ id: z.uuid() });
+export const issueKeyParamsSchema = z.object({
+  issueKey: z.string().trim().regex(/^[A-Z][A-Z0-9]+-\d+$/),
+});
+export const jiraLinkSchema = z.strictObject({
+  issueKey: z.string().trim().regex(/^[A-Z][A-Z0-9]+-\d+$/),
+  issueId: z.string().trim().max(64).optional(),
+});

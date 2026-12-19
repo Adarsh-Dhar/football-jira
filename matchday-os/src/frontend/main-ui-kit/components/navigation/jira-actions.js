@@ -196,39 +196,11 @@ export async function fetchJiraPriorities() {
 }
 
 /**
- * Creates (or reuses) a Jira issue for an approved action plan.
- *
- * Deduplication: before creating, Jira is searched for the unique
- * `matchday-action-<plan id>` label. If a previous attempt created
- * the issue but the app failed before saving the key, the existing
- * issue is returned instead of a duplicate.
- *
- * The description uses Atlassian Document Format, required by the
- * Jira Cloud REST API v3. Returns { key, url, reused } or throws -
- * permission failures surface to the caller, never silently.
+ * Returns the first Jira issue carrying `label`, or null. Used for
+ * deduplication: a previous attempt may have created the issue but
+ * failed before the app saved its key.
  */
-export async function createJiraIssueFromActionPlan({
-  projectKey,
-  issueTypeId,
-  actionPlan,
-  fixture,
-  assigneeAccountId,
-  priorityName,
-  linkToIssueKey,
-}) {
-  const project = String(projectKey || "").trim();
-  const issueType = String(issueTypeId || "").trim();
-  if (!project) throw new Error("Choose a Jira project first.");
-  if (!issueType) throw new Error("Choose a Jira issue type first.");
-  if (!actionPlan?.id || !actionPlan?.title) {
-    throw new Error("The action plan is missing its id or title.");
-  }
-
-  const base = await siteUrl();
-  const label = `matchday-action-${actionPlan.id}`;
-
-  // Reuse check: an issue carrying this plan's unique label already
-  // exists, so return it rather than creating a duplicate.
+async function findIssueByLabel(label) {
   const search = await requestJira("/rest/api/3/search/jql", {
     method: "POST",
     headers: await jiraHeaders(),
@@ -244,19 +216,34 @@ export async function createJiraIssueFromActionPlan({
     );
   }
   const found = await search.json();
-  const existing = Array.isArray(found?.issues) ? found.issues[0] : null;
-  if (existing?.key) {
-    return {
-      key: String(existing.key),
-      url: issueUrl(base, existing.key),
-      reused: true,
-      warnings: [],
-    };
-  }
+  return Array.isArray(found?.issues) ? found.issues[0] ?? null : null;
+}
 
-  const opponent = fixture?.opponent ? String(fixture.opponent) : "Fixture";
-  const kickoff = fixture?.kickoffAt ? String(fixture.kickoffAt) : "";
-
+/**
+ * Shared issue-creation core for SCOUT DESK. `buildFields` receives
+ * the current assignee/priority (either may have been dropped after
+ * a Jira rejection) plus the outward issue link, and must return the
+ * full `fields` object for POST /rest/api/3/issue.
+ *
+ * Jira rejects the WHOLE create when one optional field is invalid
+ * (unassignable account, priority not on the project's screen).
+ * Drop only the offending optional field, say so, and retry once
+ * per field; every other failure surfaces unchanged. Afterwards the
+ * issue is read back to confirm the requested assignee/priority
+ * were really stored.
+ */
+async function createIssueWithFallback({
+  project,
+  issueType,
+  summary,
+  descriptionDoc,
+  labels,
+  duedate,
+  assigneeAccountId,
+  priorityName,
+  linkToIssueKey,
+}) {
+  const base = await siteUrl();
   const warnings = [];
   let assignee = assigneeAccountId ? String(assigneeAccountId) : "";
   let priority = priorityName ? String(priorityName) : "";
@@ -280,28 +267,10 @@ export async function createJiraIssueFromActionPlan({
       fields: {
         project: { key: project },
         issuetype: { id: issueType },
-        summary: actionPlan.title,
-        description: {
-          type: "doc",
-          version: 1,
-          content: [
-            {
-              type: "paragraph",
-              content: [
-                {
-                  type: "text",
-                  text:
-                    `MATCHDAY CONTROL action\n` +
-                    `Fixture: ${opponent}\n` +
-                    `Kickoff: ${kickoff}\n` +
-                    `Action: ${actionPlan.title}`,
-                },
-              ],
-            },
-          ],
-        },
-        labels: ["matchday-control", label],
-        ...(actionPlan.dueOn ? { duedate: actionPlan.dueOn } : {}),
+        summary,
+        description: descriptionDoc,
+        labels,
+        ...(duedate ? { duedate } : {}),
         // Atlassian account id only - never a display name.
         ...(assignee ? { assignee: { accountId: assignee } } : {}),
         ...(priority ? { priority: { name: priority } } : {}),
@@ -309,10 +278,6 @@ export async function createJiraIssueFromActionPlan({
       ...linkBlock,
     });
 
-  // Jira rejects the WHOLE create when one optional field is invalid
-  // (unassignable account, priority not on the project's screen).
-  // Drop only the offending optional field, say so, and retry once
-  // per field; every other failure surfaces unchanged.
   let response;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     response = await requestJira("/rest/api/3/issue", {
@@ -330,7 +295,7 @@ export async function createJiraIssueFromActionPlan({
     }
     if (response?.status === 400 && assignee && errors.assignee) {
       warnings.push(
-        `Jira would not assign this issue to the mapped account (${String(errors.assignee).slice(0, 120)}); it was created unassigned. Check the staff mapping and project permissions.`,
+        `Jira would not assign this issue to the mapped account (${String(errors.assignee).slice(0, 120)}); it was created unassigned. Check the scout's account link and project permissions.`,
       );
       assignee = "";
       continue;
@@ -377,6 +342,159 @@ export async function createJiraIssueFromActionPlan({
     /* verification is best-effort */
   }
   return { key, url: issueUrl(base, key), reused: false, warnings };
+}
+
+/**
+ * Creates (or reuses) a Jira issue for an approved action plan.
+ *
+ * Deduplication: before creating, Jira is searched for the unique
+ * `matchday-action-<plan id>` label. If a previous attempt created
+ * the issue but the app failed before saving the key, the existing
+ * issue is returned instead of a duplicate.
+ *
+ * The description uses Atlassian Document Format, required by the
+ * Jira Cloud REST API v3. Returns { key, url, reused } or throws -
+ * permission failures surface to the caller, never silently.
+ */
+export async function createJiraIssueFromActionPlan({
+  projectKey,
+  issueTypeId,
+  actionPlan,
+  fixture,
+  assigneeAccountId,
+  priorityName,
+  linkToIssueKey,
+}) {
+  const project = String(projectKey || "").trim();
+  const issueType = String(issueTypeId || "").trim();
+  if (!project) throw new Error("Choose a Jira project first.");
+  if (!issueType) throw new Error("Choose a Jira issue type first.");
+  if (!actionPlan?.id || !actionPlan?.title) {
+    throw new Error("The action plan is missing its id or title.");
+  }
+
+  const base = await siteUrl();
+  const label = `matchday-action-${actionPlan.id}`;
+  const existing = await findIssueByLabel(label);
+  if (existing?.key) {
+    return {
+      key: String(existing.key),
+      url: issueUrl(base, existing.key),
+      reused: true,
+      warnings: [],
+    };
+  }
+
+  const opponent = fixture?.opponent ? String(fixture.opponent) : "Fixture";
+  const kickoff = fixture?.kickoffAt ? String(fixture.kickoffAt) : "";
+
+  return createIssueWithFallback({
+    project,
+    issueType,
+    summary: actionPlan.title,
+    descriptionDoc: {
+      type: "doc",
+      version: 1,
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text:
+                `MATCHDAY CONTROL action\n` +
+                `Fixture: ${opponent}\n` +
+                `Kickoff: ${kickoff}\n` +
+                `Action: ${actionPlan.title}`,
+            },
+          ],
+        },
+      ],
+    },
+    labels: ["matchday-control", label],
+    duedate: actionPlan.dueOn || undefined,
+    assigneeAccountId,
+    priorityName,
+    linkToIssueKey,
+  });
+}
+
+/**
+ * Creates (or reuses) the Jira task for a SCOUT DESK scouting
+ * assignment, e.g. "SCOUT-104 - Evaluate Player A".
+ *
+ * Deduplication: Jira is searched for the unique
+ * `scout-desk-assignment-<assignment id>` label first, so a retry or
+ * a second click never produces a duplicate issue. The assignee is
+ * the scout's Atlassian account id resolved server-side from their
+ * linked login - never a display name and never a client-supplied
+ * id. Returns { key, url, reused, warnings } or throws.
+ */
+export async function createJiraIssueFromScoutingAssignment({
+  projectKey,
+  issueTypeId,
+  assignment,
+  target,
+  scoutName,
+  fixture,
+  assigneeAccountId,
+  priorityName,
+}) {
+  const project = String(projectKey || "").trim();
+  const issueType = String(issueTypeId || "").trim();
+  if (!project) throw new Error("Choose a Jira project first.");
+  if (!issueType) throw new Error("Choose a Jira issue type first.");
+  if (!assignment?.id || !assignment?.title) {
+    throw new Error("The scouting assignment is missing its id or title.");
+  }
+
+  const base = await siteUrl();
+  const label = `scout-desk-assignment-${assignment.id}`;
+  const existing = await findIssueByLabel(label);
+  if (existing?.key) {
+    return {
+      key: String(existing.key),
+      url: issueUrl(base, existing.key),
+      reused: true,
+      warnings: [],
+    };
+  }
+
+  const lines = [
+    "SCOUT DESK scouting assignment",
+    `Assignment: ${assignment.title}`,
+  ];
+  if (target?.name) lines.push(`Player: ${target.name}`);
+  if (target?.position) lines.push(`Position: ${target.position}`);
+  if (target?.currentClub) lines.push(`Current club: ${target.currentClub}`);
+  if (scoutName) lines.push(`Scout: ${scoutName}`);
+  if (fixture?.opponent) {
+    lines.push(
+      `Fixture: ${fixture.opponent}` +
+        (fixture.kickoffAt ? ` (${String(fixture.kickoffAt)})` : ""),
+    );
+  }
+  if (assignment.dueOn) lines.push(`Observation deadline: ${assignment.dueOn}`);
+
+  return createIssueWithFallback({
+    project,
+    issueType,
+    summary: assignment.title,
+    descriptionDoc: {
+      type: "doc",
+      version: 1,
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: lines.join("\n") }],
+        },
+      ],
+    },
+    labels: ["scout-desk", label],
+    duedate: assignment.dueOn || undefined,
+    assigneeAccountId,
+    priorityName,
+  });
 }
 
 /**

@@ -5,20 +5,19 @@ export function issueKeyFromContext(context) {
   return typeof key === "string" && KEY.test(key) ? key : "";
 }
 
-/** Reads the previous/new kickoff out of a change event's details. */
-export function kickoffLines(details) {
-  const d = details && typeof details === "object" ? details : {};
-  const prev = d.previousKickoffAt || d.previousKickoff || d.from;
-  const next = d.newKickoffAt || d.newKickoff || d.to;
-  const lines = [];
-  if (prev) lines.push({ label: "Original kickoff", value: String(prev) });
-  if (next) lines.push({ label: "Revised kickoff", value: String(next) });
-  return lines;
+/** "Opponent · kickoff" for the assigned observation fixture. */
+export function fixtureLabel(fixture) {
+  if (!fixture || typeof fixture !== "object") return "";
+  const opponent = fixture.opponent ? String(fixture.opponent) : "";
+  const kickoff = fixture.kickoffAt ? String(fixture.kickoffAt) : "";
+  if (opponent && kickoff) return `${opponent} · ${kickoff}`;
+  return opponent || kickoff;
 }
 
 export function panelState(error) {
   if (!error) return "ready";
   if (error.status === 404) return "unlinked";
   if (error.status === 401 || error.status === 403) return "denied";
+  if (error.status === 502 || error.status === 503) return "error";
   return "error";
 }

@@ -12,6 +12,15 @@ export interface ScoutingAssignmentsRow {
   observation_note: string | null;
   status: string;
   completed_at: string | Date | null;
+  jira_issue_id: string | null;
+  jira_issue_key: string | null;
+  jira_status: string | null;
+  jira_status_category: string | null;
+  jira_assignee_account_id: string | null;
+  jira_due_on: string | null;
+  jira_needs_review: boolean;
+  jira_event_at: string | Date | null;
+  jira_synced_at: string | Date | null;
   created_at: string | Date;
   updated_at: string | Date;
   scout_name?: string | null;
@@ -49,6 +58,14 @@ export function toScoutingAssignments(row: ScoutingAssignmentsRow) {
     targetName: row.target_name ?? undefined,
     status: row.status,
     completedAt: iso(row.completed_at),
+    jiraIssueId: row.jira_issue_id ?? undefined,
+    jiraIssueKey: row.jira_issue_key ?? undefined,
+    jiraStatus: row.jira_status ?? undefined,
+    jiraStatusCategory: row.jira_status_category ?? undefined,
+    jiraAssigneeAccountId: row.jira_assignee_account_id ?? undefined,
+    jiraDueOn: row.jira_due_on ? String(row.jira_due_on).slice(0, 10) : undefined,
+    jiraNeedsReview: Boolean(row.jira_needs_review),
+    jiraSyncedAt: iso(row.jira_synced_at) ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -166,6 +183,9 @@ export class ScoutingAssignmentsRepository {
       observationNote?: string;
       status?: string;
       completedAt?: string | null;
+      jiraIssueKey?: string;
+      jiraIssueId?: string | null;
+      jiraSyncedAt?: string;
     },
   ): Promise<ScoutingAssignmentsRow | null> {
     const sets: string[] = [];
@@ -199,6 +219,15 @@ export class ScoutingAssignmentsRepository {
     }
     if (fields.completedAt !== undefined) {
       push("completed_at", fields.completedAt);
+    }
+    if (fields.jiraIssueKey !== undefined) {
+      push("jira_issue_key", fields.jiraIssueKey);
+    }
+    if (fields.jiraIssueId !== undefined) {
+      push("jira_issue_id", fields.jiraIssueId);
+    }
+    if (fields.jiraSyncedAt !== undefined) {
+      push("jira_synced_at", fields.jiraSyncedAt);
     }
 
     if (sets.length === 0) {

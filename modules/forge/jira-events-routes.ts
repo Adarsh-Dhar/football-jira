@@ -17,6 +17,7 @@ import {
   needsCanonicalFetch,
   eventTimeFromPayload,
 } from "../features/change-impact-engine/services/index.ts";
+import { ScoutingJiraService } from "../features/recruitment-scouting-talent-identification/services/scouting-jira.service.ts";
 import type { JiraIssueState } from "../features/change-impact-engine/services/jira-sync.logic.ts";
 import { runWithClubContext } from "../shared/database/context.ts";
 import {
@@ -115,9 +116,18 @@ router.post("/jira-events", async (req, res) => {
   const final = state;
   let matched = 0;
   for (const { club_ref } of clubs.rows) {
-    const hit = await runWithClubContext(club_ref, async () =>
-      new JiraSyncService(db).applyIssueState(club_ref, final),
-    );
+    const hit = await runWithClubContext(club_ref, async () => {
+      // SCOUT DESK: Jira tasks linked to scouting assignments are
+      // the active product's sync target. The legacy action-plan
+      // sync stays as a fallback so issues linked before the
+      // conversion keep working.
+      const scouting = await new ScoutingJiraService(db).applyIssueState(
+        club_ref,
+        final,
+      );
+      if (scouting) return true;
+      return new JiraSyncService(db).applyIssueState(club_ref, final);
+    });
     if (hit) matched += 1;
   }
   res.status(200).json({ matched });

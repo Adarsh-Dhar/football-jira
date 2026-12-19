@@ -77,6 +77,12 @@ export {
 export type { ScoutsListQuery } from "./scouts.service.ts";
 
 export {
+  ScoutingJiraService,
+  getScoutingJiraService,
+} from "./scouting-jira.service.ts";
+export type { ScoutJiraContext } from "./scouting-jira.service.ts";
+
+export {
   ShortlistsService,
   getShortlistsService,
 } from "./shortlists.service.ts";
