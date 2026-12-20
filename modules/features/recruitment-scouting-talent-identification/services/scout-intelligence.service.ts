@@ -26,6 +26,11 @@ import {
   type ShortlistsRow,
 } from "../repositories/shortlists.repository.ts";
 import { invalidInput, shortlistsNotFound, targetsNotFound } from "../errors/index.ts";
+import { ExternalPlayerDataRepository, toStatisticsSnapshot } from "../repositories/external-player-data.repository.ts";
+import { ScoutVideosRepository } from "../repositories/scout-videos.repository.ts";
+import { ScoutObservationsService } from "./scout-observations.service.ts";
+import { ScoutVideosService } from "./scout-videos.service.ts";
+import { ExternalPlayerDataService } from "./external-player-data.service.ts";
 import {
   COMPARISON_RATINGS,
   POSITION_GROUPS,
@@ -58,6 +63,11 @@ const POSITION_TARGET_STATUS_RANK: Record<string, number> = {
 function iso(value: string | Date | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   return value instanceof Date ? value.toISOString() : String(value);
+}
+
+function isoDate(value: string | Date | null | undefined): string | null {
+  const text = iso(value);
+  return text === null ? null : text.slice(0, 10);
 }
 
 // Squad-plan position/notes schemas allow very long free text; the
@@ -134,6 +144,9 @@ function publicReport(row: {
   mental: number | null;
   positional_suitability: number | null;
   potential: number | null;
+  template_position_key?: string | null;
+  template_version?: number | null;
+  weighted_score?: number | string | null;
 }) {
   const ratings: Record<string, number> = {};
   const snake: Record<string, number | null> = {
@@ -164,6 +177,12 @@ function publicReport(row: {
     matchEvidence: row.match_evidence ?? null,
     summary: row.summary,
     submittedAt: iso(row.submitted_at),
+    templatePositionKey: row.template_position_key ?? null,
+    templateVersion: row.template_version ?? null,
+    weightedScore:
+      row.weighted_score === null || row.weighted_score === undefined
+        ? null
+        : Number(row.weighted_score),
   };
 }
 
@@ -589,6 +608,41 @@ export class ScoutIntelligenceService {
     }
 
     const reportRows = await this.submittedReportsFor(clubId, ids, caller);
+
+    // Attach the immutable attribute-rating snapshots so template
+    // comparisons trace back to the same evidence as the legacy
+    // nine-rating comparison.
+    const reportIds = reportRows.map((r) => r.id);
+    const attributeRows = reportIds.length
+      ? await new ScoutingReportsRepository(this.db).listAttributeRatings(
+          clubId,
+          reportIds,
+        )
+      : [];
+    const attributesByReport = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        category: string;
+        weight: number;
+        rating: number;
+        comment: string | null;
+      }[]
+    >();
+    for (const row of attributeRows) {
+      const list = attributesByReport.get(row.report_id) ?? [];
+      list.push({
+        key: row.attribute_key,
+        name: row.attribute_name,
+        category: row.category,
+        weight: Number(row.weight),
+        rating: row.rating,
+        comment: row.comment,
+      });
+      attributesByReport.set(row.report_id, list);
+    }
+
     const comparisonInputs: ComparisonReportInput[] = reportRows.map((r) => ({
       id: r.id,
       targetId: r.target_id,
@@ -612,6 +666,14 @@ export class ScoutIntelligenceService {
         positionalSuitability: r.positional_suitability,
         potential: r.potential,
       },
+      templateId: r.template_id ?? null,
+      templateVersion: r.template_version ?? null,
+      templatePositionKey: r.template_position_key ?? null,
+      weightedScore:
+        r.weighted_score === null || r.weighted_score === undefined
+          ? null
+          : Number(r.weighted_score),
+      attributeRatings: attributesByReport.get(r.id) ?? [],
     }));
 
     const comparison = buildComparison(ids, comparisonInputs);
@@ -619,6 +681,8 @@ export class ScoutIntelligenceService {
 
     return {
       ratingKeys: COMPARISON_RATINGS,
+      mixedTemplates: comparison.mixedTemplates,
+      templateWarnings: comparison.templateWarnings,
       // false => the caller sees only their own reports.
       allScoutsIncluded: canManageReports(caller),
       leaders: comparison.leaders,
@@ -631,6 +695,10 @@ export class ScoutIntelligenceService {
         recommendations: t.recommendations,
         conflict: t.conflict,
         conflictReasons: t.conflictReasons,
+        template: t.template,
+        templateWarning: t.templateWarning,
+        weightedScore: t.weightedScore,
+        attributes: t.attributes,
         reports: t.reports.map((r) => ({
           id: r.id,
           scoutName: r.authorName,
@@ -1022,6 +1090,189 @@ export class ScoutIntelligenceService {
       targetsByStage: countBy(targets.rows),
       assignmentsByStatus: countBy(assignments.rows),
       submittedReports: Number(reports.rows[0]?.count ?? 0),
+    };
+  }
+
+  // ------------------------------------------- SCOUT DESK v27 --
+
+  /**
+   * External provider statistics plus GPS performance summaries
+   * for one recruit target. Provider stats keep their source,
+   * competition, season and fetch timestamp so the agent can never
+   * present them as scout ratings. When no provider is configured
+   * the response says so explicitly instead of inventing data.
+   */
+  async getPlayerStatistics(
+    clubId: string,
+    targetId: string,
+    caller?: ScoutingCaller,
+  ) {
+    const target = await new TargetsRepository(this.db).findById(
+      clubId,
+      targetId,
+    );
+    if (!target) throw targetsNotFound(targetId);
+
+    // --- external provider statistics -------------------------
+    const link = await new ExternalPlayerDataRepository(this.db).findLinkByTarget(
+      clubId,
+      targetId,
+    );
+    let providerStatistics: unknown[] = [];
+    let providerConfigured = false;
+    let providerName: string | undefined;
+    if (link) {
+      providerName = link.provider;
+      try {
+        const service = new ExternalPlayerDataService(this.db);
+        providerStatistics = await service.getStatistics(
+          clubId,
+          link.provider_player_id,
+        );
+        providerConfigured = service.providerStatus
+          ? (await service.providerStatus()).configured
+          : true;
+      } catch {
+        // Provider unavailable or upstream failure: report the
+        // state explicitly; cached snapshots remain visible below.
+        providerStatistics = [];
+      }
+      if (!providerConfigured) {
+        // Fall back to whatever snapshots are already cached.
+        const snapshots = await new ExternalPlayerDataRepository(
+          this.db,
+        ).findStatisticsSnapshot(
+          clubId,
+          link.provider,
+          link.provider_player_id,
+        );
+        providerStatistics = snapshots.map(toStatisticsSnapshot);
+      }
+    }
+
+    // --- GPS / sports-science performance ----------------------
+    // Observations attach to the recruit target directly (new
+    // imports) or to the linked squad player (converted targets).
+    const playerId = target.squad_player_id ?? null;
+    const gps = await this.db.query<{
+      metric_key: string;
+      metric_unit: string | null;
+      metric_value: number;
+      session_date: string | Date;
+      sessions: string;
+    }>(
+      `SELECT metric_key, metric_unit,
+              (ARRAY_AGG(metric_value ORDER BY session_date DESC))[1]
+                AS metric_value,
+              MAX(session_date) AS session_date,
+              COUNT(DISTINCT COALESCE(external_session_id::text, id::text))
+                AS sessions
+       FROM perf_metric_observations
+       WHERE club_id = $1
+         AND (target_id = $2 OR ($3::uuid IS NOT NULL AND player_id = $3))
+       GROUP BY metric_key, metric_unit
+       ORDER BY metric_key`,
+      [clubId, targetId, playerId],
+    );
+
+    return {
+      target: publicTarget(target),
+      externalProvider: providerName ?? null,
+      providerConfigured,
+      providerStatistics,
+      gpsPerformance: {
+        subject: playerId ? "squad_player" : "recruitment_target",
+        metrics: gps.rows.map((r) => ({
+          metricKey: r.metric_key,
+          metricUnit: r.metric_unit ?? undefined,
+          latestValue: Number(r.metric_value),
+          latestSessionDate: iso(r.session_date),
+          sessionCount: Number(r.sessions),
+        })),
+        note: gps.rows.length === 0
+          ? "No GPS measurements imported for this player yet"
+          : undefined,
+      },
+    };
+  }
+
+  /**
+   * Timestamped video observations for one target. Visibility
+   * follows the same rules as the Observations screen: reviewers
+   * see the department, scouts see their own entries.
+   */
+  async getPlayerObservations(
+    clubId: string,
+    targetId: string,
+    caller?: ScoutingCaller,
+  ) {
+    const target = await new TargetsRepository(this.db).findById(
+      clubId,
+      targetId,
+    );
+    if (!target) throw targetsNotFound(targetId);
+    const result = await new ScoutObservationsService(this.db).listForTarget(
+      clubId,
+      targetId,
+      caller,
+    );
+    return {
+      target: publicTarget(target),
+      videos: result.videos,
+      observations: result.observations,
+    };
+  }
+
+  /**
+   * Video library entries for one target. External watch URLs are
+   * deliberately NOT returned - the agent gets metadata and
+   * timestamp references only, never unrestricted access links.
+   */
+  async getPlayerVideos(
+    clubId: string,
+    targetId: string,
+    caller?: ScoutingCaller,
+  ) {
+    const target = await new TargetsRepository(this.db).findById(
+      clubId,
+      targetId,
+    );
+    if (!target) throw targetsNotFound(targetId);
+
+    const videos = await new ScoutVideosService(this.db).list(clubId, {
+      targetId,
+      page: 1,
+      pageSize: MAX_TARGETS_PAGE,
+    });
+    const clips = await new ScoutVideosRepository(this.db).listClips(
+      clubId,
+      { targetId, page: 1, limit: 200 },
+    );
+
+    return {
+      target: publicTarget(target),
+      videos: videos.data.map((v) => ({
+        id: v.id,
+        title: v.title,
+        videoSource: v.videoSource,
+        provider: v.provider ?? null,
+        providerFileId: v.providerFileId ?? null,
+        fixtureRef: v.fixtureRef ?? null,
+        opponent: v.opponent ?? null,
+        competition: v.competition ?? null,
+        matchDate: v.matchDate ?? null,
+        durationMs: v.durationMs ?? null,
+        createdAt: v.createdAt ?? null,
+      })),
+      clips: clips.rows.map((c) => ({
+        id: c.id,
+        videoId: c.video_id,
+        targetId: c.target_id ?? null,
+        startMs: c.start_ms,
+        endMs: c.end_ms,
+        title: c.title,
+        eventCategory: c.event_category ?? null,
+      })),
     };
   }
 }

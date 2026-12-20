@@ -20,6 +20,7 @@ import RecruitmentPage from "./RecruitmentPage";
 import ReportsPage from "./ReportsPage";
 import ScoutDashboardPage from "./ScoutDashboardPage";
 import ShortlistsPage from "./ShortlistsPage";
+import VideosPage from "./VideosPage";
 import SquadPage from "./SquadPage";
 import TacticalPage from "./TacticalPage";
 import TrainingPage from "./TrainingPage";
@@ -41,6 +42,7 @@ export const PAGE_COMPONENTS = {
   assignments: AssignmentsPage,
   reports: ReportsPage,
   shortlists: ShortlistsPage,
+  videos: VideosPage,
   "club-operations": ClubOperationsPage,
   "people-academy": PeopleAcademyPage,
   finance: FinancePage,

@@ -2,14 +2,20 @@ import { Router } from "express";
 import { Permission } from "../policies/permissions.ts";
 import {
   auditAccess, auditMutation, authenticate, idempotency, requireClubContext,
-  requirePermission, validateBody, validateParams, validateQuery,
+  requirePermission, strictRateLimit, validateBody, validateParams, validateQuery,
 } from "../middleware/index.ts";
 import {
+  columnProfileCreateSchema,
+  columnProfileParamsSchema,
+  columnProfileUpdateSchema,
   commitImportSchema,
   createSchema,
   idParamsSchema,
   listQuerySchema,
   metricsQuerySchema,
+  parseCsvSchema,
+  providerParamsSchema,
+  syncProviderSchema,
   updateSchema,
   upsertMappingSchema,
   validateImportSchema,
@@ -32,6 +38,16 @@ router.get("/metrics", requirePermission(Permission.GpsImportsRead), validateQue
 router.get("/metrics/aggregate", requirePermission(Permission.GpsImportsRead), auditAccess({ action: "gps-imports.metrics.aggregate", resourceType: "gps-imports" }), controller.aggregateMetric);
 router.get("/athlete-mappings", requirePermission(Permission.GpsImportsRead), auditAccess({ action: "gps-imports.mappings.list", resourceType: "gps-imports" }), controller.mappings);
 router.post("/athlete-mappings", requirePermission(Permission.GpsImportsManage), idempotency(), validateBody(upsertMappingSchema), auditMutation({ action: "gps-imports.mappings.upsert", resourceType: "gps-imports" }), controller.upsertMapping);
+
+// SCOUT DESK v27: RFC 4180 CSV parsing with per-club column
+// profiles, plus provider-ready synchronization status/sync.
+// Registered before /:id so literal segments win.
+router.post("/parse-csv", requirePermission(Permission.GpsImportsManage), validateBody(parseCsvSchema), auditAccess({ action: "gps-imports.parse-csv", resourceType: "gps-imports" }), controller.parseCsv);
+router.get("/column-profiles", requirePermission(Permission.GpsImportsRead), auditAccess({ action: "gps-imports.column-profiles.list", resourceType: "gps-imports" }), controller.listColumnProfiles);
+router.post("/column-profiles", requirePermission(Permission.GpsImportsManage), idempotency(), validateBody(columnProfileCreateSchema), auditMutation({ action: "gps-imports.column-profiles.create", resourceType: "gps-imports" }), controller.createColumnProfile);
+router.patch("/column-profiles/:id", requirePermission(Permission.GpsImportsManage), validateParams(columnProfileParamsSchema), validateBody(columnProfileUpdateSchema), auditMutation({ action: "gps-imports.column-profiles.update", resourceType: "gps-imports" }), controller.updateColumnProfile);
+router.get("/providers", requirePermission(Permission.GpsImportsRead), auditAccess({ action: "gps-imports.providers.list", resourceType: "gps-imports" }), controller.listProviders);
+router.post("/providers/:provider/sync", requirePermission(Permission.GpsImportsManage), strictRateLimit, validateParams(providerParamsSchema), validateBody(syncProviderSchema), idempotency(), auditMutation({ action: "gps-imports.providers.sync", resourceType: "gps-imports" }), controller.syncProvider);
 
 router.get("/:id", requirePermission(Permission.GpsImportsRead), validateParams(idParamsSchema), auditAccess({ action: "gps-imports.get", resourceType: "gps-imports" }), controller.get);
 router.patch("/:id", requirePermission(Permission.GpsImportsManage), validateParams(idParamsSchema), validateBody(updateSchema), auditMutation({ action: "gps-imports.update", resourceType: "gps-imports" }), controller.update);

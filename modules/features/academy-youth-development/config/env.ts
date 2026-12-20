@@ -101,6 +101,13 @@ export const envSchema = z.object({
   SPORTMONKS_API_TOKEN: optionalNonEmpty,
   SPORTMONKS_BASE_URL: url.optional().or(z.literal("")),
 
+  // API-Football (api-sports.io) - external player discovery for
+  // SCOUT DESK recruitment. Optional: the provider reports an
+  // explicit unavailable state when no key is configured.
+  API_FOOTBALL_API_KEY: optionalNonEmpty,
+  API_FOOTBALL_BASE_URL: url.optional().or(z.literal("")),
+  API_FOOTBALL_CACHE_TTL_SECONDS: positiveInt.optional(),
+
   // VEO
   VEO_ENVIRONMENT: z.enum(["uat", "production"]).optional(),
   VEO_CLIENT_ID: optionalNonEmpty,

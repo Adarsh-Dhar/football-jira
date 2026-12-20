@@ -5,6 +5,10 @@ import {
   ScoutingReportsRepository,
   toScoutingReports,
 } from "../repositories/scouting-reports.repository.ts";
+import {
+  EvaluationTemplatesRepository,
+  toEvaluationAttribute,
+} from "../repositories/evaluation-templates.repository.ts";
 import { EventOutboxWriter } from "../repositories/event-outbox.repository.ts";
 import {
   accessDenied,
@@ -18,6 +22,7 @@ import {
   SCOUTING_REPORTS_STATUSES,
   SCOUTING_REPORTS_STATUS_TRANSITIONS,
   domainEventMeta,
+  evaluateAttributes,
   isValidTransition,
   paginatedResult,
 } from "../utils/index.ts";
@@ -46,10 +51,18 @@ export interface ScoutingReportRatingsInput {
   potential?: number;
 }
 
+export interface ScoutingReportAttributeRatingInput {
+  key: string;
+  rating: number;
+  comment?: string;
+}
+
 export interface CreateScoutingReportsInput extends ScoutingReportRatingsInput {
   title: string;
   targetId?: string;
   assignmentId?: string;
+  templateId?: string;
+  attributeRatings?: ScoutingReportAttributeRatingInput[];
   technical?: string;
   tactical?: string;
   summary?: string;
@@ -185,11 +198,139 @@ function assertEditable(
   }
 }
 
+interface ResolvedEvaluation {
+  templateId: string;
+  templateVersion: number;
+  templatePositionKey: string;
+  weightedScore: number | null;
+  evaluationComplete: boolean;
+  /** Rated attributes only - the immutable snapshot rows. */
+  snapshot: {
+    templateAttributeId?: string;
+    attributeKey: string;
+    attributeName: string;
+    category: string;
+    weight: number;
+    rating: number;
+    comment?: string;
+  }[];
+}
+
 export class ScoutingReportsService {
   private readonly repo: ScoutingReportsRepository;
 
   constructor(private readonly db: SqlClient) {
     this.repo = new ScoutingReportsRepository(db);
+  }
+
+  /**
+   * Resolve the evaluation template and score for a report.
+   *
+   * Template selection order: an explicit templateId wins; otherwise
+   * the target's position picks the active positional template (with
+   * the generic template as fallback). Returns null when the caller
+   * supplied no evaluation input and there is nothing to preserve.
+   */
+  private async resolveEvaluation(
+    db: SqlClient,
+    clubId: string,
+    input: {
+      templateId?: string;
+      targetId?: string | null;
+      attributeRatings?: ScoutingReportAttributeRatingInput[];
+      /** Existing snapshot ratings carried over on template change. */
+      carryOverRatings?: {
+        attribute_key: string;
+        rating: number;
+        comment: string | null;
+      }[];
+      /** Existing template kept when only ratings are resubmitted. */
+      existingTemplateId?: string | null;
+    },
+  ): Promise<ResolvedEvaluation | null> {
+    const templates = new EvaluationTemplatesRepository(db);
+
+    let template = null;
+    if (input.templateId) {
+      template = await templates.findById(clubId, input.templateId);
+      if (!template) {
+        throw invalidInput("The evaluation template does not belong to this club");
+      }
+    } else if (input.targetId) {
+      // Position-driven resolution: look up the target's position.
+      const positionKey = await this.targetPositionKey(
+        db,
+        clubId,
+        input.targetId,
+      );
+      template = await templates.resolveForPosition(clubId, positionKey);
+    } else if (input.existingTemplateId) {
+      template = await templates.findById(clubId, input.existingTemplateId);
+    } else if (input.attributeRatings) {
+      // Ratings without any template context evaluate against the
+      // generic template so keys still validate.
+      template = await templates.resolveForPosition(clubId, null);
+    }
+
+    if (!template) return null;
+
+    const attributes = (await templates.listAttributes(clubId, template.id)).map(
+      toEvaluationAttribute,
+    );
+
+    const ratingsInput =
+      input.attributeRatings ??
+      (input.carryOverRatings ?? []).map((r) => ({
+        key: r.attribute_key,
+        rating: r.rating,
+        comment: r.comment ?? undefined,
+      }));
+
+    const evaluation = evaluateAttributes(attributes, ratingsInput);
+    if (evaluation.unknownKeys.length > 0) {
+      throw invalidInput(
+        `Unknown evaluation attributes: ${evaluation.unknownKeys.join(", ")}`,
+      );
+    }
+
+    const attributeIdByKey = new Map(
+      (await templates.listAttributes(clubId, template.id)).map((a) => [
+        a.attribute_key,
+        a.id,
+      ]),
+    );
+
+    return {
+      templateId: template.id,
+      templateVersion: template.version,
+      templatePositionKey: template.position_key,
+      weightedScore: evaluation.weightedScore,
+      evaluationComplete: evaluation.complete,
+      snapshot: evaluation.ratings
+        .filter((r) => r.rating !== null)
+        .map((r) => ({
+          templateAttributeId: attributeIdByKey.get(r.key),
+          attributeKey: r.key,
+          attributeName: r.name,
+          category: r.category,
+          weight: r.weight,
+          rating: r.rating as number,
+          comment: r.comment,
+        })),
+    };
+  }
+
+  private async targetPositionKey(
+    db: SqlClient,
+    clubId: string,
+    targetId: string,
+  ): Promise<string | null> {
+    const result = await db.query<{ position: string | null }>(
+      `SELECT position FROM recruit_targets
+       WHERE club_id = $1 AND id = $2`,
+      [clubId, targetId],
+    );
+    return result.rows[0]?.position ?? null;
   }
 
   async list(
@@ -229,7 +370,20 @@ export class ScoutingReportsService {
     if (!row || !visibleToCaller(row, caller)) {
       throw scoutingReportsNotFound(scouting_reportsId);
     }
-    return toScoutingReports(row);
+    const ratings = await this.repo.listAttributeRatings(clubId, [
+      scouting_reportsId,
+    ]);
+    return {
+      ...toScoutingReports(row),
+      attributeRatings: ratings.map((r) => ({
+        key: r.attribute_key,
+        name: r.attribute_name,
+        category: r.category,
+        weight: Number(r.weight),
+        rating: r.rating,
+        comment: r.comment ?? undefined,
+      })),
+    };
   }
 
   async create(
@@ -248,6 +402,15 @@ export class ScoutingReportsService {
         caller,
       );
     }
+
+    // Position-specific evaluation: an explicit template wins,
+    // otherwise the target's position selects the active template.
+    const evaluation = await this.resolveEvaluation(this.db, clubId, {
+      templateId: input.templateId,
+      targetId: input.targetId,
+      attributeRatings: input.attributeRatings,
+    });
+
     const record = await withTransaction(this.db, async (tx) => {
       const repo = new ScoutingReportsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -276,7 +439,16 @@ export class ScoutingReportsService {
         matchEvidence: input.matchEvidence,
         recommendation: input.recommendation,
         confidence: input.confidence,
+        templateId: evaluation?.templateId,
+        templateVersion: evaluation?.templateVersion,
+        templatePositionKey: evaluation?.templatePositionKey,
+        weightedScore: evaluation?.weightedScore ?? null,
+        evaluationComplete: evaluation?.evaluationComplete ?? false,
       });
+
+      if (evaluation) {
+        await repo.replaceAttributeRatings(clubId, row.id, evaluation.snapshot);
+      }
 
       await outbox.append(
         createScoutingReportsEvent(
@@ -320,6 +492,37 @@ export class ScoutingReportsService {
       }
     }
 
+    // Evaluation inputs: templateId / attributeRatings / a target
+    // change all re-resolve the template and recompute the weighted
+    // score. When only the template changes, existing attribute
+    // ratings carry over by key where the new template defines them.
+    const evaluationRequested =
+      fields.templateId !== undefined ||
+      fields.attributeRatings !== undefined ||
+      fields.targetId !== undefined;
+    let evaluation: ResolvedEvaluation | null = null;
+    if (evaluationRequested) {
+      const carryOver =
+        fields.attributeRatings === undefined &&
+        (fields.templateId !== undefined || fields.targetId !== undefined)
+          ? await this.repo.listAttributeRatings(clubId, [scouting_reportsId])
+          : undefined;
+      evaluation = await this.resolveEvaluation(this.db, clubId, {
+        // A changed target re-resolves the template by position;
+        // otherwise an explicit templateId or the report's current
+        // template is kept.
+        templateId: fields.templateId,
+        targetId: fields.targetId,
+        attributeRatings: fields.attributeRatings,
+        carryOverRatings: carryOver?.map((r) => ({
+          attribute_key: r.attribute_key,
+          rating: r.rating,
+          comment: r.comment,
+        })),
+        existingTemplateId: existing.template_id,
+      });
+    }
+
     const updated = await withTransaction(this.db, async (tx) => {
       const repo = new ScoutingReportsRepository(tx);
       const outbox = new EventOutboxWriter(tx);
@@ -345,9 +548,26 @@ export class ScoutingReportsService {
         matchEvidence: fields.matchEvidence,
         recommendation: fields.recommendation,
         confidence: fields.confidence,
+        ...(evaluation
+          ? {
+              templateId: evaluation.templateId,
+              templateVersion: evaluation.templateVersion,
+              templatePositionKey: evaluation.templatePositionKey,
+              weightedScore: evaluation.weightedScore,
+              evaluationComplete: evaluation.evaluationComplete,
+            }
+          : {}),
       });
       if (!row) {
         throw scoutingReportsNotFound(scouting_reportsId);
+      }
+
+      if (evaluation) {
+        await repo.replaceAttributeRatings(
+          clubId,
+          scouting_reportsId,
+          evaluation.snapshot,
+        );
       }
 
       await outbox.append(
@@ -409,7 +629,17 @@ export class ScoutingReportsService {
           key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
         ] != null,
     );
-    if (!hasRating) missing.push("at least one rating");
+    const attributeRows = existing.template_id
+      ? await this.repo.listAttributeRatings(clubId, [scouting_reportsId])
+      : [];
+    const hasAttributeRating = attributeRows.length > 0;
+    if (!hasRating && !hasAttributeRating) missing.push("at least one rating");
+    // A templated evaluation must have every required attribute
+    // rated before it can be submitted; incomplete drafts stay
+    // editable.
+    if (existing.template_id && !existing.evaluation_complete) {
+      missing.push("all required evaluation attributes");
+    }
     if (missing.length > 0) {
       throw invalidInput(
         `Cannot submit the scouting report: missing ${missing.join(", ")}`,

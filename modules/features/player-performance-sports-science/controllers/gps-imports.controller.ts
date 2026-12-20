@@ -1,9 +1,14 @@
 import type { Request, Response } from "express";
 
 import { HttpError } from "../errors/app-error.ts";
-import { getGpsImportService } from "../services/index.ts";
+import {
+  getGpsCsvService,
+  getGpsImportService,
+  getGpsSyncService,
+} from "../services/index.ts";
 import type {
   CommitImportInput,
+  ParseCsvInput,
   CreateGpsImportInput,
   GpsImportListQuery,
   MetricListQuery,
@@ -103,6 +108,7 @@ export const controller = {
     const service = await getGpsImportService();
     const result = await service.aggregateMetric(clubId, {
       playerId: req.query.playerId as string | undefined,
+      targetId: req.query.targetId as string | undefined,
       metricKey: req.query.metricKey as string,
       from: req.query.from as string | undefined,
       to: req.query.to as string | undefined,
@@ -124,10 +130,86 @@ export const controller = {
       clubId,
       req.body as {
         externalAthleteId: string;
-        playerId: string;
+        playerId?: string;
+        targetId?: string;
         source?: string;
       },
     );
     res.status(201).json({ data: mapping });
+  },
+
+
+  async parseCsv(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getGpsCsvService();
+    const result = await service.parse(
+      clubId,
+      req.body as ParseCsvInput,
+    );
+    res.json({ data: result });
+  },
+
+  async listColumnProfiles(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getGpsCsvService();
+    const result = await service.listProfiles(
+      clubId,
+      req.query.source as string | undefined,
+    );
+    res.json(result);
+  },
+
+  async createColumnProfile(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getGpsCsvService();
+    const record = await service.createProfile(
+      clubId,
+      actorId,
+      req.body as {
+        name: string;
+        source: string;
+        format: "long" | "wide";
+        columnMapping: Record<string, string>;
+        isActive?: boolean;
+      },
+    );
+    res.status(201).json({ data: record });
+  },
+
+  async updateColumnProfile(req: Request, res: Response) {
+    const { clubId } = context(req);
+    const service = await getGpsCsvService();
+    const record = await service.updateProfile(
+      clubId,
+      req.params.id as string,
+      req.body as {
+        name?: string;
+        format?: "long" | "wide";
+        columnMapping?: Record<string, string>;
+        isActive?: boolean;
+      },
+    );
+    res.json({ data: record });
+  },
+
+  async listProviders(req: Request, res: Response) {
+    const service = await getGpsSyncService();
+    const result = await service.listProviders();
+    res.json({ data: result });
+  },
+
+  async syncProvider(req: Request, res: Response) {
+    const { clubId, actorId } = context(req);
+    const service = await getGpsSyncService();
+    const result = await service.syncProvider(
+      clubId,
+      actorId,
+      {
+        provider: req.params.provider as string,
+        ...(req.body as { from: string; to: string }),
+      },
+      req.requestId,
+    );
+    res.json({ data: result });
   },
 };

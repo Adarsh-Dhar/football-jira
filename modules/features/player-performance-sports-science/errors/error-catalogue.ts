@@ -41,6 +41,10 @@ export const ERROR_CATALOGUE: Record<
     status: 422,
     message: "Invalid GPS import status transition",
   },
+  [PERF_ERROR_CODES.CSV_COLUMN_PROFILE_NOT_FOUND]: {
+    status: 404,
+    message: "CSV column mapping profile not found",
+  },
 
   [PERF_ERROR_CODES.TRAINING_LOAD_NOT_FOUND]: {
     status: 404,

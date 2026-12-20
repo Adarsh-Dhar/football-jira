@@ -68,11 +68,15 @@ export interface ValidateImportInput {
 }
 
 export interface CommitImportInput extends ValidateImportInput {
+  /** externalAthleteId -> squad playerId corrections. */
   mappings?: Record<string, string>;
+  /** externalAthleteId -> recruit targetId corrections. */
+  targetMappings?: Record<string, string>;
 }
 
 export interface MetricListQuery {
   playerId?: string;
+  targetId?: string;
   metricKey?: string;
   from?: string;
   to?: string;
@@ -95,6 +99,7 @@ export interface ImportValidationReport {
   athletes: {
     externalAthleteId: string;
     playerId: string | null;
+    targetId: string | null;
     playerName?: string;
   }[];
 }
@@ -174,49 +179,48 @@ export class GpsImportService {
     };
 
     const athleteIds = [...new Set(input.rows.map((r) => r.externalAthleteId))];
-    const mappingCache = new Map<string, string | null>();
-    const mappings = await this.metrics.listAthleteMappings(clubId);
-    for (const m of mappings) {
-      mappingCache.set(m.external_athlete_id, m.player_id);
-    }
+    const mappingCache = await this.subjectMappings(this.metrics, clubId);
 
     const seen = new Set<string>();
-    const playerCache = new Map<string, boolean>();
+    const subjectCache = new Map<string, boolean>();
 
     for (let index = 0; index < input.rows.length; index += 1) {
       const row = input.rows[index]!;
       const athleteId = row.externalAthleteId;
 
-      let playerId = mappingCache.get(athleteId) ?? null;
-      if (playerId === null || playerId === undefined) {
+      const subject = mappingCache.get(athleteId) ?? null;
+      if (!subject) {
         if (!report.unmappedAthletes.includes(athleteId)) {
           report.unmappedAthletes.push(athleteId);
         }
         report.errors.push({
           index,
           externalAthleteId: athleteId,
-          reason: "No club player mapped to this external athlete id",
+          reason: "No club player or recruitment target mapped to this external athlete id",
         });
         continue;
       }
 
-      if (!playerCache.has(playerId)) {
-        playerCache.set(
-          playerId,
-          await this.metrics.clubPlayerExists(clubId, playerId),
+      const subjectKey = subject.playerId ?? `target:${subject.targetId}`;
+      if (!subjectCache.has(subjectKey)) {
+        subjectCache.set(
+          subjectKey,
+          await this.metrics.subjectExists(clubId, subject),
         );
       }
-      if (!playerCache.get(playerId)) {
+      if (!subjectCache.get(subjectKey)) {
         report.errors.push({
           index,
           externalAthleteId: athleteId,
-          reason: "Mapped player is not in this club's squad",
+          reason: subject.playerId
+            ? "Mapped player is not in this club's squad"
+            : "Mapped recruitment target is not in this club",
         });
         continue;
       }
 
       const naturalKey = [
-        playerId,
+        subjectKey,
         row.externalSessionId ?? "",
         row.metricKey,
         row.sessionDate,
@@ -233,7 +237,8 @@ export class GpsImportService {
 
       const exists = await this.metrics.observationExists({
         clubId,
-        playerId,
+        playerId: subject?.playerId,
+        targetId: subject?.targetId,
         metricKey: row.metricKey,
         sessionDate: row.sessionDate,
         externalSessionId: row.externalSessionId,
@@ -242,7 +247,7 @@ export class GpsImportService {
         report.duplicates.push({
           index,
           externalAthleteId: athleteId,
-          reason: "Already imported for this player, session and metric",
+          reason: "Already imported for this subject, session and metric",
         });
         continue;
       }
@@ -251,13 +256,38 @@ export class GpsImportService {
     }
 
     for (const athleteId of athleteIds) {
+      const subject = mappingCache.get(athleteId) ?? null;
       report.athletes.push({
         externalAthleteId: athleteId,
-        playerId: mappingCache.get(athleteId) ?? null,
+        playerId: subject?.playerId ?? null,
+        targetId: subject?.targetId ?? null,
       });
     }
 
     return report;
+  }
+
+  /** externalAthleteId -> subject (squad player XOR recruit target). */
+  private async subjectMappings(
+    metrics: MetricRepository,
+    clubId: string,
+    overrides?: Record<string, string>,
+    targetOverrides?: Record<string, string>,
+  ): Promise<Map<string, { playerId?: string; targetId?: string }>> {
+    const map = new Map<string, { playerId?: string; targetId?: string }>();
+    for (const m of await metrics.listAthleteMappings(clubId)) {
+      map.set(m.external_athlete_id, {
+        playerId: m.player_id ?? undefined,
+        targetId: m.target_id ?? undefined,
+      });
+    }
+    for (const [ext, playerId] of Object.entries(overrides ?? {})) {
+      map.set(ext, { playerId });
+    }
+    for (const [ext, targetId] of Object.entries(targetOverrides ?? {})) {
+      map.set(ext, { targetId });
+    }
+    return map;
   }
 
   /**
@@ -279,7 +309,8 @@ export class GpsImportService {
       const outbox = new EventOutboxWriter(tx);
 
       // Persist user-supplied athlete corrections first; each
-      // mapped player must belong to this club's squad.
+      // mapped subject (squad player or recruit target) must belong
+      // to this club.
       const mappingErrors: ImportRowIssue[] = [];
       for (const [externalAthleteId, playerId] of Object.entries(
         input.mappings ?? {},
@@ -300,6 +331,25 @@ export class GpsImportService {
           source: input.source,
         });
       }
+      for (const [externalAthleteId, targetId] of Object.entries(
+        input.targetMappings ?? {},
+      )) {
+        const exists = await metrics.clubTargetExists(clubId, targetId);
+        if (!exists) {
+          mappingErrors.push({
+            index: -1,
+            externalAthleteId,
+            reason: `Mapped recruitment target ${targetId} is not in this club`,
+          });
+          continue;
+        }
+        await metrics.upsertAthleteMapping({
+          clubId,
+          externalAthleteId,
+          targetId,
+          source: input.source,
+        });
+      }
 
       const gpsImport = await imports.create({
         clubId,
@@ -312,6 +362,7 @@ export class GpsImportService {
         clubId,
         input.rows,
         input.mappings,
+        input.targetMappings,
       );
 
       const observations = [];
@@ -319,7 +370,8 @@ export class GpsImportService {
         observations.push({
           clubId,
           importId: gpsImport.id,
-          playerId: item.playerId,
+          playerId: item.subject.playerId,
+          targetId: item.subject.targetId,
           metricKey: item.row.metricKey,
           metricValue: item.row.metricValue,
           metricUnit: item.row.metricUnit,
@@ -373,58 +425,67 @@ export class GpsImportService {
     clubId: string,
     rows: MetricRowInput[],
     overrides?: Record<string, string>,
+    targetOverrides?: Record<string, string>,
   ): Promise<{
-    importable: { row: MetricRowInput; playerId: string }[];
+    importable: {
+      row: MetricRowInput;
+      subject: { playerId?: string; targetId?: string };
+    }[];
     errors: ImportRowIssue[];
     duplicates: ImportRowIssue[];
   }> {
     const result = {
-      importable: [] as { row: MetricRowInput; playerId: string }[],
+      importable: [] as {
+        row: MetricRowInput;
+        subject: { playerId?: string; targetId?: string };
+      }[],
       errors: [] as ImportRowIssue[],
       duplicates: [] as ImportRowIssue[],
     };
 
-    const mappingCache = new Map<string, string | null>();
-    for (const m of await metrics.listAthleteMappings(clubId)) {
-      mappingCache.set(m.external_athlete_id, m.player_id);
-    }
-    for (const [ext, playerId] of Object.entries(overrides ?? {})) {
-      mappingCache.set(ext, playerId);
-    }
+    const mappingCache = await this.subjectMappings(
+      metrics,
+      clubId,
+      overrides,
+      targetOverrides,
+    );
 
     const seen = new Set<string>();
-    const playerCache = new Map<string, boolean>();
+    const subjectCache = new Map<string, boolean>();
 
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index]!;
       const athleteId = row.externalAthleteId;
-      const playerId = mappingCache.get(athleteId) ?? null;
+      const subject = mappingCache.get(athleteId) ?? null;
 
-      if (!playerId) {
+      if (!subject) {
         result.errors.push({
           index,
           externalAthleteId: athleteId,
-          reason: "No club player mapped to this external athlete id",
+          reason: "No club player or recruitment target mapped to this external athlete id",
         });
         continue;
       }
-      if (!playerCache.has(playerId)) {
-        playerCache.set(
-          playerId,
-          await metrics.clubPlayerExists(clubId, playerId),
+      const subjectKey = subject.playerId ?? `target:${subject.targetId}`;
+      if (!subjectCache.has(subjectKey)) {
+        subjectCache.set(
+          subjectKey,
+          await metrics.subjectExists(clubId, subject),
         );
       }
-      if (!playerCache.get(playerId)) {
+      if (!subjectCache.get(subjectKey)) {
         result.errors.push({
           index,
           externalAthleteId: athleteId,
-          reason: "Mapped player is not in this club's squad",
+          reason: subject.playerId
+            ? "Mapped player is not in this club's squad"
+            : "Mapped recruitment target is not in this club",
         });
         continue;
       }
 
       const naturalKey = [
-        playerId,
+        subjectKey,
         row.externalSessionId ?? "",
         row.metricKey,
         row.sessionDate,
@@ -441,7 +502,8 @@ export class GpsImportService {
 
       const exists = await metrics.observationExists({
         clubId,
-        playerId,
+        playerId: subject.playerId,
+        targetId: subject.targetId,
         metricKey: row.metricKey,
         sessionDate: row.sessionDate,
         externalSessionId: row.externalSessionId,
@@ -450,12 +512,12 @@ export class GpsImportService {
         result.duplicates.push({
           index,
           externalAthleteId: athleteId,
-          reason: "Already imported for this player, session and metric",
+          reason: "Already imported for this subject, session and metric",
         });
         continue;
       }
 
-      result.importable.push({ row, playerId });
+      result.importable.push({ row, subject });
     }
 
     return result;
@@ -466,6 +528,7 @@ export class GpsImportService {
     const limit = query.pageSize ?? 100;
     const { rows, total } = await this.metrics.listObservations(clubId, {
       playerId: query.playerId,
+      targetId: query.targetId,
       metricKey: query.metricKey,
       from: query.from,
       to: query.to,
@@ -479,6 +542,7 @@ export class GpsImportService {
     clubId: string,
     input: {
       playerId?: string;
+      targetId?: string;
       metricKey: string;
       from?: string;
       to?: string;
@@ -499,21 +563,33 @@ export class GpsImportService {
     clubId: string,
     input: {
       externalAthleteId: string;
-      playerId: string;
+      playerId?: string;
+      targetId?: string;
       source?: string;
     },
   ) {
-    const exists = await this.metrics.clubPlayerExists(clubId, input.playerId);
+    if (Boolean(input.playerId) === Boolean(input.targetId)) {
+      throw invalidInput(
+        "Provide exactly one of playerId or targetId",
+      );
+    }
+    const exists = await this.metrics.subjectExists(clubId, {
+      playerId: input.playerId,
+      targetId: input.targetId,
+    });
     if (!exists) {
       throw invalidInput(
-        "Mapped player is not in this club's squad",
-        { playerId: input.playerId },
+        input.playerId
+          ? "Mapped player is not in this club's squad"
+          : "Mapped recruitment target is not in this club",
+        { playerId: input.playerId, targetId: input.targetId },
       );
     }
     const row = await this.metrics.upsertAthleteMapping({
       clubId,
       externalAthleteId: input.externalAthleteId,
       playerId: input.playerId,
+      targetId: input.targetId,
       source: input.source,
     });
     return toAthleteMapping(row);

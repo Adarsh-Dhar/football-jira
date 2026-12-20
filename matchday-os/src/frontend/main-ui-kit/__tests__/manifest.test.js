@@ -66,7 +66,10 @@ describe("scout intelligence (SCOUT DESK phase 10)", () => {
     expect(m["rovo:mcp"]).toHaveLength(1);
     expect([...actions.keys()].sort()).toEqual([
       "compare-players",
+      "get-player-observations",
       "get-player-profile",
+      "get-player-statistics",
+      "get-player-videos",
       "get-positional-analysis",
       "get-recruitment-pipeline",
       "get-scouting-reports",

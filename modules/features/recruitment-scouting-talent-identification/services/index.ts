@@ -71,6 +71,46 @@ export type {
 } from "./scouting-reports.service.ts";
 
 export {
+  EvaluationTemplatesService,
+  getEvaluationTemplatesService,
+} from "./evaluation-templates.service.ts";
+export type {
+  EvaluationTemplatesListQuery,
+  CreateEvaluationTemplateInput,
+  UpdateEvaluationTemplateInput,
+} from "./evaluation-templates.service.ts";
+
+export {
+  ScoutVideosService,
+  getScoutVideosService,
+} from "./scout-videos.service.ts";
+export type {
+  ClipsListQuery,
+  CreateClipInput,
+  CreateScoutVideoInput,
+  ScoutVideosListQuery,
+  UpdateClipInput,
+  UpdateScoutVideoInput,
+} from "./scout-videos.service.ts";
+
+export {
+  ScoutObservationsService,
+  getScoutObservationsService,
+} from "./scout-observations.service.ts";
+export type {
+  CreateObservationInput,
+  ScoutObservationsListQuery,
+  UpdateObservationInput,
+} from "./scout-observations.service.ts";
+
+export {
+  ExternalPlayerDataService,
+  getExternalPlayerDataService,
+  MAX_SEARCH_RESULTS,
+} from "./external-player-data.service.ts";
+export type { ExternalPlayerSearchParams } from "./external-player-data.service.ts";
+
+export {
   ScoutsService,
   getScoutsService,
 } from "./scouts.service.ts";

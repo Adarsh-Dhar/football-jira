@@ -25,4 +25,16 @@ export const Permission = {
   ReportsManage: "recruit.reports.manage",
   ScoutsRead: "recruit.scouts.read",
   ScoutsManage: "recruit.scouts.manage",
+  // SCOUT DESK v27: position-specific evaluation templates.
+  EvaluationTemplatesRead: "recruit.evaluation-templates.read",
+  EvaluationTemplatesManage: "recruit.evaluation-templates.manage",
+  // External player discovery (API-Football and future providers).
+  ExternalPlayersRead: "recruit.external-players.read",
+  ExternalPlayersManage: "recruit.external-players.manage",
+  // Scouting video library and timestamped observations.
+  ScoutVideosRead: "recruit.scout-videos.read",
+  ScoutVideosManage: "recruit.scout-videos.manage",
+  ScoutObservationsRead: "recruit.scout-observations.read",
+  ScoutObservationsManage: "recruit.scout-observations.manage",
+  ScoutObservationsReview: "recruit.scout-observations.review",
 } as const;

@@ -73,6 +73,14 @@ export const integrationsConfig = {
       "https://api.sportmonks.com/v3/football",
   },
 
+  apiFootball: {
+    enabled: Boolean(env().API_FOOTBALL_API_KEY),
+    baseUrl:
+      env().API_FOOTBALL_BASE_URL ??
+      "https://v3.football.api-sports.io",
+    cacheTtlSeconds: env().API_FOOTBALL_CACHE_TTL_SECONDS ?? 86_400,
+  },
+
   veo: {
     enabled: Boolean(env().VEO_CLIENT_ID),
     environment: env().VEO_ENVIRONMENT ?? "uat",

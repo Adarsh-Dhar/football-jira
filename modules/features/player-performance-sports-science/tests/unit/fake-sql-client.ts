@@ -30,6 +30,7 @@ interface Tables {
   perf_audit_logs: Row[];
   perf_event_outbox: Row[];
   perf_reference_data: Row[];
+  recruit_targets: Row[];
 }
 
 let idCounter = 0;
@@ -59,6 +60,7 @@ const TABLE_NAMES = [
   "perf_audit_logs",
   "perf_event_outbox",
   "perf_reference_data",
+  "recruit_targets",
 ] as const;
 
 type TableName = (typeof TABLE_NAMES)[number];
@@ -119,6 +121,7 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
     next_attempt_at: null,
   },
   perf_reference_data: { club_id: null, active: true, sort_order: 0 },
+  recruit_targets: {},
 };
 
 function tableFor(sql: string): TableName | null {
@@ -149,6 +152,7 @@ export class FakeSqlClient implements SqlClient {
     perf_audit_logs: [],
     perf_event_outbox: [],
     perf_reference_data: [],
+    recruit_targets: [],
   };
 
   /** Every statement executed, for assertions. */
@@ -203,8 +207,13 @@ export class FakeSqlClient implements SqlClient {
     ) {
       return this.observationExists(sql, params);
     }
-    // Single-column existence probes (squad_players, mappings).
-    if (/^SELECT \w+ FROM (squad_players|perf_athlete_mappings) WHERE/.test(sql)) {
+    // Single-column existence probes (squad_players, mappings,
+    // recruitment targets).
+    if (
+      /^SELECT \w+ FROM (squad_players|perf_athlete_mappings|recruit_targets) WHERE/.test(
+        sql,
+      )
+    ) {
       return this.probeSelect(sql, params);
     }
 
@@ -218,7 +227,7 @@ export class FakeSqlClient implements SqlClient {
   // ------------------------------------------- metric pipeline ----
 
   private upsertAthleteMapping(params: unknown[]) {
-    const [clubId, externalAthleteId, playerId, source] = params;
+    const [clubId, externalAthleteId, playerId, targetId, source] = params;
     const rows = this.tables.perf_athlete_mappings;
     const existing = rows.find(
       (r) =>
@@ -226,6 +235,7 @@ export class FakeSqlClient implements SqlClient {
     );
     if (existing) {
       existing.player_id = playerId;
+      existing.target_id = targetId;
       existing.source = source ?? null;
       existing.updated_at = now();
       return this.ok([{ ...existing }]);
@@ -235,6 +245,7 @@ export class FakeSqlClient implements SqlClient {
       club_id: clubId,
       external_athlete_id: externalAthleteId,
       player_id: playerId,
+      target_id: targetId,
       source: source ?? null,
       created_at: now(),
       updated_at: now(),
@@ -521,9 +532,9 @@ export class FakeSqlClient implements SqlClient {
       return m[2] === ">=" ? left >= right : left <= right;
     }
 
-    // COALESCE(col, '') = COALESCE($n, '')
+    // COALESCE(col[::type], '') = COALESCE($n, '')
     m = cond.match(
-      /^COALESCE\((?:\w+\.)?(\w+),\s*''\)\s*=\s*COALESCE\(\$(\d+),\s*''\)$/i,
+      /^COALESCE\((?:\w+\.)?(\w+)(?:::\w+)?,\s*''\)\s*=\s*COALESCE\(\$(\d+),\s*''\)$/i,
     );
     if (m) {
       const left = String(row[m[1]!] ?? "");

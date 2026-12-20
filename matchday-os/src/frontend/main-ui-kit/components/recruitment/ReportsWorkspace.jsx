@@ -4,15 +4,14 @@ import { Box, Button, Inline, SectionMessage, Stack, Text } from "@forge/react";
 import { apiRequest } from "../../api";
 import { canPerform } from "../../workflows/permissions";
 import StatusBadge from "../shared/StatusBadge";
-import FormRenderer from "../shared/FormRenderer";
 import ScoutReportDetail from "./ScoutReportDetail";
+import ScoutingReportForm from "./ScoutingReportForm";
 import { ScoutIntelligenceButton } from "./ScoutIntelligenceAssistant";
 import { reportsIntelligencePrompt } from "./scout-intelligence-prompts";
 import { LoadingOrError, Panel, normaliseError, softPanelStyles, useApiList } from "../shared/ui";
 
 const BASE = "/modules/recruitment-scouting-talent-identification";
 const REPORTS_PATH = `${BASE}/scouting-reports`;
-const EVALUATION_FORM = "scouting-report-evaluation";
 
 /**
  * ReportsWorkspace is the SCOUT DESK Reports screen: every scouting
@@ -70,15 +69,10 @@ export default function ReportsWorkspace({ roles = [] }) {
       }
     >
       {editing ? (
-        <FormRenderer
-          formId={EVALUATION_FORM}
-          record={editing === "new" ? undefined : editing}
+        <ScoutingReportForm
+          report={editing === "new" ? undefined : editing}
           onClose={() => setEditing(null)}
-          onCreated={() => {
-            setEditing(null);
-            reports.reload();
-          }}
-          onUpdated={() => {
+          onSaved={() => {
             setEditing(null);
             reports.reload();
           }}

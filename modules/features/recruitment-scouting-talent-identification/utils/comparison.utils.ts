@@ -19,6 +19,15 @@ export type ComparisonRating = (typeof COMPARISON_RATINGS)[number];
 /** Rating spread (max - min across scouts) at or above this is a disagreement. */
 export const RATING_CONFLICT_SPREAD = 3;
 
+export interface ComparisonAttributeRating {
+  key: string;
+  name?: string;
+  category?: string;
+  weight?: number;
+  rating: number;
+  comment?: string | null;
+}
+
 export interface ComparisonReportInput {
   id: string;
   targetId: string;
@@ -32,6 +41,12 @@ export interface ComparisonReportInput {
   summary: string | null;
   submittedAt: string | null;
   ratings: Partial<Record<ComparisonRating, number | null>>;
+  // Position-specific evaluation snapshot (SCOUT DESK v27).
+  templateId?: string | null;
+  templateVersion?: number | null;
+  templatePositionKey?: string | null;
+  weightedScore?: number | null;
+  attributeRatings?: ComparisonAttributeRating[];
 }
 
 export interface RatingSummary {
@@ -42,6 +57,24 @@ export interface RatingSummary {
   count: number;
   /** max - min, or null with fewer than two ratings. */
   spread: number | null;
+}
+
+export interface AttributeComparison {
+  key: string;
+  name: string | null;
+  category: string | null;
+  average: number | null;
+  min: number | null;
+  max: number | null;
+  count: number;
+  spread: number | null;
+  /** Per-report ratings for scout attribution. */
+  ratings: {
+    reportId: string;
+    authorName: string | null;
+    rating: number;
+    comment: string | null;
+  }[];
 }
 
 export interface TargetComparison {
@@ -55,12 +88,28 @@ export interface TargetComparison {
   conflict: boolean;
   conflictReasons: string[];
   reports: ComparisonReportInput[];
+  // ---- position-specific template evaluation (v27) ----
+  /** Dominant template signature used for attribute comparison. */
+  template: {
+    id: string | null;
+    version: number | null;
+    positionKey: string | null;
+  } | null;
+  /** Set when the player's reports span different templates/versions. */
+  templateWarning: string | null;
+  /** Weighted-score summary across comparable reports only. */
+  weightedScore: RatingSummary | null;
+  /** Matching template attributes compared across scouts. */
+  attributes: Record<string, AttributeComparison>;
 }
 
 export interface ComparisonResult {
   targets: TargetComparison[];
   /** Per attribute: the target id(s) with the highest average (ties all listed). */
   leaders: Record<ComparisonRating, string[]>;
+  /** True when compared players use different positional templates. */
+  mixedTemplates: boolean;
+  templateWarnings: string[];
 }
 
 function round1(value: number): number {
@@ -81,6 +130,52 @@ function summarise(values: number[]): RatingSummary {
     count: values.length,
     spread: values.length > 1 ? max - min : null,
   };
+}
+
+interface TemplateSignature {
+  id: string | null;
+  version: number | null;
+  positionKey: string | null;
+}
+
+function signatureOf(report: ComparisonReportInput): string {
+  return [
+    report.templateId ?? "",
+    report.templateVersion ?? "",
+    report.templatePositionKey ?? "",
+  ].join("|");
+}
+
+function signatureParts(signature: string): TemplateSignature {
+  const [id, version, positionKey] = signature.split("|");
+  return {
+    id: id || null,
+    version: version ? Number(version) : null,
+    positionKey: positionKey || null,
+  };
+}
+
+/**
+ * Pick the template signature covering the most reports; ties break
+ * toward the most recently submitted report's signature.
+ */
+function dominantSignature(
+  reports: readonly ComparisonReportInput[],
+): { signature: string; count: number; distinct: number } {
+  const counts = new Map<string, number>();
+  for (const r of reports) {
+    const sig = signatureOf(r);
+    counts.set(sig, (counts.get(sig) ?? 0) + 1);
+  }
+  let best = "";
+  let bestCount = 0;
+  for (const [sig, count] of counts) {
+    if (count > bestCount) {
+      best = sig;
+      bestCount = count;
+    }
+  }
+  return { signature: best, count: bestCount, distinct: counts.size };
 }
 
 export function buildComparison(
@@ -126,6 +221,79 @@ export function buildComparison(
       conflictReasons.push(`Wide rating spread: ${wide.join(", ")}`);
     }
 
+    // ---- template-aware attribute comparison ----
+    const dominant = dominantSignature(own);
+    const comparable = own.filter(
+      (r) => signatureOf(r) === dominant.signature,
+    );
+    const templateParts = signatureParts(dominant.signature);
+    const hasTemplate = own.some((r) => r.templateId);
+
+    let templateWarning: string | null = null;
+    if (dominant.distinct > 1) {
+      templateWarning =
+        "This player's reports use different evaluation templates or versions; " +
+        "attribute comparison uses the dominant template only.";
+    }
+
+    // Union of attribute keys rated on the dominant template.
+    const attributeMap = new Map<string, AttributeComparison & { _values: number[] }>();
+    for (const report of comparable) {
+      for (const rating of report.attributeRatings ?? []) {
+        if (typeof rating.rating !== "number") continue;
+        let entry = attributeMap.get(rating.key);
+        if (!entry) {
+          entry = {
+            key: rating.key,
+            name: rating.name ?? null,
+            category: rating.category ?? null,
+            average: null,
+            min: null,
+            max: null,
+            count: 0,
+            spread: null,
+            ratings: [],
+            _values: [],
+          };
+          attributeMap.set(rating.key, entry);
+        }
+        entry.name = entry.name ?? rating.name ?? null;
+        entry.category = entry.category ?? rating.category ?? null;
+        entry._values.push(rating.rating);
+        entry.ratings.push({
+          reportId: report.id,
+          authorName: report.authorName,
+          rating: rating.rating,
+          comment: rating.comment ?? null,
+        });
+      }
+    }
+    const attributes: Record<string, AttributeComparison> = {};
+    for (const [key, entry] of attributeMap) {
+      const summary = summarise(entry._values);
+      attributes[key] = {
+        key: entry.key,
+        name: entry.name,
+        category: entry.category,
+        average: summary.average,
+        min: summary.min,
+        max: summary.max,
+        count: summary.count,
+        spread: summary.spread,
+        ratings: entry.ratings,
+      };
+    }
+
+    // Weighted scores compare only across reports sharing the same
+    // template id AND version - different versions are not comparable.
+    let weightedScore: RatingSummary | null = null;
+    if (hasTemplate && dominant.distinct === 1) {
+      const values = comparable
+        .map((r) => r.weightedScore)
+        .filter((v): v is number => typeof v === "number");
+      weightedScore = summarise(values);
+    }
+
     return {
       targetId,
       reportCount: own.length,
@@ -135,6 +303,10 @@ export function buildComparison(
       conflict: conflictReasons.length > 0,
       conflictReasons,
       reports: own,
+      template: hasTemplate ? templateParts : null,
+      templateWarning,
+      weightedScore,
+      attributes,
     };
   });
 
@@ -155,5 +327,29 @@ export function buildComparison(
     leaders[key] = ids;
   }
 
-  return { targets, leaders };
+  // Cross-player template check: weighted scores and attribute keys
+  // are only meaningful when players share a positional template.
+  const positionKeys = new Set(
+    targets
+      .map((t) => t.template?.positionKey)
+      .filter((k): k is string => Boolean(k)),
+  );
+  const templateWarnings = targets
+    .filter((t) => t.templateWarning)
+    .map(
+      (t) =>
+        `Player ${t.targetId}: ${t.templateWarning}`,
+    );
+  if (positionKeys.size > 1) {
+    templateWarnings.push(
+      "Compared players use different positional templates; weighted scores and attribute ratings are not directly comparable.",
+    );
+  }
+
+  return {
+    targets,
+    leaders,
+    mixedTemplates: positionKeys.size > 1,
+    templateWarnings,
+  };
 }

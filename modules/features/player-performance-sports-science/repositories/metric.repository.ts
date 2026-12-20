@@ -5,7 +5,8 @@ export interface AthleteMappingRow {
   id: string;
   club_id: string;
   external_athlete_id: string;
-  player_id: string;
+  player_id: string | null;
+  target_id: string | null;
   source: string | null;
   created_at: string | Date;
   updated_at: string | Date;
@@ -15,7 +16,8 @@ export interface MetricObservationRow {
   id: string;
   club_id: string;
   import_id: string | null;
-  player_id: string;
+  player_id: string | null;
+  target_id: string | null;
   metric_key: string;
   metric_value: number;
   metric_unit: string | null;
@@ -28,6 +30,7 @@ export interface MetricObservationRow {
 
 export interface MetricListOptions {
   playerId?: string;
+  targetId?: string;
   metricKey?: string;
   from?: string;
   to?: string;
@@ -52,7 +55,8 @@ export function toAthleteMapping(row: AthleteMappingRow) {
     id: row.id,
     clubId: row.club_id,
     externalAthleteId: row.external_athlete_id,
-    playerId: row.player_id,
+    playerId: row.player_id ?? undefined,
+    targetId: row.target_id ?? undefined,
     source: row.source ?? undefined,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -64,7 +68,8 @@ export function toMetricObservation(row: MetricObservationRow) {
     id: row.id,
     clubId: row.club_id,
     importId: row.import_id ?? undefined,
-    playerId: row.player_id,
+    playerId: row.player_id ?? undefined,
+    targetId: row.target_id ?? undefined,
     metricKey: row.metric_key,
     metricValue: row.metric_value,
     metricUnit: row.metric_unit ?? undefined,
@@ -79,10 +84,14 @@ export function toMetricObservation(row: MetricObservationRow) {
 export type AthleteMapping = ReturnType<typeof toAthleteMapping>;
 export type MetricObservation = ReturnType<typeof toMetricObservation>;
 
-export interface MetricObservationInput {
+export interface MetricSubject {
+  playerId?: string;
+  targetId?: string;
+}
+
+export interface MetricObservationInput extends MetricSubject {
   clubId: string;
   importId?: string;
-  playerId: string;
   metricKey: string;
   metricValue: number;
   metricUnit?: string;
@@ -97,25 +106,29 @@ export class MetricRepository {
 
   // ------------------------------------------------------- mappings --
 
+  /** Exactly one of playerId / targetId must be supplied. */
   async upsertAthleteMapping(input: {
     clubId: string;
     externalAthleteId: string;
-    playerId: string;
+    playerId?: string;
+    targetId?: string;
     source?: string;
   }): Promise<AthleteMappingRow> {
     const result = await this.db.query<AthleteMappingRow>(
       `INSERT INTO perf_athlete_mappings
-         (club_id, external_athlete_id, player_id, source)
-       VALUES ($1, $2, $3, $4)
+         (club_id, external_athlete_id, player_id, target_id, source)
+       VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (club_id, external_athlete_id)
        DO UPDATE SET player_id = EXCLUDED.player_id,
+                     target_id = EXCLUDED.target_id,
                      source = EXCLUDED.source,
                      updated_at = now()
        RETURNING *`,
       [
         input.clubId,
         input.externalAthleteId,
-        input.playerId,
+        input.playerId ?? null,
+        input.targetId ?? null,
         input.source ?? null,
       ],
     );
@@ -155,6 +168,7 @@ export class MetricRepository {
       "club_id",
       "import_id",
       "player_id",
+      "target_id",
       "metric_key",
       "metric_value",
       "metric_unit",
@@ -173,7 +187,8 @@ export class MetricRepository {
       values.push(
         input.clubId,
         input.importId ?? null,
-        input.playerId,
+        input.playerId ?? null,
+        input.targetId ?? null,
         input.metricKey,
         input.metricValue,
         input.metricUnit ?? null,
@@ -198,23 +213,27 @@ export class MetricRepository {
    */
   async observationExists(input: {
     clubId: string;
-    playerId: string;
+    playerId?: string;
+    targetId?: string;
     metricKey: string;
     sessionDate: string;
     externalSessionId?: string;
   }): Promise<boolean> {
     const result = await this.db.query<{ id: string }>(
       `SELECT id FROM perf_metric_observations
-       WHERE club_id = $1 AND player_id = $2 AND metric_key = $3
-         AND session_date = $4::date
-         AND COALESCE(external_session_id, '') = COALESCE($5, '')
+       WHERE club_id = $1 AND metric_key = $2
+         AND session_date = $3::date
+         AND COALESCE(external_session_id, '') = COALESCE($4, '')
+         AND COALESCE(player_id::text, '') = COALESCE($5, '')
+         AND COALESCE(target_id::text, '') = COALESCE($6, '')
        LIMIT 1`,
       [
         input.clubId,
-        input.playerId,
         input.metricKey,
         input.sessionDate,
         input.externalSessionId ?? null,
+        input.playerId ?? null,
+        input.targetId ?? null,
       ],
     );
     return result.rows.length > 0;
@@ -231,6 +250,7 @@ export class MetricRepository {
       conditions.push(clause.replace("?", `$${params.length}`));
     };
     if (options.playerId) add("o.player_id = ?", options.playerId);
+    if (options.targetId) add("o.target_id = ?", options.targetId);
     if (options.metricKey) add("o.metric_key = ?", options.metricKey);
     if (options.from) add("o.session_date >= ?::date", options.from);
     if (options.to) add("o.session_date <= ?::date", options.to);
@@ -263,6 +283,7 @@ export class MetricRepository {
   async aggregateMetric(input: {
     clubId: string;
     playerId?: string;
+    targetId?: string;
     metricKey: string;
     from?: string;
     to?: string;
@@ -272,6 +293,10 @@ export class MetricRepository {
     if (input.playerId) {
       params.push(input.playerId);
       conditions.push(`player_id = $${params.length}`);
+    }
+    if (input.targetId) {
+      params.push(input.targetId);
+      conditions.push(`target_id = $${params.length}`);
     }
     if (input.from) {
       params.push(input.from);
@@ -313,5 +338,34 @@ export class MetricRepository {
       [clubId, playerId],
     );
     return result.rows.length > 0;
+  }
+
+  /** True when the recruitment target exists in this club. */
+  async clubTargetExists(
+    clubId: string,
+    targetId: string,
+  ): Promise<boolean> {
+    const result = await this.db.query<{ id: string }>(
+      `SELECT id FROM recruit_targets
+       WHERE club_id = $1 AND id = $2
+       LIMIT 1`,
+      [clubId, targetId],
+    );
+    return result.rows.length > 0;
+  }
+
+  /** Resolve a mapping subject: squad player XOR recruit target. */
+  async subjectExists(
+    clubId: string,
+    subject: MetricSubject,
+  ): Promise<boolean> {
+    if (subject.playerId && subject.targetId) return false;
+    if (subject.playerId) {
+      return this.clubPlayerExists(clubId, subject.playerId);
+    }
+    if (subject.targetId) {
+      return this.clubTargetExists(clubId, subject.targetId);
+    }
+    return false;
   }
 }

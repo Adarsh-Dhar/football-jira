@@ -225,6 +225,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "recruit.restricted.scouting-reports.submit",
     "recruit.restricted.approvals.read",
     "recruit.restricted.approvals.manage",
+    // SCOUT DESK v27: the head scout owns evaluation templates,
+    // the video library and department evidence review.
+    "recruit.evaluation-templates.*",
+    "recruit.external-players.*",
+    "recruit.scout-videos.*",
+    "recruit.scout-observations.*",
     // Approved squad plans are the club's positional requirements;
     // the head scout needs them for recruitment coverage analysis.
     "season.restricted.squad-plans.read",
@@ -244,6 +250,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "recruit.restricted.scouting-reports.submit",
     "recruit.shortlists.read",
     "recruit.scouts.read",
+    // Scouts search external players, read active evaluation
+    // templates, view permitted videos and record their own
+    // observations. Video-library management stays with the head
+    // scout; observation services still scope writes to the author.
+    "recruit.evaluation-templates.read",
+    "recruit.external-players.read",
+    "recruit.scout-videos.read",
+    "recruit.scout-observations.read",
     "shared.calendar.read",
     "shared.tasks.read",
     "shared.notifications.read",
@@ -258,6 +272,13 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "recruit.restricted.approvals.read",
     "recruit.restricted.approvals.approve",
     "recruit.reports.read",
+    // Read-only access to scouting evidence for recruitment
+    // decisions: templates, external stats, videos, observations.
+    "recruit.evaluation-templates.read",
+    "recruit.external-players.read",
+    "recruit.scout-videos.read",
+    "recruit.scout-observations.read",
+    "recruit.scout-observations.review",
     // Recruitment leadership reviews the same approved squad plans
     // the head scout uses for positional coverage analysis.
     "season.restricted.squad-plans.read",

@@ -97,6 +97,13 @@ export const PAGE_PERMISSIONS = {
     CLUB_ROLES.HEAD_SCOUT,
     CLUB_ROLES.RECRUITMENT_DIRECTOR,
   ],
+  videos: [
+    CLUB_ROLES.ADMIN,
+    CLUB_ROLES.STAFF,
+    CLUB_ROLES.HEAD_SCOUT,
+    CLUB_ROLES.SCOUT,
+    CLUB_ROLES.RECRUITMENT_DIRECTOR,
+  ],
   "club-operations": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   "people-academy": [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF],
   finance: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.FINANCE],
@@ -186,6 +193,11 @@ export const ACTION_PERMISSIONS = {
   // own work; the recruitment director holds no assignments grant.
   "recruitment-scouting-talent-identification/scouting-assignments": {
     read: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.HEAD_SCOUT, CLUB_ROLES.SCOUT],
+    manage: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.HEAD_SCOUT],
+  },
+  // Scouting video library: head scouts manage assets and clips;
+  // scouts read the library and record their own observations.
+  "recruitment-scouting-talent-identification/videos": {
     manage: [CLUB_ROLES.ADMIN, CLUB_ROLES.STAFF, CLUB_ROLES.HEAD_SCOUT],
   },
   // Report submission is the normal assignment-completion path.

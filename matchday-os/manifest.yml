@@ -72,6 +72,15 @@ modules:
     - key: sd-rovo-pipeline
       remote: scout-api
       route: { path: /forge/rovo/pipeline-summary }
+    - key: sd-rovo-player-stats
+      remote: scout-api
+      route: { path: /forge/rovo/player-statistics }
+    - key: sd-rovo-player-obs
+      remote: scout-api
+      route: { path: /forge/rovo/player-observations }
+    - key: sd-rovo-player-videos
+      remote: scout-api
+      route: { path: /forge/rovo/player-videos }
   # Scout Intelligence actions: one per read endpoint. Every action
   # is read-only; nothing signs players, approves transfers or
   # records recruitment decisions.
@@ -233,6 +242,34 @@ modules:
         Pipeline summary: player counts per stage, assignment counts
         per status and total submitted reports.
       inputs: {}
+    - key: get-player-statistics
+      name: Get player statistics
+      endpoint: sd-rovo-player-stats
+      actionVerb: GET
+      description: >
+        External provider statistics and GPS performance summaries
+        for one target, with source, competition, season and
+        freshness attribution.
+      inputs:
+        targetId: *targetId
+    - key: get-player-observations
+      name: Get player observations
+      endpoint: sd-rovo-player-obs
+      actionVerb: GET
+      description: >
+        Timestamped match observations and linked videos for one
+        target, scoped to what the caller may see.
+      inputs:
+        targetId: *targetId
+    - key: get-player-videos
+      name: Get player videos
+      endpoint: sd-rovo-player-videos
+      actionVerb: GET
+      description: >
+        Video library metadata and clip timecodes for one target.
+        Watch URLs are never returned.
+      inputs:
+        targetId: *targetId
   # Playbooks the agent loads on demand (SKILL.md in each directory).
   # Preview feature. Tools must be actions declared above.
   rovo:skill:
@@ -244,15 +281,20 @@ modules:
           - list-scouting-targets
           - get-player-profile
           - get-scouting-reports
+          - get-player-statistics
+          - get-player-observations
+          - get-player-videos
     - key: prepare-recruitment-recommendation
       source:
         dir: src/rovo/skills/prepare-recruitment-recommendation
       dependencies:
         tools:
           - list-scouting-targets
-          - compare-players
           - get-player-profile
+          - compare-players
           - get-scouting-shortlist
+          - get-player-statistics
+          - get-player-observations
     - key: recruitment-briefing
       source:
         dir: src/rovo/skills/recruitment-briefing
@@ -265,6 +307,8 @@ modules:
           - compare-players
           - get-scouting-shortlist
           - get-recruitment-pipeline
+          - get-player-statistics
+          - get-player-observations
     - key: scout-workload-analyst
       source:
         dir: src/rovo/skills/scout-workload-analyst
@@ -282,6 +326,7 @@ modules:
           - get-positional-analysis
           - list-scouting-targets
           - get-scouting-shortlist
+          - get-player-statistics
   rovo:agent:
     - key: scout-intelligence-agent
       name: Scout Intelligence
@@ -308,6 +353,17 @@ modules:
 
         When evidence is thin - few or no submitted reports - say so
         plainly instead of guessing.
+
+        Use get-player-statistics, get-player-observations and
+        get-player-videos for deeper evidence. Always distinguish
+        external provider statistics from subjective scout ratings,
+        state the competition, season, source and freshness of any
+        statistic, and treat GPS session measurements as separate
+        from match performance. Never invent statistics, observations
+        or video content; when data is missing or a provider is not
+        configured, say so explicitly. Compare positional templates
+        only within the same position group and warn when templates
+        differ.
       conversationStarters:
         - Summarise the reports on [player]
         - Compare these three players
@@ -325,6 +381,9 @@ modules:
         - get-scouting-shortlist
         - get-positional-analysis
         - get-recruitment-pipeline
+        - get-player-statistics
+        - get-player-observations
+        - get-player-videos
       skills:
         - evaluate-player
         - prepare-recruitment-recommendation
@@ -343,6 +402,9 @@ modules:
         - get-scouting-shortlist
         - get-positional-analysis
         - get-recruitment-pipeline
+        - get-player-statistics
+        - get-player-observations
+        - get-player-videos
 resources:
   - key: issue-panel
     path: src/frontend/issue-panel

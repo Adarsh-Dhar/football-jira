@@ -131,6 +131,23 @@ export const ERROR_CATALOGUE: Record<
     message: "Invalid trials status transition",
   },
 
+  [CODES.SCOUT_VIDEOS_NOT_FOUND]: {
+    status: 404,
+    message: "Scout video not found",
+  },
+  [CODES.SCOUT_OBSERVATIONS_NOT_FOUND]: {
+    status: 404,
+    message: "Video observation not found",
+  },
+  [CODES.EXTERNAL_PLAYERS_NOT_FOUND]: {
+    status: 404,
+    message: "External player not found",
+  },
+  [CODES.EXTERNAL_PLAYERS_PROVIDER_UNAVAILABLE]: {
+    status: 503,
+    message: "The external player data provider is not configured",
+  },
+
   [CODES.DATABASE_ERROR]: {
     status: 500,
     message: "Database operation failed",

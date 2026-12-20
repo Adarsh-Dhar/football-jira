@@ -7,50 +7,66 @@ import {Field, LoadingOrError, Panel, normaliseError, optionValue, safeText, sof
 const MAPPINGS_PATH =
   "/modules/player-performance-sports-science/gps-imports/athlete-mappings";
 const PLAYERS_PATH = "/modules/squad-player-coordination/players";
+const TARGETS_PATH =
+  "/modules/recruitment-scouting-talent-identification/targets";
 
 /**
- * AthleteMapping maintains the externalAthleteId -> club player
- * lookup used by GPS imports. Corrections made here apply to all
- * future imports automatically.
+ * AthleteMapping maintains the externalAthleteId -> subject lookup
+ * used by GPS imports. A subject is either a squad player or a
+ * recruitment target (exactly one, enforced by the backend).
+ * Corrections made here apply to all future imports automatically.
  */
 export default function AthleteMapping() {
   const mappings = useApiList(MAPPINGS_PATH, { pageSize: 500 });
   const players = useApiList(PLAYERS_PATH, { pageSize: 200 });
+  // Optional: roles without recruit-targets read get an empty list
+  // and only squad-player mapping stays available.
+  const targets = useApiList(TARGETS_PATH, { pageSize: 200 });
   const [externalId, setExternalId] = useState("");
-  const [playerId, setPlayerId] = useState("");
+  const [subject, setSubject] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
-  const playerNameById = useMemo(() => {
-    const map = new Map();
-    for (const p of players.items) map.set(p.id, p.fullName);
-    return map;
-  }, [players.items]);
-
-  const playerOptions = useMemo(
-    () =>
-      players.items.map((p) => ({
+  const subjectOptions = useMemo(
+    () => [
+      { label: "Select a player or recruit…", value: "" },
+      ...players.items.map((p) => ({
         label: safeText(p.fullName, 60),
-        value: p.id,
+        value: `player:${p.id}`,
       })),
-    [players.items],
+      ...targets.items.map((t) => ({
+        label: `Recruit: ${safeText(t.title || t.name || t.id, 50)}`,
+        value: `target:${t.id}`,
+      })),
+    ],
+    [players.items, targets.items],
   );
+
+  const subjectNameByKey = useMemo(() => {
+    const map = new Map();
+    for (const p of players.items) map.set(`player:${p.id}`, p.fullName);
+    for (const t of targets.items) {
+      map.set(`target:${t.id}`, `Recruit: ${safeText(t.title || t.name || t.id, 50)}`);
+    }
+    return map;
+  }, [players.items, targets.items]);
 
   async function save() {
     setBusy(true);
     setError("");
     setSaved(false);
     try {
+      const [kind, id] = String(subject).split(":");
       await apiRequest(MAPPINGS_PATH, {
         method: "POST",
-        body: {
-          externalAthleteId: externalId.trim(),
-          playerId,
-        },
+        body:
+          kind === "target"
+            ? { externalAthleteId: externalId.trim(), targetId: id }
+            : { externalAthleteId: externalId.trim(), playerId: id },
       });
       setExternalId("");
-      setPlayerId("");
+      setSubject("");
       setSaved(true);
       await mappings.reload();
     } catch (err) {
@@ -63,7 +79,7 @@ export default function AthleteMapping() {
   return (
     <Panel
       title="Athlete mapping"
-      subtitle="Link external GPS athlete ids to club players so imports resolve automatically."
+      subtitle="Link external GPS athlete ids to a squad player or a recruitment target so imports resolve automatically."
     >
       <LoadingOrError
         loading={mappings.loading || players.loading}
@@ -85,24 +101,18 @@ export default function AthleteMapping() {
                 />
               </Field>
             </Box>
-            <Box xcss={{ minWidth: "220px" }}>
-              <Field label="Club player">
+            <Box xcss={{ minWidth: "260px" }}>
+              <Field label="Club player or recruit target">
                 <Select
-                  options={[
-                    { label: "Select a player…", value: "" },
-                    ...playerOptions,
-                  ]}
-                  value={optionValue([
-                    { label: "Select a player…", value: "" },
-                    ...playerOptions,
-                  ], playerId)}
-                  onChange={(e) => setPlayerId((e?.value ?? ""))}
+                  options={subjectOptions}
+                  value={optionValue(subjectOptions, subject)}
+                  onChange={(e) => setSubject(e?.value ?? "")}
                 />
               </Field>
             </Box>
             <Button
               appearance="primary"
-              isDisabled={busy || !externalId.trim() || !playerId}
+              isDisabled={busy || !externalId.trim() || !subject}
               onClick={() => void save()}
             >
               {busy ? "Saving…" : "Save mapping"}
@@ -118,18 +128,21 @@ export default function AthleteMapping() {
         </Text>
       ) : (
         <Stack space="space.100">
-          {mappings.items.map((m) => (
-            <Box key={m.id} xcss={softPanelStyles}>
-              <Inline spread="space-between" alignBlock="center">
-                <Text size="small" weight="semibold">
-                  {safeText(m.externalAthleteId, 60)}
-                </Text>
-                <Text size="small" color="color.text.subtle">
-                  → {safeText(playerNameById.get(m.playerId) || m.playerId, 60)}
-                </Text>
-              </Inline>
-            </Box>
-          ))}
+          {mappings.items.map((m) => {
+            const key = m.targetId ? `target:${m.targetId}` : `player:${m.playerId}`;
+            return (
+              <Box key={m.id} xcss={softPanelStyles}>
+                <Inline spread="space-between" alignBlock="center">
+                  <Text size="small" weight="semibold">
+                    {safeText(m.externalAthleteId, 60)}
+                  </Text>
+                  <Text size="small" color="color.text.subtle">
+                    → {safeText(subjectNameByKey.get(key) || key, 60)}
+                  </Text>
+                </Inline>
+              </Box>
+            );
+          })}
         </Stack>
       )}
     </Panel>

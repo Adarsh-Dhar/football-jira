@@ -55,6 +55,31 @@ export default function ScoutReportDetail({ report }) {
           </Inline>
         ) : null}
 
+        {report.templatePositionKey || report.weightedScore != null ? (
+          <Text size="small" color="color.text.subtle">
+            {report.templatePositionKey
+              ? `Template: ${safeText(report.templatePositionKey, 40)}`
+              : ""}
+            {report.templateVersion ? ` v${report.templateVersion}` : ""}
+            {report.weightedScore != null
+              ? ` · Weighted score ${Number(report.weightedScore).toFixed(1)}/10`
+              : ""}
+            {report.evaluationComplete === false ? " · evaluation incomplete" : ""}
+          </Text>
+        ) : null}
+
+        {report.attributeRatings?.length ? (
+          <Stack space="space.025">
+            {report.attributeRatings.map((a) => (
+              <Text key={a.key} size="small">
+                {safeText(a.name || a.key, 60)}: {a.rating}/10
+                {a.weight ? ` (weight ${a.weight})` : ""}
+                {a.comment ? ` — ${safeText(a.comment, 160)}` : ""}
+              </Text>
+            ))}
+          </Stack>
+        ) : null}
+
         {report.strengths ? (
           <Text size="small">Strengths: {safeText(report.strengths, 300)}</Text>
         ) : null}

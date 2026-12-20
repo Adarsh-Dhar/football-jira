@@ -43,6 +43,10 @@ export interface ReportForComparisonRow {
   mental: number | null;
   positional_suitability: number | null;
   potential: number | null;
+  template_id: string | null;
+  template_version: number | null;
+  template_position_key: string | null;
+  weighted_score: number | string | null;
 }
 
 function iso(value: string | Date | null | undefined): string | null {

@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 
 import { FakeSqlClient } from "./fake-sql-client.ts";
 import { ScoutingReportsService } from "../../services/scouting-reports.service.ts";
+import { EvaluationTemplatesService } from "../../services/evaluation-templates.service.ts";
+import { EvaluationTemplatesRepository } from "../../repositories/evaluation-templates.repository.ts";
 import { RECRUIT_ERROR_CODES } from "../../errors/index.ts";
 import { HttpError } from "../../errors/app-error.ts";
 
@@ -354,5 +356,144 @@ describe("ScoutingReportsService assignment ownership", () => {
       { userId: "head-1", permissions: ["recruit.scouting-assignments.manage"] },
     );
     assert.equal(created.assignmentId, "asg-other");
+  });
+});
+
+describe("ScoutingReportsService positional templates (v27)", () => {
+  async function seedTemplates(db: FakeSqlClient) {
+    await new EvaluationTemplatesRepository(db).ensureSeeded(CLUB);
+  }
+
+  function seedStriker(db: FakeSqlClient) {
+    db.seed("recruit_targets", [
+      {
+        id: "target-striker",
+        club_id: CLUB,
+        title: "Striker Proj",
+        position: "Striker",
+        status: "discovered",
+        squad_player_id: null,
+      },
+    ]);
+  }
+
+  it("auto-resolves the position template and stores an immutable rating snapshot", async () => {
+    const db = new FakeSqlClient();
+    await seedTemplates(db);
+    seedStriker(db);
+    const service = new ScoutingReportsService(db);
+
+    const created = await service.create(CLUB, "user-1", {
+      title: "Template eval",
+      targetId: "target-striker",
+      attributeRatings: [
+        { key: "finishing", rating: 8, comment: "Clinical" },
+        { key: "movement", rating: 6 },
+      ],
+    });
+
+    assert.equal(created.templatePositionKey, "striker");
+    assert.equal(created.templateVersion, 1);
+    assert.ok(created.templateId);
+    // Weighted: (8*1.5 + 6*1.2) / (1.5+1.2) = 19.2/2.7 -> 7.11
+    assert.equal(created.weightedScore, 7.11);
+    assert.equal(created.evaluationComplete, false);
+
+    // Snapshot rows persisted with weight copies.
+    const snaps = db.tables.recruit_scout_report_attribute_ratings;
+    assert.equal(snaps.length, 2);
+    assert.ok(snaps.every((s) => s.report_id === created.id));
+    assert.ok(snaps.every((s) => typeof s.weight === "number"));
+
+    // get() returns the attribute ratings.
+    const detail = await service.get(CLUB, created.id);
+    assert.equal(detail.attributeRatings!.length, 2);
+    assert.equal(
+      detail.attributeRatings!.find((r) => r.key === "finishing")!.comment,
+      "Clinical",
+    );
+  });
+
+  it("rejects ratings for attributes outside the template", async () => {
+    const db = new FakeSqlClient();
+    await seedTemplates(db);
+    seedStriker(db);
+    const service = new ScoutingReportsService(db);
+
+    await assert.rejects(
+      () =>
+        service.create(CLUB, "user-1", {
+          title: "Bad keys",
+          targetId: "target-striker",
+          attributeRatings: [{ key: "not_an_attribute", rating: 5 }],
+        }),
+      (error: unknown) => error instanceof HttpError && error.status === 400,
+    );
+  });
+
+  it("marks the evaluation complete only when all required attributes are rated", async () => {
+    const db = new FakeSqlClient();
+    await seedTemplates(db);
+    seedStriker(db);
+    const templates = new EvaluationTemplatesService(db);
+    const striker = await templates.resolveForPosition(CLUB, "striker");
+    const requiredKeys = striker!.attributes
+      .filter((a) => a.required)
+      .map((a) => a.key);
+
+    const reports = new ScoutingReportsService(db);
+    const complete = await reports.create(CLUB, "user-1", {
+      title: "Full eval",
+      targetId: "target-striker",
+      attributeRatings: requiredKeys.map((key) => ({ key, rating: 7 })),
+    });
+    assert.equal(complete.evaluationComplete, true);
+    assert.equal(complete.weightedScore, 7);
+
+    const partial = await reports.create(CLUB, "user-1", {
+      title: "Partial eval",
+      targetId: "target-striker",
+      attributeRatings: requiredKeys.slice(0, 1).map((key) => ({
+        key,
+        rating: 7,
+      })),
+    });
+    assert.equal(partial.evaluationComplete, false);
+  });
+
+  it("keeps historical snapshots when the template is later edited", async () => {
+    const db = new FakeSqlClient();
+    await seedTemplates(db);
+    seedStriker(db);
+    const reports = new ScoutingReportsService(db);
+    const created = await reports.create(CLUB, "user-1", {
+      title: "Snapshot test",
+      targetId: "target-striker",
+      attributeRatings: [{ key: "finishing", rating: 9 }],
+    });
+    const snapshotBefore = db.tables.recruit_scout_report_attribute_ratings.map(
+      (r) => ({ ...r }),
+    );
+
+    // Admin edits the striker template: rename + change weights.
+    const templates = new EvaluationTemplatesService(db);
+    const striker = await templates.resolveForPosition(CLUB, "striker");
+    await templates.update(
+      CLUB,
+      striker!.id,
+      {
+        attributes: [
+          { key: "finishing", name: "Finishing (new)", weight: 5, required: true },
+        ],
+      },
+      { userId: "head-1", permissions: ["recruit.evaluation-templates.manage"] },
+    );
+
+    const detail = await reports.get(CLUB, created.id);
+    const finishing = detail.attributeRatings!.find((r) => r.key === "finishing")!;
+    assert.equal(finishing.name, "Finishing");
+    assert.equal(finishing.weight, snapshotBefore[0]!.weight);
+    assert.equal(detail.weightedScore, created.weightedScore);
+    assert.equal(detail.templateVersion, 1);
   });
 });

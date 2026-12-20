@@ -66,6 +66,15 @@ class SpyService {
   async getPipelineSummary(clubId: string) {
     return this.record("getPipelineSummary", clubId, []);
   }
+  async getPlayerStatistics(clubId: string, targetId: string, caller: unknown) {
+    return this.record("getPlayerStatistics", clubId, [targetId, caller]);
+  }
+  async getPlayerObservations(clubId: string, targetId: string, caller: unknown) {
+    return this.record("getPlayerObservations", clubId, [targetId, caller]);
+  }
+  async getPlayerVideos(clubId: string, targetId: string, caller: unknown) {
+    return this.record("getPlayerVideos", clubId, [targetId, caller]);
+  }
 }
 
 function buildApp(opts: {
@@ -205,6 +214,66 @@ describe("rovo scout intelligence routes", () => {
       )!;
       assert.deepEqual(shortlistCall.args[0], { search: "summer" });
     });
+  });
+
+  it("serves the v27 player reads with their dedicated grants", async () => {
+    const { app, service } = buildApp({
+      principal: principal({
+        permissions: [
+          ...READ_GRANTS,
+          "recruit.external-players.read",
+          "recruit.scout-observations.read",
+          "recruit.scout-videos.read",
+        ],
+      }),
+    });
+    await withServer(app, async (base) => {
+      const cases: [string, string][] = [
+        [`/rovo/player-statistics?targetId=${TARGET_ID}`, "getPlayerStatistics"],
+        [
+          `/rovo/player-observations?targetId=${TARGET_ID}`,
+          "getPlayerObservations",
+        ],
+        [`/rovo/player-videos?targetId=${TARGET_ID}`, "getPlayerVideos"],
+      ];
+      for (const [path, method] of cases) {
+        const res = await get(base, path);
+        assert.equal(res.status, 200, `${method} -> ${res.status}`);
+        const body = (await res.json()) as {
+          data?: { data?: { method?: string } };
+        };
+        assert.equal(body.data?.data?.method, method);
+      }
+      assert.equal(service.calls.length, 3);
+      for (const call of service.calls) {
+        assert.equal(call.clubId, CLUB_A);
+        // The verified caller reaches the service for row scoping.
+        assert.deepEqual(call.args[1], {
+          userId: "user-1",
+          permissions: [
+            ...READ_GRANTS,
+            "recruit.external-players.read",
+            "recruit.scout-observations.read",
+            "recruit.scout-videos.read",
+          ],
+        });
+      }
+    });
+  });
+
+  it("rejects v27 reads when the dedicated grant is missing", async () => {
+    const { app, service } = buildApp({ principal: principal() });
+    await withServer(app, async (base) => {
+      for (const path of [
+        `/rovo/player-statistics?targetId=${TARGET_ID}`,
+        `/rovo/player-observations?targetId=${TARGET_ID}`,
+        `/rovo/player-videos?targetId=${TARGET_ID}`,
+      ]) {
+        const res = await get(base, path);
+        assert.equal(res.status, 403, path);
+      }
+    });
+    assert.equal(service.calls.length, 0);
   });
 
   it("accepts POST with JSON-body inputs like Forge agent invocations", async () => {

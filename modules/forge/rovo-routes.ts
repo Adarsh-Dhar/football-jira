@@ -50,6 +50,21 @@ const POSITION_PERMISSIONS = [
   Permission.ShortlistsRead,
   SeasonPermission.SquadPlansRead,
 ] as const;
+// SCOUT DESK v27 read surfaces: statistics need external-player
+// read, observations/videos need their own read grants. Service
+// layer still scopes rows to the caller.
+const STATISTICS_PERMISSIONS = [
+  Permission.TargetsRead,
+  Permission.ExternalPlayersRead,
+] as const;
+const OBSERVATIONS_PERMISSIONS = [
+  Permission.TargetsRead,
+  Permission.ScoutObservationsRead,
+] as const;
+const VIDEOS_PERMISSIONS = [
+  Permission.TargetsRead,
+  Permission.ScoutVideosRead,
+] as const;
 
 export interface RovoRouteDeps {
   resolvePrincipal?: (token: string) => Promise<AuthPrincipal | null>;
@@ -334,6 +349,21 @@ export function createRovoRouter(deps: RovoRouteDeps = {}) {
 
   onRead("/rovo/pipeline-summary", BASE_PERMISSIONS, async (club) =>
     (await getService()).getPipelineSummary(club),
+  );
+
+  const targetIdParam = (params: Record<string, unknown>) =>
+    UUID.parse(String(params.targetId ?? ""));
+
+  onRead("/rovo/player-statistics", STATISTICS_PERMISSIONS, async (club, caller, params) =>
+    (await getService()).getPlayerStatistics(club, targetIdParam(params), caller),
+  );
+
+  onRead("/rovo/player-observations", OBSERVATIONS_PERMISSIONS, async (club, caller, params) =>
+    (await getService()).getPlayerObservations(club, targetIdParam(params), caller),
+  );
+
+  onRead("/rovo/player-videos", VIDEOS_PERMISSIONS, async (club, caller, params) =>
+    (await getService()).getPlayerVideos(club, targetIdParam(params), caller),
   );
 
   return router;

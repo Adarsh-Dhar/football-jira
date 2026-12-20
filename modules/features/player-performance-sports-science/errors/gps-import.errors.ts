@@ -16,3 +16,10 @@ export function gpsImportInvalidTransition(
     details,
   });
 }
+
+export function csvColumnProfileNotFound(profileId: string) {
+  return perfError({
+    code: PERF_ERROR_CODES.CSV_COLUMN_PROFILE_NOT_FOUND,
+    details: { profileId },
+  });
+}

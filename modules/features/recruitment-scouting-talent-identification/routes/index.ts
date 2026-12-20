@@ -10,6 +10,10 @@ import dueDiligenceRoutes from "./due-diligence.routes.ts";
 import medicalRequestsRoutes from "./medical-requests.routes.ts";
 import reportsRoutes from "./reports.routes.ts";
 import scoutsRoutes from "./scouts.routes.ts";
+import evaluationTemplatesRoutes from "./evaluation-templates.routes.ts";
+import scoutVideosRoutes from "./scout-videos.routes.ts";
+import scoutObservationsRoutes from "./scout-observations.routes.ts";
+import externalPlayerDataRoutes from "./external-player-data.routes.ts";
 
 const router = Router();
 router.use("/scouting-assignments", scoutingAssignmentsRoutes);
@@ -23,5 +27,9 @@ router.use("/due-diligence", dueDiligenceRoutes);
 router.use("/medical-requests", medicalRequestsRoutes);
 router.use("/reports", reportsRoutes);
 router.use("/scouts", scoutsRoutes);
+router.use("/evaluation-templates", evaluationTemplatesRoutes);
+router.use("/videos", scoutVideosRoutes);
+router.use("/observations", scoutObservationsRoutes);
+router.use("/external-players", externalPlayerDataRoutes);
 
 export default router;

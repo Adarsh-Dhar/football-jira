@@ -76,3 +76,83 @@ describe("buildComparison", () => {
     assert.deepEqual(result.leaders.mental, ["a", "b"]);
   });
 });
+
+describe("buildComparison - positional templates (v27)", () => {
+  const templateReport = (
+    id: string,
+    targetId: string,
+    attrs: { key: string; rating: number; name?: string }[],
+    extra: Partial<ComparisonReportInput> = {},
+  ): ComparisonReportInput => ({
+    id,
+    targetId,
+    authorId: `author-${id}`,
+    authorName: `Scout ${id}`,
+    assignmentId: null,
+    recommendation: "monitor",
+    confidence: "high",
+    strengths: null,
+    weaknesses: null,
+    summary: null,
+    submittedAt: "2026-12-01T00:00:00.000Z",
+    ratings: {},
+    templateId: "tpl-1",
+    templateVersion: 1,
+    templatePositionKey: "striker",
+    weightedScore: 7,
+    attributeRatings: attrs.map((a) => ({
+      key: a.key,
+      name: a.name ?? a.key,
+      rating: a.rating,
+      comment: null,
+    })),
+    ...extra,
+  });
+
+  it("compares matching template attributes with scout attribution", () => {
+    const result = buildComparison(["a"], [
+      templateReport("1", "a", [{ key: "finishing", rating: 8 }, { key: "movement", rating: 6 }]),
+      templateReport("2", "a", [{ key: "finishing", rating: 5 }]),
+    ]);
+    const t = result.targets[0]!;
+    assert.equal(t.attributes.finishing!.count, 2);
+    assert.equal(t.attributes.finishing!.spread, 3);
+    assert.equal(t.attributes.finishing!.ratings.length, 2);
+    assert.equal(t.attributes.movement!.count, 1);
+    assert.equal(t.weightedScore!.count, 2);
+  });
+
+  it("warns when a player's reports span template versions", () => {
+    const result = buildComparison(["a"], [
+      templateReport("1", "a", [{ key: "finishing", rating: 8 }]),
+      templateReport("2", "a", [{ key: "finishing", rating: 7 }], {
+        templateVersion: 2,
+      }),
+    ]);
+    const t = result.targets[0]!;
+    assert.ok(t.templateWarning);
+    // Weighted scores from mixed versions are not comparable.
+    assert.equal(t.weightedScore, null);
+  });
+
+  it("warns when compared players use different positional templates", () => {
+    const result = buildComparison(["a", "b"], [
+      templateReport("1", "a", [{ key: "finishing", rating: 8 }]),
+      templateReport("2", "b", [{ key: "tackling", rating: 7 }], {
+        templateId: "tpl-2",
+        templatePositionKey: "centre_back",
+      }),
+    ]);
+    assert.equal(result.mixedTemplates, true);
+    assert.ok(result.templateWarnings.length > 0);
+  });
+
+  it("never fills missing attribute evaluations with zero", () => {
+    const result = buildComparison(["a"], [
+      templateReport("1", "a", [{ key: "finishing", rating: 8 }]),
+    ]);
+    const attrs = result.targets[0]!.attributes;
+    assert.equal(attrs.finishing!.average, 8);
+    assert.equal(attrs.movement, undefined);
+  });
+});

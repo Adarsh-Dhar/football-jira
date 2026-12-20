@@ -1,7 +1,7 @@
 // Navigation source of truth for SCOUT DESK.
 //
-// PHASE 3: the six SCOUT DESK destinations are
-//   Dashboard · Players · Assignments · Reports · Shortlists · Configuration
+// PHASE 3: the SCOUT DESK destinations are
+//   Dashboard · Players · Assignments · Reports · Shortlists · Videos · Configuration
 // Five operational destinations live in AREAS; Configuration is the
 // role-restricted ADMIN_AREA and is appended to the top bar by the shell.
 //
@@ -64,6 +64,14 @@ export const AREAS = [
     description: "Recruitment targets and comparisons",
     sections: [
       { id: "list", title: "Shortlists", access: "shortlists", kind: "page", pageId: "shortlists" },
+    ],
+  },
+  {
+    id: "videos",
+    title: "Videos",
+    description: "Scouting video library and observations",
+    sections: [
+      { id: "library", title: "Video library", access: "videos", kind: "page", pageId: "videos" },
     ],
   },
 ];

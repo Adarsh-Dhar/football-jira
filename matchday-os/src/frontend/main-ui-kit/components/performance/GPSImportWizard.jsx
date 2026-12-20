@@ -8,6 +8,8 @@ import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, s
 
 const IMPORTS_PATH = "/modules/player-performance-sports-science/gps-imports";
 const PLAYERS_PATH = "/modules/squad-player-coordination/players";
+const TARGETS_PATH =
+  "/modules/recruitment-scouting-talent-identification/targets";
 
 /**
  * GPSImportWizard runs the real import pipeline: paste/upload CSV
@@ -18,12 +20,17 @@ const PLAYERS_PATH = "/modules/squad-player-coordination/players";
  */
 export default function GPSImportWizard({ onCommitted }) {
   const players = useApiList(PLAYERS_PATH, { pageSize: 200 });
+  // Recruitment targets are an optional subject: roles without
+  // recruit-targets read simply get an empty list and the selects
+  // fall back to squad players only.
+  const targets = useApiList(TARGETS_PATH, { pageSize: 200 });
   const imports = useApiList(IMPORTS_PATH, { pageSize: 50 });
   const [source, setSource] = useState("csv-upload");
   const [filename, setFilename] = useState("");
   const [csvText, setCsvText] = useState("");
   const [parsed, setParsed] = useState(null);
   const [report, setReport] = useState(null);
+  // externalAthleteId -> "player:<uuid>" | "target:<uuid>"
   const [mappings, setMappings] = useState({});
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState("");
@@ -33,9 +40,23 @@ export default function GPSImportWizard({ onCommitted }) {
     () =>
       players.items.map((p) => ({
         label: safeText(p.fullName, 60),
-        value: p.id,
+        value: `player:${p.id}`,
       })),
     [players.items],
+  );
+
+  // Recruitment targets appear after squad players so the common
+  // case stays first; labels make the subject type explicit.
+  const subjectOptions = useMemo(
+    () => [
+      { label: "Unmapped", value: "" },
+      ...playerOptions,
+      ...targets.items.map((t) => ({
+        label: `Recruit: ${safeText(t.title || t.name || t.id, 50)}`,
+        value: `target:${t.id}`,
+      })),
+    ],
+    [playerOptions, targets.items],
   );
 
   function handleCsvChange(value) {
@@ -70,7 +91,11 @@ export default function GPSImportWizard({ onCommitted }) {
       // Pre-fill mapping selects with already-known mappings.
       const next = {};
       for (const athlete of data.athletes || []) {
-        if (athlete.playerId) next[athlete.externalAthleteId] = athlete.playerId;
+        if (athlete.playerId) {
+          next[athlete.externalAthleteId] = `player:${athlete.playerId}`;
+        } else if (athlete.targetId) {
+          next[athlete.externalAthleteId] = `target:${athlete.targetId}`;
+        }
       }
       setMappings(next);
     } catch (err) {
@@ -85,13 +110,24 @@ export default function GPSImportWizard({ onCommitted }) {
     setBusy("commit");
     setError("");
     try {
+      // Split the UI's prefixed selections into the backend's two
+      // mapping records: squad players vs recruitment targets.
+      const playerMappings = {};
+      const targetMappings = {};
+      for (const [externalId, selection] of Object.entries(mappings)) {
+        if (!selection) continue;
+        const [kind, id] = String(selection).split(":");
+        if (kind === "player" && id) playerMappings[externalId] = id;
+        else if (kind === "target" && id) targetMappings[externalId] = id;
+      }
       const payload = await apiRequest(`${IMPORTS_PATH}/commit`, {
         method: "POST",
         body: {
           source,
           ...(filename ? { filename } : {}),
           rows: parsed.rows,
-          mappings,
+          mappings: playerMappings,
+          targetMappings,
         },
       });
       setResult(payload);
@@ -104,7 +140,9 @@ export default function GPSImportWizard({ onCommitted }) {
     }
   }
 
-  const unmapped = (report?.athletes || []).filter((a) => !a.playerId);
+  const unmapped = (report?.athletes || []).filter(
+    (a) => !a.playerId && !a.targetId,
+  );
 
   return (
     <Stack space="space.200">
@@ -208,21 +246,19 @@ export default function GPSImportWizard({ onCommitted }) {
               {unmapped.length > 0 ? (
                 <Stack space="space.100">
                   <Text size="small" weight="semibold">
-                    Unmapped athletes - assign a club player:
+                    Unmapped athletes - assign a squad player or recruit
+                    target:
                   </Text>
                   {unmapped.map((a) => (
                     <Inline key={a.externalAthleteId} space="space.200" alignBlock="center">
                       <Text size="small">{safeText(a.externalAthleteId, 40)}</Text>
-                      <Box xcss={{ minWidth: "220px" }}>
+                      <Box xcss={{ minWidth: "260px" }}>
                         <Select
-                          options={[
-                            { label: "Unmapped", value: "" },
-                            ...playerOptions,
-                          ]}
-                          value={optionValue([
-                            { label: "Unmapped", value: "" },
-                            ...playerOptions,
-                          ], mappings[a.externalAthleteId] || "")}
+                          options={subjectOptions}
+                          value={optionValue(
+                            subjectOptions,
+                            mappings[a.externalAthleteId] || "",
+                          )}
                           onChange={(e) =>
                             setMappings((prev) => ({
                               ...prev,

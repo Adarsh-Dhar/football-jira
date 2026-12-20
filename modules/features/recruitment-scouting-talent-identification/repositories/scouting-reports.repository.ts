@@ -27,6 +27,11 @@ export interface ScoutingReportsRow {
   recommendation_note?: string | null;
   confidence: string | null;
   status: string;
+  template_id: string | null;
+  template_version: number | null;
+  template_position_key: string | null;
+  weighted_score: number | string | null;
+  evaluation_complete: boolean;
   submitted_at: string | Date | null;
   created_at: string | Date;
   updated_at: string | Date;
@@ -102,6 +107,14 @@ export function toScoutingReports(row: ScoutingReportsRow) {
     targetName: row.target_name ?? undefined,
     playerName: row.player_name ?? row.target_name ?? undefined,
     status: row.status,
+    templateId: row.template_id ?? undefined,
+    templateVersion: row.template_version ?? undefined,
+    templatePositionKey: row.template_position_key ?? undefined,
+    weightedScore:
+      row.weighted_score === null || row.weighted_score === undefined
+        ? null
+        : Number(row.weighted_score),
+    evaluationComplete: row.evaluation_complete ?? false,
     submittedAt: iso(row.submitted_at),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -143,6 +156,11 @@ export class ScoutingReportsRepository {
     matchEvidence?: string;
     recommendation?: string;
     confidence?: string;
+    templateId?: string;
+    templateVersion?: number;
+    templatePositionKey?: string;
+    weightedScore?: number | null;
+    evaluationComplete?: boolean;
   }): Promise<ScoutingReportsRow> {
     const result = await this.db.query<ScoutingReportsRow>(
       `INSERT INTO recruit_scouting_reports
@@ -150,8 +168,10 @@ export class ScoutingReportsRepository {
           technical, tactical, summary,
           first_touch, passing, dribbling, finishing, tactical_understanding,
           physical, mental, positional_suitability, potential,
-          strengths, weaknesses, match_evidence, recommendation, confidence)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+          strengths, weaknesses, match_evidence, recommendation, confidence,
+          template_id, template_version, template_position_key,
+          weighted_score, evaluation_complete)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
        RETURNING *`,
       [
         input.clubId,
@@ -176,6 +196,11 @@ export class ScoutingReportsRepository {
         input.matchEvidence,
         input.recommendation,
         input.confidence,
+        input.templateId ?? null,
+        input.templateVersion ?? null,
+        input.templatePositionKey ?? null,
+        input.weightedScore ?? null,
+        input.evaluationComplete ?? false,
       ],
     );
 
@@ -282,6 +307,11 @@ export class ScoutingReportsRepository {
       confidence?: string;
       status?: string;
       submittedAt?: string | null;
+      templateId?: string;
+      templateVersion?: number;
+      templatePositionKey?: string;
+      weightedScore?: number | null;
+      evaluationComplete?: boolean;
     },
   ): Promise<ScoutingReportsRow | null> {
     const sets: string[] = [];
@@ -316,6 +346,11 @@ export class ScoutingReportsRepository {
       ["confidence", "confidence"],
       ["status", "status"],
       ["submittedAt", "submitted_at"],
+      ["templateId", "template_id"],
+      ["templateVersion", "template_version"],
+      ["templatePositionKey", "template_position_key"],
+      ["weightedScore", "weighted_score"],
+      ["evaluationComplete", "evaluation_complete"],
     ];
 
     for (const [field, column] of columns) {
@@ -339,5 +374,87 @@ export class ScoutingReportsRepository {
     );
 
     return result.rows[0] ?? null;
+  }
+
+  // ------------------------------------------- attribute ratings --
+
+  /**
+   * Replace the attribute-rating snapshot for a report. Rows are
+   * only written while the report is a draft; submitted reports are
+   * locked by the service before this is reachable.
+   */
+  async replaceAttributeRatings(
+    clubId: string,
+    reportId: string,
+    ratings: {
+      templateAttributeId?: string;
+      attributeKey: string;
+      attributeName: string;
+      category: string;
+      weight: number;
+      rating: number;
+      comment?: string;
+    }[],
+  ): Promise<void> {
+    await this.db.query(
+      `DELETE FROM recruit_scout_report_attribute_ratings
+       WHERE club_id = $1 AND report_id = $2`,
+      [clubId, reportId],
+    );
+    for (const rating of ratings) {
+      await this.db.query(
+        `INSERT INTO recruit_scout_report_attribute_ratings
+           (club_id, report_id, template_attribute_id, attribute_key,
+            attribute_name, category, weight, rating, comment)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          clubId,
+          reportId,
+          rating.templateAttributeId ?? null,
+          rating.attributeKey,
+          rating.attributeName,
+          rating.category,
+          rating.weight,
+          rating.rating,
+          rating.comment ?? null,
+        ],
+      );
+    }
+  }
+
+  async listAttributeRatings(
+    clubId: string,
+    reportIds: readonly string[],
+  ): Promise<
+    {
+      report_id: string;
+      template_attribute_id: string | null;
+      attribute_key: string;
+      attribute_name: string;
+      category: string;
+      weight: number;
+      rating: number;
+      comment: string | null;
+    }[]
+  > {
+    if (reportIds.length === 0) return [];
+    const result = await this.db.query<{
+      report_id: string;
+      template_attribute_id: string | null;
+      attribute_key: string;
+      attribute_name: string;
+      category: string;
+      weight: number;
+      rating: number;
+      comment: string | null;
+    }>(
+      `SELECT report_id, template_attribute_id, attribute_key,
+              attribute_name, category, weight, rating, comment
+       FROM recruit_scout_report_attribute_ratings
+       WHERE club_id = $1 AND report_id = ANY($2::uuid[])
+       ORDER BY attribute_key`,
+      [clubId, [...reportIds]],
+    );
+    return result.rows;
   }
 }

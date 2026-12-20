@@ -9,6 +9,10 @@ import PermissionGate from "../shared/PermissionGate";
 import {Field, LoadingOrError, Panel, formatDate, normaliseError, optionValue, safeText, softPanelStyles, useApiList} from "../shared/ui";
 import ScoutReportDetail from "./ScoutReportDetail";
 import RecruitmentApprovalPanel from "./RecruitmentApprovalPanel";
+import ScoutingReportForm from "./ScoutingReportForm";
+import PlayerStatisticsPanel from "./PlayerStatisticsPanel";
+import PlayerPerformancePanel from "./PlayerPerformancePanel";
+import VideoObservationTimeline from "./VideoObservationTimeline";
 import { ScoutIntelligenceButton } from "./ScoutIntelligenceAssistant";
 import { playerIntelligencePrompt } from "./scout-intelligence-prompts";
 import { TARGETS_PATH, TARGETS_RESOURCE_KEY, derivedStage } from "./RecruitmentPipeline";
@@ -22,6 +26,7 @@ const TRIALS_PATH = `${BASE}/trials`;
 const DUE_DILIGENCE_PATH = `${BASE}/due-diligence`;
 const MEDICAL_PATH = `${BASE}/medical-requests`;
 const SHORTLISTS_PATH = `${BASE}/shortlists`;
+const VIDEOS_PATH = `${BASE}/videos`;
 const PLAYERS_PATH = "/modules/squad-player-coordination/players";
 
 // Mirrors TARGETS_STATUS_TRANSITIONS in the backend so the UI only
@@ -76,6 +81,8 @@ export default function CandidateProfile({
   const canReadSquadPlayers = canPerform("squad-player-coordination/players", "read", roles);
   const canReadApprovals = canPerform(`${BASE}/approvals`, "read", roles);
   const canReadAssignments = canPerform(`${BASE}/scouting-assignments`, "read", roles);
+  const canReadVideos = canPerform(`${BASE}/videos`, "read", roles);
+  const canReadObservations = canPerform(`${BASE}/observations`, "read", roles);
   const canSubmitReports = canPerform(`${BASE}/scouting-reports`, "submit", roles);
   const trials = useResource(TRIALS_PATH, canReadTrials);
   const dueDiligence = useResource(DUE_DILIGENCE_PATH, canReadDueDiligence);
@@ -84,6 +91,10 @@ export default function CandidateProfile({
   const assignments = useApiList(`${ASSIGNMENTS_PATH}?targetId=${encodeURIComponent(target.id)}`, { pageSize: 300, enabled: canReadAssignments });
   const approvals = useResource(APPROVALS_PATH, canReadApprovals);
   const openShortlists = useApiList(`${SHORTLISTS_PATH}?status=open`, { pageSize: 100 });
+  const targetVideos = useApiList(
+    `${VIDEOS_PATH}?targetId=${encodeURIComponent(target.id)}`,
+    { pageSize: 100, enabled: canReadVideos },
+  );
   const [editing, setEditing] = useState(false);
   const [shortlistId, setShortlistId] = useState("");
 
@@ -434,15 +445,11 @@ export default function CandidateProfile({
         }
       >
         {reportForm ? (
-          <FormRenderer
-            formId="scouting-report-evaluation"
-            record={reportForm === "new" ? undefined : reportForm}
+          <ScoutingReportForm
+            target={target}
+            report={reportForm === "new" ? undefined : reportForm}
             onClose={() => setReportForm(null)}
-            onCreated={() => {
-              setReportForm(null);
-              reports.reload();
-            }}
-            onUpdated={() => {
+            onSaved={() => {
               setReportForm(null);
               reports.reload();
             }}
@@ -488,6 +495,49 @@ export default function CandidateProfile({
           </Stack>
         )}
       </Panel>
+
+      <PlayerStatisticsPanel target={target} />
+
+      {canReadVideos || canReadObservations ? (
+        <Panel
+          title="Video & observations"
+          subtitle="External video links and timestamped scouting observations for this player."
+        >
+          <LoadingOrError
+            loading={targetVideos.loading}
+            error={targetVideos.error}
+          />
+          {targetVideos.items.length ? (
+            <Stack space="space.050">
+              {targetVideos.items.map((v) => (
+                <Box key={v.id} xcss={softPanelStyles}>
+                  <Inline spread="space-between" alignBlock="center" shouldWrap>
+                    <Text size="small" weight="semibold">
+                      {safeText(v.title, 80)}
+                    </Text>
+                    <Link href={v.externalUrl} openNewTab>
+                      Open video
+                    </Link>
+                  </Inline>
+                  <Text size="small" color="color.text.subtle">
+                    {[safeText(v.competition, 50), v.matchDate ? formatDate(v.matchDate) : ""]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                </Box>
+              ))}
+            </Stack>
+          ) : null}
+          {canReadObservations ? (
+            <VideoObservationTimeline
+              targetId={target.id}
+              roles={roles}
+            />
+          ) : null}
+        </Panel>
+      ) : null}
+
+      <PlayerPerformancePanel target={target} roles={roles} />
 
       {canReadTrials ? (
       <Panel title="Trials" subtitle="Trial scheduling and outcomes.">

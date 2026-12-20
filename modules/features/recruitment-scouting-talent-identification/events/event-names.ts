@@ -71,6 +71,29 @@ export const RECRUIT_EVENT_NAMES = {
     active: "recruit.trials.active",
     completed: "recruit.trials.completed",
   },
+  evaluationTemplates: {
+    created: "recruit.evaluation_templates.created",
+    updated: "recruit.evaluation_templates.updated",
+    activated: "recruit.evaluation_templates.activated",
+  },
+  scoutVideos: {
+    created: "recruit.scout_videos.created",
+    updated: "recruit.scout_videos.updated",
+    deleted: "recruit.scout_videos.deleted",
+  },
+  scoutObservations: {
+    created: "recruit.scout_observations.created",
+    updated: "recruit.scout_observations.updated",
+    deleted: "recruit.scout_observations.deleted",
+  },
+  scoutVideoClips: {
+    created: "recruit.scout_video_clips.created",
+    updated: "recruit.scout_video_clips.updated",
+    deleted: "recruit.scout_video_clips.deleted",
+  },
+  externalPlayers: {
+    imported: "recruit.external_players.imported",
+  },
 } as const;
 
 type DeepValueOf<T> =

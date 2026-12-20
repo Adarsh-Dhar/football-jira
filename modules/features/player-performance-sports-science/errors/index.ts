@@ -33,6 +33,7 @@ export {
 export {
   gpsImportNotFound,
   gpsImportInvalidTransition,
+  csvColumnProfileNotFound,
 } from "./gps-import.errors.ts";
 
 export {

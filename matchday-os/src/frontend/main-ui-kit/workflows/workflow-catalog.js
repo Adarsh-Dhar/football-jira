@@ -231,6 +231,13 @@ export const PAGES = [
     ],
   },
   {
+    id: "videos",
+    title: "Videos",
+    description: "Scouting video library: external video links, timestamped observations and clips.",
+    modules: ["recruitment-scouting-talent-identification"],
+    sections: [],
+  },
+  {
     id: "club-operations",
     title: "Club Operations",
     description: "Travel, accommodation, kit, facilities, matchday operations and incidents.",

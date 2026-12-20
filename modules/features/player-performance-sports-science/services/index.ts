@@ -104,4 +104,15 @@ export type {
   UpdateMatchSummaryInput,
 } from "./match-summary.service.ts";
 
+export {
+  GpsCsvService,
+  getGpsCsvService,
+} from "./gps-csv.service.ts";
+export type { ParseCsvInput } from "./gps-csv.service.ts";
+
+export {
+  GpsSyncService,
+  getGpsSyncService,
+} from "./gps-sync.service.ts";
+
 export { configurePerfSportsScienceAccess } from "./access.providers.ts";

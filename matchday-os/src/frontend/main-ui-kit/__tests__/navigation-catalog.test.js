@@ -17,13 +17,13 @@ const ALL = [...AREAS, ADMIN_AREA];
 const targets = ALL.flatMap((area) => area.sections.flatMap(sectionTargets));
 
 describe("navigation catalogue (SCOUT DESK phase 3)", () => {
-  it("exposes the five operational destinations in order", () => {
-    expect(AREAS.map((a) => a.id)).toEqual(["dashboard", "players", "assignments", "reports", "shortlists"]);
+  it("exposes the operational destinations in order", () => {
+    expect(AREAS.map((a) => a.id)).toEqual(["dashboard", "players", "assignments", "reports", "shortlists", "videos"]);
   });
 
-  it("completes the six destinations with Configuration last", () => {
+  it("completes the destinations with Configuration last", () => {
     expect([...AREAS, ADMIN_AREA].map((a) => a.title)).toEqual([
-      "Dashboard", "Players", "Assignments", "Reports", "Shortlists", "Configuration",
+      "Dashboard", "Players", "Assignments", "Reports", "Shortlists", "Videos", "Configuration",
     ]);
   });
 
@@ -46,8 +46,8 @@ describe("navigation catalogue (SCOUT DESK phase 3)", () => {
     }
   });
 
-  it("shows all five operational destinations to admin and staff only", () => {
-    const expected = ["dashboard", "players", "assignments", "reports", "shortlists"];
+  it("shows all operational destinations to admin and staff only", () => {
+    const expected = ["dashboard", "players", "assignments", "reports", "shortlists", "videos"];
     expect(visibleAreas(["admin"]).map((a) => a.id)).toEqual(expected);
     expect(visibleAreas(["staff"]).map((a) => a.id)).toEqual(expected);
     expect(visibleAreas(["viewer"])).toEqual([]);
@@ -56,7 +56,7 @@ describe("navigation catalogue (SCOUT DESK phase 3)", () => {
 
   it("renders only scouting pages through navigation", () => {
     const pageIds = targets.filter((t) => t.kind === "page").map((t) => t.pageId);
-    expect(pageIds).toEqual(["scout-dashboard", "recruitment", "assignments", "reports", "shortlists"]);
+    expect(pageIds).toEqual(["scout-dashboard", "recruitment", "assignments", "reports", "shortlists", "videos"]);
     const panels = targets.filter((t) => t.kind === "panel").map((t) => t.panel);
     expect(panels).toEqual(["settings"]);
   });

@@ -303,6 +303,11 @@ class IntellDb implements SqlClient {
       );
     }
 
+    // ---- report attribute-rating snapshots (v27) --------------------
+    if (sql.includes("FROM recruit_scout_report_attribute_ratings")) {
+      return ok([]);
+    }
+
     // ---- submittedReports join (comparison + profile + reports) ----
     if (sql.includes("r.target_id = ANY(")) {
       const ids = params[1] as string[];

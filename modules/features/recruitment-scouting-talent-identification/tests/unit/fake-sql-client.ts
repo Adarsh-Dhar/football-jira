@@ -30,6 +30,18 @@ interface Tables {
   recruit_trials: Row[];
   recruit_audit_logs: Row[];
   recruit_event_outbox: Row[];
+  // SCOUT DESK v27
+  recruit_scout_evaluation_templates: Row[];
+  recruit_scout_evaluation_attributes: Row[];
+  recruit_scout_report_attribute_ratings: Row[];
+  recruit_scout_video_assets: Row[];
+  recruit_scout_video_observations: Row[];
+  recruit_scout_video_clips: Row[];
+  recruit_external_player_cache: Row[];
+  recruit_player_statistics_snapshots: Row[];
+  recruit_external_player_links: Row[];
+  // Cross-module read used by ScoutIntelligenceService.getPlayerStatistics
+  perf_metric_observations: Row[];
 }
 
 let idCounter = 0;
@@ -59,6 +71,16 @@ const TABLE_NAMES = [
   "recruit_trials",
   "recruit_audit_logs",
   "recruit_event_outbox",
+  "recruit_scout_evaluation_templates",
+  "recruit_scout_evaluation_attributes",
+  "recruit_scout_report_attribute_ratings",
+  "recruit_scout_video_assets",
+  "recruit_scout_video_observations",
+  "recruit_scout_video_clips",
+  "recruit_external_player_cache",
+  "recruit_player_statistics_snapshots",
+  "recruit_external_player_links",
+  "perf_metric_observations",
 ] as const;
 
 type TableName = (typeof TABLE_NAMES)[number];
@@ -89,6 +111,7 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
   },
   recruit_scouting_reports: {
     status: "draft",
+    evaluation_complete: false,
   },
   recruit_shortlists: {
     status: "open",
@@ -109,6 +132,25 @@ const INSERT_DEFAULTS: Record<TableName, Row> = {
     last_error: null,
     next_attempt_at: null,
   },
+  recruit_scout_evaluation_templates: {
+    version: 1,
+    is_active: false,
+    is_system: false,
+  },
+  recruit_scout_evaluation_attributes: {},
+  recruit_scout_report_attribute_ratings: {},
+  recruit_scout_video_assets: {
+    video_source: "external_link",
+  },
+  recruit_scout_video_observations: {
+    assessment: "neutral",
+    tags: [],
+  },
+  recruit_scout_video_clips: {},
+  recruit_external_player_cache: {},
+  recruit_player_statistics_snapshots: {},
+  recruit_external_player_links: {},
+  perf_metric_observations: {},
 };
 
 function tableFor(sql: string): TableName | null {
@@ -139,6 +181,16 @@ export class FakeSqlClient implements SqlClient {
     recruit_trials: [],
     recruit_audit_logs: [],
     recruit_event_outbox: [],
+    recruit_scout_evaluation_templates: [],
+    recruit_scout_evaluation_attributes: [],
+    recruit_scout_report_attribute_ratings: [],
+    recruit_scout_video_assets: [],
+    recruit_scout_video_observations: [],
+    recruit_scout_video_clips: [],
+    recruit_external_player_cache: [],
+    recruit_player_statistics_snapshots: [],
+    recruit_external_player_links: [],
+    perf_metric_observations: [],
   };
 
   /** Every statement executed, for assertions. */
@@ -173,6 +225,7 @@ export class FakeSqlClient implements SqlClient {
 
     if (sql.startsWith("INSERT INTO ")) return this.insert(sql, params);
     if (sql.startsWith("UPDATE ")) return this.update(sql, params);
+    if (sql.startsWith("DELETE FROM ")) return this.remove(sql, params);
     if (sql.startsWith("SELECT ")) return this.select(sql, params);
 
     throw new Error(`FakeSqlClient: unhandled query: ${sql}`);
@@ -182,7 +235,7 @@ export class FakeSqlClient implements SqlClient {
 
   private insert(sql: string, params: unknown[]) {
     const match = sql.match(
-      /^INSERT INTO (\w+) \(([^)]+)\) VALUES \((.+)\) RETURNING .+/,
+      /^INSERT INTO (\w+) \(([^)]+)\) VALUES \((.+)\)(?: ON CONFLICT (.+?))?(?: RETURNING .+)?$/,
     );
     if (!match) {
       throw new Error(`FakeSqlClient: bad INSERT: ${sql}`);
@@ -191,6 +244,8 @@ export class FakeSqlClient implements SqlClient {
     const table = match[1] as TableName;
     const columns = match[2]!.split(",").map((c) => c.trim());
     const valuesPart = match[3]!;
+    const conflictPart = match[4];
+    const hasReturning = / RETURNING /.test(sql);
 
     // Split top-level value expressions (no nested parens except COALESCE).
     const exprs: string[] = [];
@@ -210,7 +265,7 @@ export class FakeSqlClient implements SqlClient {
 
     const rows = this.tables[table];
     const row: Row = {
-      id: nextId(table.replace("recruit_", "")),
+      id: nextId(table.replace("recruit_", "").replace("perf_", "perf-")),
       created_at: now(),
       updated_at: now(),
       ...INSERT_DEFAULTS[table],
@@ -218,25 +273,83 @@ export class FakeSqlClient implements SqlClient {
 
     columns.forEach((col, index) => {
       const expr = exprs[index] ?? "";
-      const paramMatch = expr.match(/^\$(\d+)/);
-      let value: unknown = null;
-      if (paramMatch) {
-        value = params[Number(paramMatch[1]) - 1] ?? null;
+      const value = this.evalValueExpr(expr, params);
+      // jsonb columns arrive as JSON strings; parse them back so
+      // repositories see the same shapes a real driver returns.
+      if (
+        typeof value === "string" &&
+        ["normalized", "raw", "payload"].includes(col) &&
+        (value.startsWith("{") || value.startsWith("["))
+      ) {
+        try {
+          row[col] = JSON.parse(value);
+        } catch {
+          row[col] = value;
+        }
       } else {
-        const literal = expr.match(/^'([^']*)'$/);
-        if (literal) value = literal[1];
+        row[col] = value;
       }
-      // COALESCE($n, 'default') -> param or literal default.
-      const coalesce = expr.match(/COALESCE\(\$(\d+),\s*'([^']*)'\)/);
-      if (coalesce) {
-        const paramValue = params[Number(coalesce[1]) - 1];
-        value = paramValue ?? coalesce[2];
-      }
-      row[col] = value;
     });
 
+    // ON CONFLICT (cols) DO NOTHING | DO UPDATE SET ...
+    if (conflictPart) {
+      const conflictCols = conflictPart
+        .match(/\(([^)]+)\)/)?.[1]
+        ?.split(",")
+        .map((c) => c.trim()) ?? [];
+      const existing = rows.find((r) =>
+        conflictCols.every((c) => (r[c] ?? null) === (row[c] ?? null)),
+      );
+      if (existing) {
+        if (/DO NOTHING/.test(conflictPart)) {
+          return this.ok([], 0);
+        }
+        if (/DO UPDATE/.test(conflictPart)) {
+          for (const m of conflictPart.matchAll(
+            /(\w+) = EXCLUDED\.\w+/g,
+          )) {
+            existing[m[1]!] = row[m[1]!];
+          }
+          for (const m of conflictPart.matchAll(
+            /(\w+) = (now\(\)|true|false|'[^']*')/g,
+          )) {
+            existing[m[1]!] = this.evalLiteral(m[2]!);
+          }
+          existing.updated_at = now();
+          return this.ok(hasReturning ? [{ ...existing }] : [], 1);
+        }
+      }
+    }
+
     rows.push(row);
-    return this.ok([{ ...row }]);
+    return this.ok(hasReturning ? [{ ...row }] : [], 1);
+  }
+
+  /** Evaluate one VALUES expression: $n param, literal, COALESCE, now(). */
+  private evalValueExpr(expr: string, params: unknown[]): unknown {
+    const paramMatch = expr.match(/^\$(\d+)/);
+    if (paramMatch) {
+      return params[Number(paramMatch[1]) - 1] ?? null;
+    }
+    // COALESCE($n, 'default') -> param or literal default.
+    const coalesce = expr.match(/COALESCE\(\$(\d+),\s*'([^']*)'\)/);
+    if (coalesce) {
+      const paramValue = params[Number(coalesce[1]) - 1];
+      return paramValue ?? coalesce[2];
+    }
+    return this.evalLiteral(expr);
+  }
+
+  private evalLiteral(expr: string): unknown {
+    const trimmed = expr.trim();
+    if (trimmed === "NULL" || trimmed === "null") return null;
+    if (trimmed === "true") return true;
+    if (trimmed === "false") return false;
+    if (trimmed === "now()") return now();
+    const literal = trimmed.match(/^'([^']*)'$/);
+    if (literal) return literal[1];
+    if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+    return null;
   }
 
   // ----------------------------------------------------------- update --
@@ -245,26 +358,80 @@ export class FakeSqlClient implements SqlClient {
     const match = sql.match(
       /^UPDATE (\w+) SET (.+) WHERE club_id = \$(\d+) AND id = \$(\d+) RETURNING .+/,
     );
-    if (!match) {
-      throw new Error(`FakeSqlClient: bad UPDATE: ${sql}`);
+    if (match) {
+      const table = match[1] as TableName;
+      const setPart = match[2]!;
+      const clubId = params[Number(match[3]) - 1];
+      const id = params[Number(match[4]) - 1];
+
+      const row = this.tables[table].find(
+        (r) => r.club_id === clubId && r.id === id,
+      );
+      if (!row) return this.ok([], 0);
+
+      this.applySet(row, setPart, params);
+      row.updated_at = now();
+      return this.ok([{ ...row }]);
     }
 
-    const table = match[1] as TableName;
-    const setPart = match[2]!;
-    const clubId = params[Number(match[3]) - 1];
-    const id = params[Number(match[4]) - 1];
-
-    const row = this.tables[table].find(
-      (r) => r.club_id === clubId && r.id === id,
+    // Generic UPDATE ... SET ... WHERE <conditions> [RETURNING]
+    const generic = sql.match(
+      /^UPDATE (\w+) SET (.+?) WHERE (.+?)(?: RETURNING .+)?$/,
     );
-    if (!row) return this.ok([], 0);
+    if (!generic) {
+      throw new Error(`FakeSqlClient: bad UPDATE: ${sql}`);
+    }
+    const table = generic[1] as TableName;
+    const setPart = generic[2]!;
+    const where = generic[3]!;
+    const hasReturning = / RETURNING /.test(sql);
 
-    // SET assignments look like `col = $n` or `col = $n::<type>`.
+    const rows = this.tables[table].filter((row) =>
+      this.filterRows(table, where, params).includes(row),
+    );
+    for (const row of rows) {
+      this.applySet(row, setPart, params);
+      row.updated_at = now();
+    }
+    return this.ok(
+      hasReturning ? rows.map((r) => ({ ...r })) : [],
+      rows.length,
+    );
+  }
+
+  private applySet(row: Row, setPart: string, params: unknown[]) {
+    // Parameterised assignments: col = $n (optionally ::type cast).
     for (const m of setPart.matchAll(/(\w+) = \$(\d+)(?:::\w+)?/g)) {
       row[m[1]!] = params[Number(m[2]) - 1];
     }
-    row.updated_at = now();
-    return this.ok([{ ...row }]);
+    // Literal assignments: col = true | false | now() | 'text'.
+    for (const m of setPart.matchAll(
+      /(\w+) = (now\(\)|true|false|'[^']*')/g,
+    )) {
+      row[m[1]!] = this.evalLiteral(m[2]!);
+    }
+  }
+
+  // ---------------------------------------------------------- delete --
+
+  private remove(sql: string, params: unknown[]) {
+    const match = sql.match(
+      /^DELETE FROM (\w+) WHERE (.+?)(?: RETURNING .+)?$/,
+    );
+    if (!match) {
+      throw new Error(`FakeSqlClient: bad DELETE: ${sql}`);
+    }
+    const table = match[1] as TableName;
+    const where = match[2]!;
+    const hasReturning = / RETURNING /.test(sql);
+
+    const doomed = new Set(
+      this.filterRows(table, where, params),
+    );
+    const rows = this.tables[table];
+    const deleted = rows.filter((r) => doomed.has(r));
+    this.tables[table] = rows.filter((r) => !doomed.has(r));
+    return this.ok(hasReturning ? deleted.map((r) => ({ ...r })) : [], deleted.length);
   }
 
   // ------------------------------------------------------------ select --
@@ -278,9 +445,67 @@ export class FakeSqlClient implements SqlClient {
       sql = sql
         .replace(/SELECT (\w+)\.\*,[\s\S]*?\bFROM\b/, "SELECT $1.* FROM")
         .replace(
-          /\s+LEFT JOIN\s+\w+\s+\w+\s+ON\s+[\w.=\s]+?(?=\s+LEFT JOIN|\s+WHERE)/g,
+          /\s+LEFT JOIN\s+\w+\s+\w+\s+ON\s+[\w.=?\s]+?(?=\s+LEFT JOIN|\s+WHERE)/g,
           "",
         );
+    }
+
+    // Aggregate: MAX(version)+1 for template versioning.
+    if (sql.includes("COALESCE(MAX(")) {
+      const tableMatch = sql.match(/FROM (\w+)/);
+      const table = (tableMatch?.[1] ?? "") as TableName;
+      const whereMatch = sql.match(/WHERE (.+?) ORDER BY|WHERE (.+)$/);
+      const where = whereMatch?.[1] ?? whereMatch?.[2] ?? "";
+      const rows = this.filterRows(table, where, params);
+      const colMatch = sql.match(/MAX\((\w+)\)/);
+      const col = colMatch?.[1] ?? "version";
+      const max = rows.reduce((acc, r) => {
+        const v = Number(r[col] ?? 0);
+        return Number.isFinite(v) && v > acc ? v : acc;
+      }, 0);
+      return this.ok([{ next: max + 1 }]);
+    }
+
+    // GPS performance rollup for ScoutIntelligenceService:
+    // latest value per metric over perf_metric_observations.
+    if (
+      sql.includes("FROM perf_metric_observations") &&
+      sql.includes("GROUP BY metric_key")
+    ) {
+      const targetId = params[1];
+      const playerId = params[2];
+      const groups = new Map<string, Row[]>();
+      for (const row of this.tables.perf_metric_observations) {
+        if (row.club_id !== params[0]) continue;
+        const matches =
+          row.target_id === targetId ||
+          (playerId != null && row.player_id === playerId);
+        if (!matches) continue;
+        const key = `${row.metric_key}::${row.metric_unit ?? ""}`;
+        const list = groups.get(key) ?? [];
+        list.push(row);
+        groups.set(key, list);
+      }
+      const out = [...groups.entries()].map(([key, list]) => {
+        const [metric_key, metric_unit] = key.split("::");
+        const sorted = [...list].sort((a, b) =>
+          String(b.session_date).localeCompare(String(a.session_date)),
+        );
+        const sessions = new Set(
+          list.map((r) =>
+            String(r.external_session_id ?? r.id ?? ""),
+          ),
+        );
+        return {
+          metric_key,
+          metric_unit: metric_unit || null,
+          metric_value: sorted[0]!.metric_value,
+          session_date: sorted[0]!.session_date,
+          sessions: String(sessions.size),
+        };
+      });
+      out.sort((a, b) => String(a.metric_key).localeCompare(String(b.metric_key)));
+      return this.ok(out);
     }
 
     // COUNT queries
@@ -293,9 +518,10 @@ export class FakeSqlClient implements SqlClient {
       return this.ok([{ count: String(rows.length) }]);
     }
 
-    // Paged list queries: SELECT x.* FROM t x WHERE ... ORDER BY ... LIMIT $n OFFSET $m
+    // Paged list queries:
+    //   SELECT [alias].* FROM t [alias] WHERE ... ORDER BY ... LIMIT $n OFFSET $m
     const listMatch = sql.match(
-      /^SELECT \w+\.\* FROM (\w+) \w+ WHERE (.+?) ORDER BY .+ LIMIT \$(\d+) OFFSET \$(\d+)$/,
+      /^SELECT (?:\w+\.)?\* FROM (\w+)(?: \w+)? WHERE (.+?) ORDER BY .+ LIMIT \$(\d+) OFFSET \$(\d+)$/,
     );
     if (listMatch) {
       const table = listMatch[1] as TableName;
@@ -320,14 +546,27 @@ export class FakeSqlClient implements SqlClient {
       return this.ok(this.applyOrder(sql, rows).map((r) => ({ ...r })));
     }
 
-    // Simple equality lookups
+    // Generic selects with explicit column lists or plain *:
+    // SELECT id FROM t WHERE ... / SELECT * FROM t WHERE ... [ORDER BY] [LIMIT]
     const simple = sql.match(
-      /^SELECT \* FROM (\w+) WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT \d+)?$/,
+      /^SELECT [\w.,\s*]+? FROM (\w+)(?: \w+)? WHERE (.+?)(?: ORDER BY .+)?(?: LIMIT (?:\$\d+|\d+))?$/,
     );
     if (simple) {
       const table = simple[1] as TableName;
+      const limitMatch = sql.match(/LIMIT \$(\d+)/);
       const rows = this.filterRows(table, simple[2]!, params);
-      return this.ok(this.applyOrder(sql, rows).map((r) => ({ ...r })));
+      const ordered = this.applyOrder(sql, rows);
+      if (limitMatch) {
+        const limit = Number(params[Number(limitMatch[1]) - 1]);
+        return this.ok(ordered.slice(0, limit).map((r) => ({ ...r })));
+      }
+      const literalLimit = sql.match(/LIMIT (\d+)/);
+      if (literalLimit) {
+        return this.ok(
+          ordered.slice(0, Number(literalLimit[1])).map((r) => ({ ...r })),
+        );
+      }
+      return this.ok(ordered.map((r) => ({ ...r })));
     }
 
     throw new Error(`FakeSqlClient: unhandled SELECT: ${sql}`);
@@ -381,8 +620,36 @@ export class FakeSqlClient implements SqlClient {
         .some((part) => this.evalCondition(row, part.trim(), params));
     }
 
+    // col = ANY($n::type[]) / col = ANY($n)
+    let m = cond.match(/^(?:\w+\.)?(\w+) = ANY\(\$(\d+)/i);
+    if (m) {
+      const list = params[Number(m[2]) - 1];
+      return Array.isArray(list) && list.includes(row[m[1]!]);
+    }
+
+    // col IS NOT DISTINCT FROM $n
+    m = cond.match(/^(?:\w+\.)?(\w+) IS NOT DISTINCT FROM \$(\d+)$/i);
+    if (m) {
+      return (row[m[1]!] ?? null) === (params[Number(m[2]) - 1] ?? null);
+    }
+
+    // col > now() / col <= now() etc (expiry checks)
+    m = cond.match(
+      /^(?:\w+\.)?(\w+)\s*(>=|<=|>|<)\s*now\(\)$/i,
+    );
+    if (m) {
+      const left = String(row[m[1]!] ?? "");
+      const right = now();
+      switch (m[2]) {
+        case ">=": return left >= right;
+        case "<=": return left <= right;
+        case ">": return left > right;
+        default: return left < right;
+      }
+    }
+
     // col ILIKE $n
-    let m = cond.match(/^(?:\w+\.)?(\w+) ILIKE \$(\d+)$/i);
+    m = cond.match(/^(?:\w+\.)?(\w+) ILIKE \$(\d+)$/i);
     if (m) {
       const needle = String(params[Number(m[2]) - 1] ?? "")
         .replaceAll("%", "")
@@ -402,6 +669,12 @@ export class FakeSqlClient implements SqlClient {
     m = cond.match(/^(?:\w+\.)?(\w+) = '([^']*)'$/i);
     if (m) {
       return row[m[1]!] === m[2];
+    }
+
+    // col = true | col = false
+    m = cond.match(/^(?:\w+\.)?(\w+) = (true|false)$/i);
+    if (m) {
+      return row[m[1]!] === (m[2]!.toLowerCase() === "true");
     }
 
     // col = $n

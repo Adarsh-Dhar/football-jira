@@ -72,6 +72,12 @@ export {
   trialsNotFound,
   trialsInvalidTransition,
 } from "./trials.errors.ts";
+export {
+  scoutVideosNotFound,
+  scoutObservationsNotFound,
+  externalPlayersNotFound,
+  externalPlayersProviderUnavailable,
+} from "./scout-videos.errors.ts";
 
 export {
   databaseError,
