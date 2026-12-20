@@ -153,6 +153,45 @@ const TOOLS: McpTool[] = [
     inputSchema: EMPTY,
     path: "/forge/rovo/pipeline-summary",
   },
+  {
+    name: "get_player_statistics",
+    description:
+      "External provider statistics and GPS performance summaries for one target, with source, competition, season and freshness attribution.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        targetId: { type: "string", format: "uuid", description: "Target id" },
+      },
+      required: ["targetId"],
+    },
+    path: "/forge/rovo/player-statistics",
+  },
+  {
+    name: "get_player_observations",
+    description:
+      "Timestamped match observations and linked videos for one target, scoped to what the caller may see.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        targetId: { type: "string", format: "uuid", description: "Target id" },
+      },
+      required: ["targetId"],
+    },
+    path: "/forge/rovo/player-observations",
+  },
+  {
+    name: "get_player_videos",
+    description:
+      "Video library metadata and clip timecodes for one target. Watch URLs are never returned.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        targetId: { type: "string", format: "uuid", description: "Target id" },
+      },
+      required: ["targetId"],
+    },
+    path: "/forge/rovo/player-videos",
+  },
 ];
 
 const MAX_TOOL_RESULT_CHARS = 100_000;

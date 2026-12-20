@@ -1,0 +1,5 @@
+athleteId,sessionId,date,metric,value,unit
+A-1001,S-2026-001,2026-12-20,total_distance,12450.5,m
+A-1001,S-2026-001,2026-12-20,max_speed,31.4,km/h
+A-1002,S-2026-001,2026-12-20,total_distance,11300.0,m
+A-1001,S-2026-002,2026-12-21,player_load,530.2,au

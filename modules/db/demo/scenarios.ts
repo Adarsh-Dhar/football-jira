@@ -1497,6 +1497,52 @@ async function seedRecruitment(db: Client, ctx: ScenarioContext): Promise<void> 
     ?? ctx.staff.find((s) => /recruit/i.test(s.dept))?.id
     ?? ctx.staff[7]?.id;
 
+  // Evaluation template + attributes. The generic filler cannot satisfy
+  // the weight (0-10) and rating (1-10) CHECK constraints, so the
+  // scenario layer owns templates, attributes, report ratings, video
+  // assets and clips (all listed in SKIP_TABLES in service.ts).
+  const evalTemplate = await ins(db, ctx, "recruit_scout_evaluation_templates", {
+    position_key: "ST",
+    name: "Striker Evaluation Template",
+    version: 1,
+    description: "Standard evaluation rubric for forward targets.",
+    is_active: true,
+    is_system: false,
+    created_by: scout ?? null,
+  }, S);
+  const evalTemplateId = idOf(evalTemplate);
+  const attrDefs: [string, string, string, number, boolean][] = [
+    // [attribute_key, name, category, weight, is_required]
+    ["first_touch", "First Touch", "technical", 1.5, true],
+    ["finishing", "Finishing", "technical", 2.0, true],
+    ["off_ball_movement", "Off-the-ball Movement", "tactical", 1.5, false],
+    ["passing", "Passing", "technical", 1.0, false],
+    ["physical", "Physical Attributes", "physical", 1.0, false],
+    ["potential", "Potential", "mental", 1.0, false],
+  ];
+  const evalAttrs: { id: string; key: string; name: string; category: string; weight: number }[] = [];
+  for (let i = 0; i < attrDefs.length; i++) {
+    const [key, name, category, weight, required] = attrDefs[i]!;
+    const row = await ins(db, ctx, "recruit_scout_evaluation_attributes", {
+      template_id: evalTemplateId || null,
+      attribute_key: key,
+      name,
+      category,
+      weight,
+      sort_order: i,
+      is_required: required,
+    }, S, i);
+    if (row) {
+      evalAttrs.push({
+        id: idOf(row),
+        key,
+        name,
+        category,
+        weight,
+      });
+    }
+  }
+
   // recruit_targets.title is the player's display name (the Add
   // player form labels it "Player name"), so seed real names rather
   // than descriptive placeholders.
@@ -1508,6 +1554,7 @@ async function seedRecruitment(db: Client, ctx: ScenarioContext): Promise<void> 
     ["Santiago Vega", "CM", "Nordic league"],
   ];
   const targetIds: string[] = [];
+  const reportIds: string[] = [];
   for (let i = 0; i < targetDefs.length; i++) {
     const [title, pos, club] = targetDefs[i]!;
     const row = await ins(db, ctx, "recruit_targets", {
@@ -1537,7 +1584,7 @@ async function seedRecruitment(db: Client, ctx: ScenarioContext): Promise<void> 
           due_on: "2026-10-15",
           status: lit(ctx, "recruit_scouting_assignments", "status") ?? "assigned",
         }, S, j);
-        await ins(db, ctx, "recruit_scouting_reports", {
+        const report = await ins(db, ctx, "recruit_scouting_reports", {
           title: `Scouting report — target ${i * 2 + j + 1}`,
           target_id: t,
           author_id: scout ?? null,
@@ -1545,7 +1592,25 @@ async function seedRecruitment(db: Client, ctx: ScenarioContext): Promise<void> 
           tactical: "Reads game well in transition.",
           summary: "Promising profile; recommend trial.",
           status: lit(ctx, "recruit_scouting_reports", "status") ?? "submitted",
+          template_id: evalTemplateId || null,
+          template_version: evalTemplateId ? 1 : null,
+          template_position_key: evalTemplateId ? "ST" : null,
+          first_touch: 7 + ((i + j) % 3),
+          passing: 6 + ((i + j) % 4),
+          finishing: 7 + j,
+          tactical_understanding: 6 + i,
+          physical: 7,
+          mental: 8,
+          positional_suitability: 7 + i,
+          potential: 8,
+          strengths: "Clinical finishing; good movement in behind.",
+          weaknesses: "Needs to improve hold-up play under pressure.",
+          recommendation: "recommend",
+          confidence: "medium",
+          submitted_at: "2026-09-20T15:00:00Z",
+          evaluation_complete: evalAttrs.length > 0,
         }, S, j);
+        if (report) reportIds.push(idOf(report));
       }
     }
   }
@@ -1611,6 +1676,84 @@ async function seedRecruitment(db: Client, ctx: ScenarioContext): Promise<void> 
     period: "2026-09",
     status: lit(ctx, "recruit_reports", "status") ?? "published",
   }, S);
+
+  // Video assets + clips. external_link rows mirror what the Google
+  // Drive permission test needs; clips carry explicit start/end so the
+  // end_ms > start_ms CHECK always holds.
+  const videoDefs: [string, string, string, string, string | null][] = [
+    // [title, video_source, external_url, provider, provider_file_id]
+    ["Match footage — ST target vs Demo Liga Side", "external_link",
+      "https://drive.google.com/file/d/1hiHbLRnsELO8k6FEbU6IaVEoLtBmb7-1/view?usp=drive_link",
+      "google-drive", "1hiHbLRnsELO8k6FEbU6IaVEoLtBmb7-1"],
+    ["Training clip — ST target finishing drills", "provider_embed",
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube", "dQw4w9WgXcQ"],
+  ];
+  const clipEvents: [string, number, number][] = [
+    // [event_category, start_ms, end_ms]
+    ["finishing", 754_000, 812_000],
+    ["movement", 1_240_000, 1_298_000],
+    ["passing", 1_980_000, 2_031_000],
+  ];
+  for (let i = 0; i < videoDefs.length; i++) {
+    const [vTitle, vSource, vUrl, vProvider, vFileId] = videoDefs[i]!;
+    const asset = await ins(db, ctx, "recruit_scout_video_assets", {
+      title: vTitle,
+      video_source: vSource,
+      external_url: vUrl,
+      provider: vProvider,
+      provider_file_id: vFileId,
+      target_id: targetIds[i % targetIds.length] ?? null,
+      opponent: "Demo Liga Side",
+      competition: "Demo Premier Division",
+      match_date: "2026-09-14",
+      duration_ms: 5_400_000,
+      created_by: scout ?? null,
+    }, S, i);
+    const videoId = idOf(asset);
+    if (!videoId) continue;
+    for (let j = 0; j < clipEvents.length; j++) {
+      const [category, startMs, endMs] = clipEvents[j]!;
+      await ins(db, ctx, "recruit_scout_video_clips", {
+        video_id: videoId,
+        target_id: targetIds[(i + j) % targetIds.length] ?? null,
+        start_ms: startMs,
+        end_ms: endMs,
+        title: `${category} clip ${j + 1} — ${vTitle}`,
+        event_category: category,
+        description: `Demo clip covering ${category} for scouting review.`,
+        created_by: scout ?? null,
+      }, S, j);
+      await ins(db, ctx, "recruit_scout_video_observations", {
+        video_id: videoId,
+        target_id: targetIds[(i + j) % targetIds.length] ?? null,
+        report_id: reportIds[(i + j) % reportIds.length] || null,
+        author_id: scout ?? null,
+        timestamp_ms: startMs,
+        event_type: category,
+        assessment: j === 0 ? "positive" : "neutral",
+        notes: `Demo observation tagged ${category}.`,
+      }, S, j);
+    }
+  }
+
+  // Per-attribute ratings for each scouting report, mirroring what the
+  // evaluation UI writes when a scout completes a template.
+  for (let r = 0; r < reportIds.length; r++) {
+    const reportId = reportIds[r]!;
+    for (let a = 0; a < evalAttrs.length; a++) {
+      const attr = evalAttrs[a]!;
+      await ins(db, ctx, "recruit_scout_report_attribute_ratings", {
+        report_id: reportId,
+        template_attribute_id: attr.id || null,
+        attribute_key: attr.key,
+        attribute_name: attr.name,
+        category: attr.category,
+        weight: attr.weight,
+        rating: 5 + ((r + a) % 5),
+        comment: "Demo rating from seeded evaluation.",
+      }, S, a);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

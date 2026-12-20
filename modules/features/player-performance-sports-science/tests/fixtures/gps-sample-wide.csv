@@ -1,0 +1,4 @@
+externalAthleteId,externalSessionId,sessionDate,total_distance,high_speed_running_distance,sprint_distance,max_speed,avg_speed,accelerations,decelerations,player_load,session_duration
+A-1001,S-2026-001,2026-12-20,"12,450.5",1820.25,640.10,31.4,6.8,42,38,512.7,5400
+A-1002,S-2026-001,2026-12-20,11300.0,1540.00,512.75,29.8,6.5,35,30,488.1,5400
+A-1001,S-2026-002,2026-12-21,12800.25,2100.50,701.20,32.1,6.9,47,41,530.2,5600
