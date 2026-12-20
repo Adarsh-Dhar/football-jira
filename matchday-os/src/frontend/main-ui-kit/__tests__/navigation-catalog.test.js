@@ -34,10 +34,18 @@ describe("navigation catalogue (SCOUT DESK phase 3)", () => {
     for (const gone of ["fixture-centre", "actions"]) expect(kinds, gone).not.toContain(gone);
   });
 
-  it("keeps Configuration as the single admin-only destination", () => {
+  it("keeps Configuration restricted to admin and head-scout sections", () => {
     expect(ADMIN_AREA.id).toBe("configuration");
     expect(visibleSections(ADMIN_AREA, ["staff", "coach"])).toEqual([]);
-    expect(visibleSections(ADMIN_AREA, ["admin"]).map((s) => s.id)).toEqual(["settings"]);
+    expect(visibleSections(ADMIN_AREA, ["admin"]).map((s) => s.id)).toEqual([
+      "settings",
+      "evaluation-templates",
+    ]);
+    // Head scouts manage evaluation templates but not club setup.
+    expect(visibleSections(ADMIN_AREA, ["head_scout"]).map((s) => s.id)).toEqual([
+      "evaluation-templates",
+    ]);
+    expect(visibleSections(ADMIN_AREA, ["scout"])).toEqual([]);
   });
 
   it("lands every role on the Dashboard", () => {
@@ -58,7 +66,7 @@ describe("navigation catalogue (SCOUT DESK phase 3)", () => {
     const pageIds = targets.filter((t) => t.kind === "page").map((t) => t.pageId);
     expect(pageIds).toEqual(["scout-dashboard", "recruitment", "assignments", "reports", "shortlists", "videos"]);
     const panels = targets.filter((t) => t.kind === "panel").map((t) => t.panel);
-    expect(panels).toEqual(["settings"]);
+    expect(panels).toEqual(["settings", "evaluationTemplates"]);
   });
 
   it("every navigation page id is registered, catalogued and gated", () => {

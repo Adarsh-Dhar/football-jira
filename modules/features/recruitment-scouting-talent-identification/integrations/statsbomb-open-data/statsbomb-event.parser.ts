@@ -1,17 +1,26 @@
 /**
  * StatsBomb Open Data file parser (development/research only).
  *
- * StatsBomb publishes free JSON dumps of match events, lineups and
- * fixture lists. This module only READS local files — it never
- * fetches anything and is never a commercial player-data provider.
+ * StatsBomb publishes free JSON dumps via the public
+ * `statsbomb/open-data` repository. This module only READS local
+ * files — it never fetches anything and is never a commercial
+ * player-data provider.
  *
- * Expected on-disk layout (StatsBomb Open Data):
+ * Official repository layout (the `data/` directory may be passed
+ * directly, or its parent repository root):
  *
- *   <root>/competitions.json
- *   <root>/matches.json
- *   <root>/<competition_id>/matches.json
+ *   <root>/data/competitions.json
+ *   <root>/data/matches/<competition_id>/<season_id>.json
+ *   <root>/data/events/<match_id>.json
+ *   <root>/data/lineups/<match_id>.json
+ *   <root>/data/three-sixty/<match_id>.json        (ignored)
+ *
+ * A legacy per-match directory layout is also accepted for
+ * previously downloaded snapshots:
+ *
  *   <root>/<competition_id>/matches/<match_id>/events.json
  *   <root>/<competition_id>/matches/<match_id>/lineups.json
+ *   <root>/<competition_id>/matches.json
  *
  * Every parse function is defensive: unknown or missing fields are
  * preserved as `undefined`/empty rather than invented.
@@ -41,9 +50,16 @@ export interface StatsBombPlayerRef {
 }
 
 export interface StatsBombEvent {
-  id?: number;
+  id?: number | string;
+  /** Event sequence index - NOT the match clock. Never use for time. */
   index?: number;
   period?: number;
+  /** Match clock minute (1-based playing minute). */
+  minute?: number;
+  /** Seconds within the minute; may be fractional in some exports. */
+  second?: number;
+  /** Wall-clock style timecode, e.g. "12:34.567". */
+  timestamp?: string;
   type?: { id?: number; name?: string };
   team?: { id?: number; name?: string };
   player?: { id?: number; name?: string };
@@ -57,6 +73,13 @@ export interface StatsBombEvent {
   [key: string]: unknown;
 }
 
+/** One discovered match and the files that describe it. */
+export interface DiscoveredMatch {
+  matchId: number;
+  eventsPath: string;
+  lineupsPath: string;
+}
+
 /** Read and JSON-parse one file; returns undefined on any failure. */
 export function readJsonFile(path: string): unknown {
   try {
@@ -66,47 +89,91 @@ export function readJsonFile(path: string): unknown {
   }
 }
 
-/** Parse the competition-level competitions.json index. */
-export function parseCompetitionsFile(root: string): Array<Record<string, unknown>> {
-  const parsed = readJsonFile(join(root, "competitions.json"));
-  return Array.isArray(parsed) ? (parsed as Array<Record<string, unknown>>) : [];
+function isDir(path: string): boolean {
+  return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 }
 
-/** Parse a matches.json index (competition root or top-level). */
+/**
+ * Resolve the directory that directly contains `events/`,
+ * `lineups/` and `matches/`. Accepts either the repository root
+ * (which contains `data/`) or the `data/` directory itself.
+ */
+export function resolveDataDir(root: string): string {
+  if (!existsSync(root)) return root;
+  const nested = join(root, "data");
+  if (isDir(nested) && isDir(join(nested, "events"))) return nested;
+  return root;
+}
+
+function pickName(value: unknown): string | undefined {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const name = record["name"];
+    if (typeof name === "string" && name.trim()) return name.trim();
+    // Official match rows nest the display name one level deeper.
+    const display = record["home_team_name"] ?? record["away_team_name"];
+    if (typeof display === "string" && display.trim()) return display.trim();
+  }
+  return undefined;
+}
+
+function pickId(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (value !== null && typeof value === "object") {
+    const id = Number((value as Record<string, unknown>)["id"]);
+    if (Number.isFinite(id)) return id;
+  }
+  const flat = Number(value);
+  return Number.isFinite(flat) ? flat : undefined;
+}
+
+function pickScore(value: unknown): number | undefined {
+  // Scores can be null (unplayed fixtures) or non-numeric sentinels.
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** Parse a matches index file (official season file or legacy index). */
 export function parseMatchesFile(path: string): StatsBombMatchRef[] {
   const parsed = readJsonFile(path);
   if (!Array.isArray(parsed)) return [];
   const out: StatsBombMatchRef[] = [];
   for (const m of parsed as Array<Record<string, unknown>>) {
-    const matchId = Number(m["match_id"]);
-    if (!Number.isFinite(matchId)) continue;
-    const homeScore = m["home_score"];
-    const awayScore = m["away_score"];
+    const matchId = pickId(m["match_id"]);
+    if (matchId === undefined) continue;
+    const stadium = m["stadium"];
     out.push({
       matchId,
-      homeTeam: String(m["home_team_name"] ?? ""),
-      awayTeam: String(m["away_team_name"] ?? ""),
-      homeScore: typeof homeScore === "number" ? homeScore : undefined,
-      awayScore: typeof awayScore === "number" ? awayScore : undefined,
-      competitionId: Number(m["competition"]) || undefined,
-      seasonId: Number(m["season"]) || undefined,
+      homeTeam:
+        pickName(m["home_team"]) ??
+        (typeof m["home_team_name"] === "string" ? m["home_team_name"] : ""),
+      awayTeam:
+        pickName(m["away_team"]) ??
+        (typeof m["away_team_name"] === "string" ? m["away_team_name"] : ""),
+      homeScore: pickScore(m["home_score"]),
+      awayScore: pickScore(m["away_score"]),
+      competitionId: pickId(m["competition"]),
+      seasonId: pickId(m["season"]),
       matchDate: typeof m["match_date"] === "string" ? m["match_date"] : undefined,
-      stadiumName: typeof m["stadium"] === "object" && m["stadium"] !== null
-        ? String((m["stadium"] as Record<string, unknown>)["name"] ?? "") || undefined
-        : undefined,
+      stadiumName:
+        stadium !== null && typeof stadium === "object"
+          ? (typeof (stadium as Record<string, unknown>)["name"] === "string"
+              ? String((stadium as Record<string, unknown>)["name"])
+              : undefined)
+          : undefined,
     });
   }
   return out;
 }
 
-/** Parse a match events.json file into raw event records. */
+/** Parse a match events file into raw event records. */
 export function parseEventsFile(path: string): StatsBombEvent[] {
   const parsed = readJsonFile(path);
   if (!Array.isArray(parsed)) return [];
   return parsed as StatsBombEvent[];
 }
 
-/** Parse a match lineups.json file into player references. */
+/** Parse a match lineups file into player references. */
 export function parseLineupsFile(path: string): StatsBombPlayerRef[] {
   const parsed = readJsonFile(path);
   if (!Array.isArray(parsed)) return [];
@@ -133,24 +200,99 @@ export function parseLineupsFile(path: string): StatsBombPlayerRef[] {
 }
 
 /**
- * Discover every match directory under the open-data root.
- * Returns [{ competitionDir, matchDir, matchId }].
+ * Discover every match that has an events export.
+ *
+ * Official layout: `<data>/events/<match_id>.json` with the matching
+ * `<data>/lineups/<match_id>.json` (lineups may legitimately be
+ * absent - the path is still reported so callers can degrade).
+ *
+ * Legacy layout: `<data>/<competition>/matches/<match_id>/{events,lineups}.json`.
  */
-export function discoverMatchDirs(root: string): Array<{ matchDir: string; matchId: number }> {
-  const out: Array<{ matchDir: string; matchId: number }> = [];
+export function discoverMatchDirs(root: string): DiscoveredMatch[] {
+  const out: DiscoveredMatch[] = [];
   if (!existsSync(root)) return out;
-  for (const comp of readdirSync(root)) {
-    const compDir = join(root, comp);
-    if (!statSync(compDir, { throwIfNoEntry: false })?.isDirectory()) continue;
-    const matchesDir = join(compDir, "matches");
-    if (!existsSync(matchesDir)) continue;
-    for (const match of readdirSync(matchesDir)) {
-      const matchDir = join(matchesDir, match);
-      if (!statSync(matchDir, { throwIfNoEntry: false })?.isDirectory()) continue;
-      const matchId = Number(match);
+  const dataDir = resolveDataDir(root);
+
+  // Official flat layout first.
+  const eventsDir = join(dataDir, "events");
+  if (isDir(eventsDir)) {
+    for (const file of readdirSync(eventsDir)) {
+      if (!file.endsWith(".json")) continue;
+      const matchId = Number(file.slice(0, -".json".length));
       if (!Number.isFinite(matchId)) continue;
-      out.push({ matchDir, matchId });
+      out.push({
+        matchId,
+        eventsPath: join(eventsDir, file),
+        lineupsPath: join(dataDir, "lineups", file),
+      });
     }
   }
-  return out;
+
+  // Legacy per-match directory layout (skipped when the official
+  // layout already produced results for the same ids is unnecessary -
+  // paths never collide because they live in different trees).
+  for (const comp of readdirSync(dataDir)) {
+    const compDir = join(dataDir, comp);
+    if (!isDir(compDir)) continue;
+    const matchesDir = join(compDir, "matches");
+    if (!isDir(matchesDir)) continue;
+    for (const match of readdirSync(matchesDir)) {
+      const matchDir = join(matchesDir, match);
+      if (!isDir(matchDir)) continue;
+      const matchId = Number(match);
+      if (!Number.isFinite(matchId)) continue;
+      const eventsPath = join(matchDir, "events.json");
+      if (!existsSync(eventsPath)) continue;
+      out.push({
+        matchId,
+        eventsPath,
+        lineupsPath: join(matchDir, "lineups.json"),
+      });
+    }
+  }
+
+  // Deterministic ordering keeps importer output stable.
+  return out.sort((a, b) => a.matchId - b.matchId);
+}
+
+/**
+ * Build a matchId -> match metadata index by scanning every
+ * matches JSON file in the data tree:
+ *   - official: <data>/matches/<competition>/<season>.json
+ *   - legacy:   <data>/<competition>/matches.json
+ */
+export function buildMatchIndex(root: string): Map<number, StatsBombMatchRef> {
+  const index = new Map<number, StatsBombMatchRef>();
+  const dataDir = resolveDataDir(root);
+  if (!existsSync(dataDir)) return index;
+
+  const candidates: string[] = [];
+  const officialMatches = join(dataDir, "matches");
+  if (isDir(officialMatches)) {
+    for (const comp of readdirSync(officialMatches)) {
+      const compDir = join(officialMatches, comp);
+      if (!isDir(compDir)) continue;
+      for (const file of readdirSync(compDir)) {
+        if (file.endsWith(".json")) candidates.push(join(compDir, file));
+      }
+    }
+  }
+  // Legacy competition-level indexes.
+  for (const comp of readdirSync(dataDir)) {
+    const candidate = join(dataDir, comp, "matches.json");
+    if (existsSync(candidate)) candidates.push(candidate);
+  }
+
+  for (const path of candidates) {
+    for (const match of parseMatchesFile(path)) {
+      index.set(match.matchId, match);
+    }
+  }
+  return index;
+}
+
+/** Parse the competition-level competitions.json index. */
+export function parseCompetitionsFile(root: string): Array<Record<string, unknown>> {
+  const parsed = readJsonFile(join(resolveDataDir(root), "competitions.json"));
+  return Array.isArray(parsed) ? (parsed as Array<Record<string, unknown>>) : [];
 }

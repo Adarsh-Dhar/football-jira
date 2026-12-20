@@ -120,6 +120,38 @@ describe("api-football mapper", () => {
     assert.equal(s.fetchedAt, fetchedAt.toISOString());
   });
 
+  it("maps extended provider metrics without inventing xG", () => {
+    const fetchedAt = new Date("2026-01-15T00:00:00Z");
+    const entry: ApiFootballStatisticsEntryRaw = {
+      player: { id: 1, name: "Test Player" },
+      statistics: [
+        {
+          games: { position: "Midfielder", appearences: 20, lineups: 18, minutes: 1600, rating: "7.1" },
+          substitutes: { in: 2, out: 3, bench: 5 },
+          fouls: { drawn: 14, committed: 9 },
+          cards: { yellow: 2, yellowred: 1, red: 0 },
+          penalty: { won: 3, commited: 1, scored: 2, missed: 0, saved: null },
+        },
+      ],
+    } as ApiFootballStatisticsEntryRaw;
+
+    const [s] = mapStatisticsEntry(entry, fetchedAt);
+    assert.ok(s);
+    assert.equal(s!.substitutesIn, 2);
+    assert.equal(s!.substitutesOut, 3);
+    assert.equal(s!.bench, 5);
+    assert.equal(s!.foulsDrawn, 14);
+    assert.equal(s!.penaltyWon, 3);
+    assert.equal(s!.penaltyCommitted, 1);
+    assert.equal(s!.penaltyScored, 2);
+    assert.equal(s!.yellowRedCards, 1);
+    assert.equal(s!.penaltySaved, undefined);
+    // xG is not part of the API-Football v3 payload and must never
+    // appear as a mapped field.
+    assert.equal((s as Record<string, unknown>)["xg"], undefined);
+    assert.equal((s as Record<string, unknown>)["expectedGoals"], undefined);
+  });
+
   it("returns no statistics for entries without a player id", () => {
     const entry = {
       player: {},

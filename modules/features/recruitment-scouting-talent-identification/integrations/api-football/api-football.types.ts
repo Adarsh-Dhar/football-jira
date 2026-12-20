@@ -65,6 +65,15 @@ export interface ApiFootballGamesRaw {
   captain?: boolean | null;
 }
 
+export interface ApiFootballSubstitutesRaw {
+  /** Times the player came on as a substitute. */
+  in?: number | null;
+  /** Times the player was substituted off. */
+  out?: number | null;
+  /** Times named on the bench. */
+  bench?: number | null;
+}
+
 export interface ApiFootballGoalsRaw {
   total?: number | null;
   assists?: number | null;
@@ -131,6 +140,7 @@ export interface ApiFootballStatisticRaw {
   fouls?: ApiFootballFoulsRaw | null;
   cards?: ApiFootballCardsRaw | null;
   penalty?: ApiFootballPenaltyRaw | null;
+  substitutes?: ApiFootballSubstitutesRaw | null;
 }
 
 export interface ApiFootballPlayerEntryRaw {
@@ -207,6 +217,17 @@ export interface ExternalPlayerStatistics {
   penaltyMissed?: number;
   saves?: number;
   goalsConceded?: number;
+  // Additional supported API-Football metrics mapped from fields the
+  // provider already returns. xG is NOT part of the API-Football v3
+  // statistics payload and is intentionally absent.
+  substitutesIn?: number;
+  substitutesOut?: number;
+  bench?: number;
+  foulsDrawn?: number;
+  penaltyWon?: number;
+  penaltyCommitted?: number;
+  penaltySaved?: number;
+  yellowRedCards?: number;
   rating?: string;
   sourceAttribution: string;
   fetchedAt: string;

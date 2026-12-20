@@ -23,6 +23,7 @@ import {
 
 import AreaShell from "./components/navigation/AreaShell";
 import ClubMembersPanel from "./components/configuration/ClubMembersPanel";
+import EvaluationTemplatesPanel from "./components/configuration/EvaluationTemplatesPanel";
 import ScoutAccountsPanel from "./components/recruitment/ScoutAccountsPanel";
 
 const API = {
@@ -538,6 +539,9 @@ const App = () => {
           clubEpochRef={clubEpoch}
           renderers={{
             settings: renderSettings,
+            evaluationTemplates: () => (
+              <EvaluationTemplatesPanel roles={activeClub?.roles || []} />
+            ),
           }}
         />
 

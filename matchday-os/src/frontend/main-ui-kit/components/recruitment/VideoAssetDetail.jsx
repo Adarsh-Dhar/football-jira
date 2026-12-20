@@ -12,6 +12,7 @@ import {
 } from "@forge/react";
 
 import { apiRequest } from "../../api";
+import PermissionGate from "../shared/PermissionGate";
 import {
   Field,
   LoadingOrError,
@@ -25,6 +26,7 @@ import VideoObservationTimeline, { formatTimecode, parseTimecode } from "./Video
 
 const BASE = "/modules/recruitment-scouting-talent-identification";
 const VIDEOS_PATH = `${BASE}/videos`;
+const VIDEOS_RESOURCE_KEY = `${BASE}/videos`;
 
 /**
  * VideoAssetDetail shows one scouting video asset: metadata, the
@@ -127,12 +129,22 @@ export default function VideoAssetDetail({ video, targetName, roles = [] }) {
         <Stack space="space.100">
           <Inline spread="space-between" alignBlock="center">
             <Text size="small" weight="semibold">Clips</Text>
-            <Button
-              appearance="subtle"
-              onClick={() => setClipForm((v) => !v)}
+            {/* Clip creation requires the same manage permission as the
+                video library; the backend enforces it, this only hides
+                the control from roles that would receive a 403. */}
+            <PermissionGate
+              resourceKey={VIDEOS_RESOURCE_KEY}
+              action="manage"
+              roles={roles}
+              fallback={null}
             >
-              {clipForm ? "Cancel" : "New clip"}
-            </Button>
+              <Button
+                appearance="subtle"
+                onClick={() => setClipForm((v) => !v)}
+              >
+                {clipForm ? "Cancel" : "New clip"}
+              </Button>
+            </PermissionGate>
           </Inline>
           <LoadingOrError loading={clips.loading} error={clips.error} />
           {clips.items.length === 0 && !clips.loading ? (
@@ -161,6 +173,12 @@ export default function VideoAssetDetail({ video, targetName, roles = [] }) {
           )}
 
           {clipForm ? (
+            <PermissionGate
+              resourceKey={VIDEOS_RESOURCE_KEY}
+              action="manage"
+              roles={roles}
+              fallback={null}
+            >
             <Stack space="space.100">
               <Inline shouldWrap space="space.100">
                 <Box xcss={{ minWidth: "200px", flexGrow: 1 }}>
@@ -214,6 +232,7 @@ export default function VideoAssetDetail({ video, targetName, roles = [] }) {
                 </Button>
               </Inline>
             </Stack>
+            </PermissionGate>
           ) : null}
         </Stack>
       </Box>

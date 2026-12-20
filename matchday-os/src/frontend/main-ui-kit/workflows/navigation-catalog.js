@@ -91,6 +91,15 @@ export const ADMIN_AREA = {
       panel: "settings",
       allowedRoles: ["admin"],
     },
+    {
+      // Evaluation template management is a head-scout/admin
+      // responsibility; scouts only consume the active templates.
+      id: "evaluation-templates",
+      title: "Evaluation templates",
+      kind: "panel",
+      panel: "evaluationTemplates",
+      allowedRoles: ["admin", "head_scout"],
+    },
   ],
 };
 

@@ -25,6 +25,9 @@ const CATEGORIES = [
       ["assists", "Assists"],
       ["shots", "Shots"],
       ["shotsOnTarget", "Shots on target"],
+      ["penaltyScored", "Pens scored"],
+      ["penaltyMissed", "Pens missed"],
+      ["penaltyWon", "Pens won"],
     ],
   },
   {
@@ -45,6 +48,9 @@ const CATEGORIES = [
       ["blocks", "Blocks"],
       ["duelsWon", "Duels won"],
       ["duelsTotal", "Duels"],
+      ["yellowCards", "Yellow cards"],
+      ["yellowRedCards", "Second yellows"],
+      ["redCards", "Red cards"],
     ],
   },
   {
@@ -54,6 +60,7 @@ const CATEGORIES = [
       ["dribbleAttempts", "Dribbles"],
       ["dribbleSuccess", "Successful dribbles"],
       ["foulsCommitted", "Fouls committed"],
+      ["foulsDrawn", "Fouls drawn"],
     ],
   },
   {
@@ -62,6 +69,17 @@ const CATEGORIES = [
     fields: [
       ["saves", "Saves"],
       ["goalsConceded", "Goals conceded"],
+      ["penaltySaved", "Pens saved"],
+    ],
+  },
+  {
+    id: "squad",
+    label: "Squad usage",
+    fields: [
+      ["rating", "Rating"],
+      ["substitutesIn", "Came on"],
+      ["substitutesOut", "Subbed off"],
+      ["bench", "Bench appearances"],
     ],
   },
 ];
