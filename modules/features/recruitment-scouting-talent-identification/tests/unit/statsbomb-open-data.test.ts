@@ -31,22 +31,37 @@ function makeOfficialTree(root: string): void {
     join(root, "data", "matches", "2", "27.json"),
     JSON.stringify([
       {
-        match_id: 378874,
-        match_date: "2023-08-12",
-        kick_off: "20:00:00",
-        competition: { id: 2, name: "English Premier League" },
-        season: { id: 27, name: "2023/2024" },
-        home_team: { id: 1, name: "Arsenal" },
-        away_team: { id: 2, name: "Chelsea" },
+        match_id: 3754217,
+        match_date: "2015-09-19",
+        kick_off: "11:45:00.000",
+        competition: {
+          competition_id: 2,
+          country_name: "England",
+          competition_name: "Premier League",
+        },
+        season: {
+          season_id: 27,
+          season_name: "2015/2016",
+        },
+        home_team: {
+          home_team_id: 33,
+          home_team_name: "Chelsea",
+          home_team_gender: "male",
+        },
+        away_team: {
+          away_team_id: 1,
+          away_team_name: "Arsenal",
+          away_team_gender: "male",
+        },
         home_score: 2,
-        away_score: 1,
-        stadium: { id: 5, name: "Emirates Stadium" },
+        away_score: 0,
+        stadium: { id: 10, name: "Stamford Bridge" },
         match_status: "available",
       },
     ]),
   );
   writeFileSync(
-    join(root, "data", "events", "378874.json"),
+    join(root, "data", "events", "3754217.json"),
     JSON.stringify([
       {
         id: "evt-1",
@@ -62,7 +77,7 @@ function makeOfficialTree(root: string): void {
     ]),
   );
   writeFileSync(
-    join(root, "data", "lineups", "378874.json"),
+    join(root, "data", "lineups", "3754217.json"),
     JSON.stringify([
       {
         team_id: 1,
@@ -88,15 +103,15 @@ describe("statsbomb-event.parser", () => {
     );
     assert.equal(matches.length, 1);
     const m = matches[0];
-    assert.equal(m.matchId, 378874);
-    assert.equal(m.homeTeam, "Arsenal");
-    assert.equal(m.awayTeam, "Chelsea");
+    assert.equal(m.matchId, 3754217);
+    assert.equal(m.homeTeam, "Chelsea");
+    assert.equal(m.awayTeam, "Arsenal");
     assert.equal(m.homeScore, 2);
-    assert.equal(m.awayScore, 1);
+    assert.equal(m.awayScore, 0);
     assert.equal(m.competitionId, 2);
     assert.equal(m.seasonId, 27);
-    assert.equal(m.matchDate, "2023-08-12");
-    assert.equal(m.stadiumName, "Emirates Stadium");
+    assert.equal(m.matchDate, "2015-09-19");
+    assert.equal(m.stadiumName, "Stamford Bridge");
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -107,7 +122,7 @@ describe("statsbomb-event.parser", () => {
       file,
       JSON.stringify([
         {
-          match_id: 378874,
+          match_id: 3754217,
           home_team_name: "Arsenal",
           away_team_name: "Chelsea",
           home_score: 2,
@@ -183,8 +198,8 @@ describe("statsbomb-event.parser", () => {
     for (const base of [root, join(root, "data")]) {
       const found = discoverMatchDirs(base);
       assert.equal(found.length, 1);
-      assert.equal(found[0].matchId, 378874);
-      assert.ok(found[0].eventsPath.endsWith("378874.json"));
+      assert.equal(found[0].matchId, 3754217);
+      assert.ok(found[0].eventsPath.endsWith("3754217.json"));
       assert.ok(found[0].lineupsPath.includes("lineups"));
     }
     rmSync(root, { recursive: true, force: true });
@@ -192,9 +207,9 @@ describe("statsbomb-event.parser", () => {
 
   it("still discovers legacy per-match directories", () => {
     const root = tmpRoot();
-    mkdirSync(join(root, "2", "matches", "378874"), { recursive: true });
+    mkdirSync(join(root, "2", "matches", "3754217"), { recursive: true });
     mkdirSync(join(root, "2", "matches", "378875"), { recursive: true });
-    writeFileSync(join(root, "2", "matches", "378874", "events.json"), "[]");
+    writeFileSync(join(root, "2", "matches", "3754217", "events.json"), "[]");
     writeFileSync(join(root, "2", "matches", "378875", "events.json"), "[]");
     const found = discoverMatchDirs(root);
     assert.equal(found.length, 2);
@@ -206,9 +221,9 @@ describe("statsbomb-event.parser", () => {
     const root = tmpRoot();
     makeOfficialTree(root);
     const index = buildMatchIndex(root);
-    const match = index.get(378874);
+    const match = index.get(3754217);
     assert.ok(match);
-    assert.equal(match.homeTeam, "Arsenal");
+    assert.equal(match.homeTeam, "Chelsea");
     assert.equal(match.competitionId, 2);
     rmSync(root, { recursive: true, force: true });
   });
@@ -269,12 +284,12 @@ describe("statsbomb-event.mapper", () => {
         },
         possessionTeam: { id: 1, name: "Arsenal" },
       },
-      378874,
+      3754217,
     );
 
     assert.ok(mapped);
     assert.equal(mapped?.source, STATSBOMB_SOURCE);
-    assert.equal(mapped?.matchId, 378874);
+    assert.equal(mapped?.matchId, 3754217);
     assert.equal(mapped?.eventId, 42);
     // Real clock time, not index-derived (index 3660 would be 61:00
     // by accident here, but minute/second are authoritative).

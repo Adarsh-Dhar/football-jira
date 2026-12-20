@@ -98,6 +98,7 @@ describe("metrica-export.mapper", () => {
     const mapped = mapTaggedEvent({
       eventId: "e-1",
       match: "U23 vs Town",
+      videoUrl: "https://youtu.be/abc",
       timecode: "12:34.500",
       period: "2nd half",
       tag: "through_ball",
@@ -112,6 +113,7 @@ describe("metrica-export.mapper", () => {
     assert.equal(mapped?.source, METRICA_SOURCE);
     assert.equal(mapped?.eventId, "e-1");
     assert.equal(mapped?.matchRef, "U23 vs Town");
+    assert.equal(mapped?.videoUrl, "https://youtu.be/abc");
     assert.equal(mapped?.timestampMs, 754_500);
     assert.equal(mapped?.timecode, "12:34.500");
     assert.equal(mapped?.matchPeriod, "2nd half");

@@ -15,6 +15,8 @@ export interface ResearchTaggedEvent {
   eventId?: string | number;
   /** Match/fixture label from the export, when present. */
   matchRef?: string;
+  /** Authorised video URL for the source recording, when exported. */
+  videoUrl?: string;
   /** Video timecode in milliseconds on the source recording. */
   timestampMs?: number;
   /** Raw timecode string exactly as exported. */
@@ -33,6 +35,16 @@ export interface ResearchTaggedEvent {
 const FIELD_CANDIDATES = {
   eventId: ["id", "eventId", "event_id", "tagId", "tag_id", "rowId"],
   matchRef: ["match", "matchName", "match_name", "fixture", "fixtureName", "game", "session", "video"],
+  videoUrl: [
+    "videoUrl",
+    "video_url",
+    "externalUrl",
+    "external_url",
+    "sourceUrl",
+    "source_url",
+    "url",
+    "link",
+  ],
   timecode: [
     "timecode",
     "timestamp",
@@ -158,6 +170,7 @@ export function mapTaggedEvent(row: MetricaRow): ResearchTaggedEvent | undefined
       ? Number(eventIdRaw)
       : eventIdRaw,
     matchRef: pickField(row, FIELD_CANDIDATES.matchRef),
+    videoUrl: pickField(row, FIELD_CANDIDATES.videoUrl),
     timestampMs,
     timecode,
     matchPeriod: pickField(row, FIELD_CANDIDATES.period),

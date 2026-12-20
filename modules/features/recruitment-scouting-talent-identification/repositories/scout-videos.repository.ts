@@ -170,6 +170,21 @@ export class ScoutVideosRepository {
     return result.rows[0] ?? null;
   }
 
+  /** First video asset using this exact authorised URL, if present. */
+  async findByExternalUrl(
+    clubId: string,
+    externalUrl: string,
+  ): Promise<ScoutVideoRow | null> {
+    const result = await this.db.query<ScoutVideoRow>(
+      `SELECT * FROM recruit_scout_video_assets
+       WHERE club_id = $1 AND external_url = $2
+       ORDER BY created_at ASC
+       LIMIT 1`,
+      [clubId, externalUrl],
+    );
+    return result.rows[0] ?? null;
+  }
+
   async list(
     clubId: string,
     options: VideoListOptions,

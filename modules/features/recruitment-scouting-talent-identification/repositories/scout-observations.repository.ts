@@ -15,6 +15,8 @@ export interface ScoutObservationRow {
   assessment: string;
   notes: string | null;
   tags: string[];
+  source: string | null;
+  source_ref: string | null;
   created_at: string | Date;
   updated_at: string | Date;
   author_name?: string | null;
@@ -56,6 +58,8 @@ export function toScoutObservation(row: ScoutObservationRow) {
     assessment: row.assessment,
     notes: row.notes ?? undefined,
     tags: row.tags ?? [],
+    source: row.source ?? undefined,
+    sourceRef: row.source_ref ?? undefined,
     videoTitle: row.video_title ?? undefined,
     targetName: row.target_name ?? undefined,
     createdAt: iso(row.created_at),
@@ -95,13 +99,15 @@ export class ScoutObservationsRepository {
     assessment: string;
     notes?: string;
     tags?: string[];
+    source?: string;
+    sourceRef?: string;
   }): Promise<ScoutObservationRow> {
     const result = await this.db.query<ScoutObservationRow>(
       `INSERT INTO recruit_scout_video_observations
          (club_id, video_id, target_id, assignment_id, report_id,
           author_id, timestamp_ms, match_period, event_type,
-          assessment, notes, tags)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+          assessment, notes, tags, source, source_ref)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
        RETURNING *`,
       [
         input.clubId,
@@ -116,6 +122,8 @@ export class ScoutObservationsRepository {
         input.assessment,
         input.notes ?? null,
         input.tags ?? [],
+        input.source ?? null,
+        input.sourceRef ?? null,
       ],
     );
     const row = result.rows[0];
@@ -133,6 +141,23 @@ export class ScoutObservationsRepository {
       [clubId, observationId],
     );
     return result.rows[0] ?? null;
+  }
+
+  /** True when this provider event was already imported for the video. */
+  async existsBySource(
+    clubId: string,
+    videoId: string,
+    source: string,
+    sourceRef: string,
+  ): Promise<boolean> {
+    const result = await this.db.query<{ id: string }>(
+      `SELECT id FROM recruit_scout_video_observations
+       WHERE club_id = $1 AND video_id = $2
+         AND source = $3 AND source_ref = $4
+       LIMIT 1`,
+      [clubId, videoId, source, sourceRef],
+    );
+    return result.rows.length > 0;
   }
 
   async list(

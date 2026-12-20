@@ -45,9 +45,14 @@ export interface CreateObservationInput {
   assessment?: string;
   notes?: string;
   tags?: string[];
+  /** Provider identity for imported observations; set as a pair. */
+  source?: string;
+  sourceRef?: string;
 }
 
-export type UpdateObservationInput = Partial<CreateObservationInput>;
+export type UpdateObservationInput = Partial<
+  Omit<CreateObservationInput, "source" | "sourceRef">
+>;
 
 function canManageObservations(caller?: ScoutingCaller): boolean {
   if (!caller) return true;
@@ -193,6 +198,9 @@ export class ScoutObservationsService {
     if (!canManageObservations(caller) && !caller?.userId) {
       throw accessDenied("A signed-in scout is required to record observations");
     }
+    if ((input.source === undefined) !== (input.sourceRef === undefined)) {
+      throw invalidInput("source and sourceRef must be provided together");
+    }
     await assertClubLinks(this.db, clubId, {
       videoId: input.videoId,
       targetId: input.targetId,
@@ -216,6 +224,8 @@ export class ScoutObservationsService {
         assessment: input.assessment ?? "neutral",
         notes: input.notes,
         tags: input.tags ?? [],
+        source: input.source,
+        sourceRef: input.sourceRef,
       });
       await new EventOutboxWriter(tx).append(
         createDomainEvent(

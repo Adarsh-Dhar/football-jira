@@ -103,6 +103,14 @@ export type {
   UpdateObservationInput,
 } from "./scout-observations.service.ts";
 
+export { MetricaImportService } from "./metrica-import.service.ts";
+export type {
+  MetricaImportInput,
+  MetricaImportIssue,
+  MetricaImportResult,
+  MetricaImportVideoInput,
+} from "./metrica-import.service.ts";
+
 export {
   ExternalPlayerDataService,
   getExternalPlayerDataService,

@@ -88,7 +88,7 @@ export function parseCsv(text: string): MetricaRow[] {
   }
 
   if (rows.length === 0) return [];
-  const header = rows[0].map((h) => h.trim());
+  const header = rows[0]?.map((h) => h.trim()) ?? [];
   const out: MetricaRow[] = [];
   for (const cells of rows.slice(1)) {
     if (cells.every((c) => c.trim() === "")) continue;

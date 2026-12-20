@@ -121,8 +121,13 @@ function pickName(value: unknown): string | undefined {
 function pickId(value: unknown): number | undefined {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (value !== null && typeof value === "object") {
-    const id = Number((value as Record<string, unknown>)["id"]);
-    if (Number.isFinite(id)) return id;
+    const record = value as Record<string, unknown>;
+    // Official StatsBomb match files use competition_id/season_id;
+    // older snapshots and simplified fixtures may use id.
+    for (const key of ["id", "competition_id", "season_id", "competitionId", "seasonId"]) {
+      const id = Number(record[key]);
+      if (Number.isFinite(id)) return id;
+    }
   }
   const flat = Number(value);
   return Number.isFinite(flat) ? flat : undefined;

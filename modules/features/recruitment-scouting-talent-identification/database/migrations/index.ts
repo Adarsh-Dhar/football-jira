@@ -21,5 +21,6 @@ import { migration as m19 } from "./019_jira_links.ts";
 import { migration as m20 } from "./020_external_player_data.ts";
 import { migration as m21 } from "./021_scout_evaluation_templates.ts";
 import { migration as m22 } from "./022_scout_video_library.ts";
+import { migration as m23 } from "./023_scout_observation_source_refs.ts";
 
-export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22];
+export const migrations = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23];
